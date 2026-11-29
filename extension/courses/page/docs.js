@@ -73,6 +73,7 @@ var GZ_DOCS = globalThis.GZ_DOCS || (() => {
     if (!ultra) for (let p = focusAt.parentElement; p; p = p.parentElement) {
       if (/auto|scroll/.test(getComputedStyle(p).overflowY) && p.scrollHeight > p.clientHeight) { sc = p; break; }
     }
+    if (!sc) return;
     // On <html>, outside the observed body: a style write on the bar would wake the sweep every scroll.
     setVar('--gz-read', GZ_PAGE.readShare(sc.scrollTop, sc.scrollHeight, sc.clientHeight));
   };
