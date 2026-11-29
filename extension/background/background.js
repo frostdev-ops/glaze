@@ -157,11 +157,13 @@ const tabWatch = (event, f) => {
 const frameKey = (what, tab) => `${what}Frame:${tab}`;
 const settingsFrameKey = (tab) => frameKey('settings', tab);
 let settingsRestoreDone = !chrome.storage?.session;
+const changedFrameKeys = new Set(); // claims made while the startup snapshot is outstanding
 const settingsFramesLoaded = settingsRestoreDone ? Promise.resolve() : new Promise((resolve) => {
   const restored = [];
   const finish = () => {
     for (const [frames, tab, f] of restored) if (f.pending && frames.get(tab) === f) frames.delete(tab);
     settingsRestoreDone = true;
+    changedFrameKeys.clear();
     clearTimeout(timer);
     framedWatched();
     resolve();
@@ -171,7 +173,7 @@ const settingsFramesLoaded = settingsRestoreDone ? Promise.resolve() : new Promi
     if (settingsRestoreDone) return;
     for (const [k, saved] of Object.entries(all || {})) {
       const [, what, tab] = /^(settings|papers)Frame:(\d+)$/.exec(k) || [];
-      if (!what || FRAMED[what].has(+tab) || !Number.isInteger(saved?.frameId) || saved.frameId <= 0
+      if (!what || changedFrameKeys.has(k) || FRAMED[what].has(+tab) || !Number.isInteger(saved?.frameId) || saved.frameId <= 0
         || (saved.documentId !== undefined && typeof saved.documentId !== 'string')) continue;
       const f = { ...saved, pending: true };
       FRAMED[what].set(+tab, f);
@@ -203,6 +205,7 @@ const claimFrame = async (s, what = 'settings') => {
     || (s.origin !== undefined && !ownOrigin(s.origin))) throw Error('sender');
   const frames = FRAMED[what], key = frameKey(what, s.tab.id);
   const f = { frameId: s.frameId, ...(s.documentId && { documentId: s.documentId }), pending: true };
+  if (!settingsRestoreDone) changedFrameKeys.add(key);
   frames.set(s.tab.id, f);
   framedWatched();
   try {
@@ -213,7 +216,15 @@ const claimFrame = async (s, what = 'settings') => {
       throw Error('closed');
     }
     delete f.pending;
-  } catch (e) { if (frames.get(s.tab.id) === f) frames.delete(s.tab.id); framedWatched(); throw e; }
+  } catch (e) {
+    if (frames.get(s.tab.id) === f) {
+      frames.delete(s.tab.id);
+      framedWatched();
+      // A failed overwrite may have left the former document's grant in storage.
+      await chrome.storage.session?.remove(key);
+    }
+    throw e;
+  }
   pruneTabs(s.tab.id).catch(() => {});
 };
 // Session keys of tabs that closed unheard (landings, claimed frames), with the claims in memory: only against a tab list
