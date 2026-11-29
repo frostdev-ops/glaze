@@ -1186,23 +1186,18 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     let t0 = performance.now();
     let changed = t0, mo = null, doc = null, timer = 0;
     const scrolled = () => { changed = performance.now(); };
-    // A hidden tab polls nothing: the poll goes on once it is shown.
-    let away = false;
-    const back = () => { if (document.hidden) return; away = false; document.removeEventListener('visibilitychange', back); step(); };
     const clean = () => {
       mo?.disconnect();
       clearTimeout(timer); doc?.removeEventListener?.('scroll', scrolled, true);
-      if (away) { away = false; document.removeEventListener('visibilitychange', back); }
+      f.resumeWatch = null;
       mo = null; doc = null;
     };
     f.unwatch = clean;
     f.slow = false;
     const step = () => {
       if (frames.get(cid) !== f || f.watch !== turn) return clean();
-      if (document.hidden) {
-        if (!away) { away = true; document.addEventListener('visibilitychange', back); }
-        return;
-      }
+      if (document.hidden) { f.resumeWatch = step; return; }
+      f.resumeWatch = null;
       let d = null; try { d = f.el.contentDocument; } catch { /* gone */ }
       const now = performance.now();
       if (d && d !== doc && d.body && (ctx.site === 'canvas' ? d.location.origin === location.origin : d.location.pathname.startsWith('/ultra/'))) {
@@ -2349,7 +2344,9 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     }
   };
   const onVisibility = () => {
-    const f = frames.get(showing), yes = document.visibilityState === 'visible';
+    const yes = document.visibilityState === 'visible';
+    if (yes) for (const frame of frames.values()) frame.resumeWatch?.();
+    const f = frames.get(showing);
     if (ctx.site === 'ultra') {
       if (!yes) tabAway = Date.now();
       else if (!showing && Date.now() - tabAway > STALE) staleCheck(ctx.courseId(), null);
