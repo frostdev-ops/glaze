@@ -492,10 +492,11 @@ test('Ask rechecks the report after the live site approval read', async () => {
   assert.deepEqual(await report(w), { ok: true });
 
   const get = w.context.chrome.storage.local.get, script = w.context.chrome.scripting.executeScript;
-  let liveRead = false, resume;
+  let liveRead = false, dropped = false, resume;
   w.context.chrome.scripting.executeScript = async (args) => {
     const result = await script(args);
     liveRead ||= !!args.func;
+    if (args.func && !dropped) { dropped = true; vm.runInContext('dropSiteLists()', w.context); } // the worker keeps site lists: the approval after the live read reads storage
     return result;
   };
   w.context.chrome.storage.local.get = (k) => {
@@ -503,9 +504,10 @@ test('Ask rechecks the report after the live site approval read', async () => {
     w.context.chrome.storage.local.get = get;
     return new Promise((r) => { resume = () => r({ ultra: [origin] }); });
   };
-  const request = vm.runInContext('aiSender', w.context)(top(w.page), { op: 'status', feature: 'ask' });
+  const request =vm.runInContext('aiSender', w.context)(top(w.page), { op: 'status', feature: 'ask' });
   await w.settle();
   assert.equal(typeof resume, 'function');
+  vm.runInContext('dropSiteLists()', w.context); // the report reads the lists afresh instead of sharing Ask's held read
   assert.deepEqual(await report(w, 'unknown'), { ok: true });
   resume();
   assert.equal(await request, false);
