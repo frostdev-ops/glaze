@@ -31,7 +31,8 @@ const ASK = ['core/i18n.js', 'settings/page/consent.js'];
 
 // ---- the worker -----------------------------------------------------------------------------------------------------
 // `granted`: the hosts Glaze holds (chrome.permissions), every one unless named; `m`: the manifest, Chrome's unless named.
-const worker = ({ local = {}, sync = {}, granted = () => true, m = manifest, session = null } = {}) => {
+// `quiet`: storage.local writes tell no listener (a change event the worker hasn't had yet).
+const worker = ({ local = {}, sync = {}, granted = () => true, m = manifest, session = null, quiet = false } = {}) => {
   const store = { local: structuredClone(local), sync: structuredClone(sync), ...(session && { session: structuredClone(session) }) };
   const listeners = [], changed = [], installed = [], ran = [], opened = [], checked = [];
   const w = { store, ran, opened, installed, checked, registered: [] };
@@ -40,7 +41,7 @@ const worker = ({ local = {}, sync = {}, granted = () => true, m = manifest, ses
   const tell = (name, before) => {
     const c = {};
     for (const k of new Set([...Object.keys(before), ...Object.keys(store[name])])) if (JSON.stringify(before[k]) !== JSON.stringify(store[name][k])) c[k] = { oldValue: before[k], newValue: store[name][k] };
-    if (Object.keys(c).length) for (const f of changed) f(structuredClone(c), name);
+    if (Object.keys(c).length && !(quiet && name === 'local')) for (const f of changed) f(structuredClone(c), name);
   };
   const area = (name) => ({
     get: async (k) => pick(store[name], k),
@@ -73,6 +74,8 @@ const worker = ({ local = {}, sync = {}, granted = () => true, m = manifest, ses
   });
   vm.runInContext(read('background/background.js'), context, { filename: 'background/background.js' });
   w.session = context.chrome.storage.session;
+  w.chrome = context.chrome;
+  w.tell = (c, area) => { for (const f of changed) f(structuredClone(c), area); };
   // A message as the browser hands it on: its reply, or 'ignored' once nothing has answered.
   w.send = (m, s) => new Promise((res) => {
     let kept = false;
@@ -989,4 +992,143 @@ test('review: switching off dismisses consent even while Yes is awaiting its rep
   assert.equal(p.host(), undefined);
   finish({ ok: false });
   await settle();
+});
+
+// The sender checks answer from the site lists the worker keeps (one read per kind), dropped the moment a list changes:
+// with its change event, and by the worker's own approve and forget before that event comes.
+test('a school\'s site lists are read once per kind, however many messages its pages send', async () => {
+  const B = 'https://bb.school.edu';
+  const w = worker({ local: { ultra: [B] } });
+  const reads = [];
+  const get = w.chrome.storage.local.get;
+  w.chrome.storage.local.get = (k) => { reads.push(...[].concat(k ?? 'ALL')); return get(k); };
+  const top = page(`${B}/ultra/course`), frame = page(`${B}/ultra/courses/_1_1/outline`, { frameId: 4, tab: { id: 7, url: `${B}/ultra/course` }, documentId: 'doc-2' });
+  for (let i = 0; i < 10; i++) for (const s of [top, frame]) assert.deepEqual(await w.send({ type: 'glaze:load', files: ['core/zip.js'] }, s), { ok: true });
+  const lists = reads.filter((k) => LMS.includes(k));
+  assert.ok(lists.filter((k) => k === 'ultra').length <= 1 && lists.filter((k) => k === 'canvas').length <= 1, `site-list reads: ${JSON.stringify(lists)}`);
+});
+const LMS = ['canvas', 'moodle', 'ultra'];
+test('a site taken off its list is refused at once, and one put back is let in at once', async () => {
+  const B = 'https://bb.school.edu', load = { type: 'glaze:load', files: ['core/zip.js'] }, bb = page(`${B}/ultra/course`);
+  const w = worker({ local: { ultra: [B] } });
+  assert.deepEqual(await w.send(load, bb), { ok: true });
+  await w.local.set({ ultra: [] });
+  assert.deepEqual(await w.send(load, bb), denied, 'its change event drops the kept list');
+  await w.local.set({ ultra: [B] });
+  assert.deepEqual(await w.send(load, bb), { ok: true });
+  // Its change event not here yet: the worker's own yes and Remove drop the kept list themselves.
+  const q = worker({ quiet: true });
+  assert.deepEqual(await q.send(load, bb), denied);
+  assert.deepEqual(await q.send(yes('ultra'), bb), { ok: true });
+  assert.deepEqual(await q.send(load, bb), { ok: true }, 'approved');
+  assert.deepEqual(await q.send({ type: 'glaze:sites', op: 'remove', origin: B }, editor), { ok: true });
+  assert.deepEqual(await q.send(load, bb), denied, 'removed');
+  assert.deepEqual(await q.send(yes('ultra'), bb), { ok: true });
+  assert.deepEqual(await q.send(load, bb), { ok: true });
+  assert.deepEqual(await q.send({ type: 'glaze:sites', op: 'reset' }, editor), { ok: true });
+  assert.deepEqual(await q.send(load, bb), denied, 'Reset everything');
+  // Another kind's list changing drops only what it holds; a Canvas page is refused once its site goes.
+  const C = 'https://canvas.school.edu', cv = page(`${C}/courses/1`);
+  const r = worker({ local: { canvas: [`${C}/*`], ultra: [B] } });
+  assert.deepEqual(await r.send(load, cv), { ok: true });
+  await r.local.set({ canvas: [] });
+  assert.deepEqual(await r.send(load, cv), denied);
+  assert.deepEqual(await r.send(load, bb), { ok: true });
+});
+
+test('approval follows the current list when a pending storage read finishes after a change', async () => {
+  const origin = 'https://school.test', site = page(origin), load = { type: 'glaze:load', files: ['core/zip.js'] };
+  for (const removed of [true, false]) {
+    const list = [origin + '/*'];
+    const w = worker({ local: { canvas: removed ? list : [] } });
+    const { get } = w.chrome.storage.local;
+    let finish;
+    w.chrome.storage.local.get = async (keys) => {
+      const snapshot = await get(keys);
+      if (keys === 'canvas' && !finish) await new Promise((resolve) => { finish = resolve; });
+      return snapshot;
+    };
+    const pending = w.send(load, site);
+    await settle();
+    await w.local.set({ canvas: removed ? [] : list });
+    finish();
+    assert.deepEqual(await pending, removed ? denied : { ok: true });
+  }
+});
+
+test('a worker removal closes a warm approval while the storage write acknowledgment is pending', async () => {
+  const origin = 'https://school.test', site = page(origin), load = { type: 'glaze:load', files: ['core/zip.js'] };
+  const w = worker({ local: { canvas: [origin + '/*'] }, quiet: true });
+  assert.deepEqual(await w.send(load, site), { ok: true });
+  const { set } = w.chrome.storage.local;
+  let finish;
+  w.chrome.storage.local.set = async (patch) => {
+    await set(patch);
+    if (patch.canvas) await new Promise((resolve) => { finish = resolve; });
+  };
+  const removing = w.send({ type: 'glaze:sites', op: 'remove', origin }, editor);
+  await settle();
+  assert.deepEqual(w.store.local.canvas, []);
+  const pending = w.send(load, site);
+  await settle();
+  finish();
+  assert.deepEqual(await pending, denied);
+  assert.deepEqual(await removing, { ok: true });
+});
+
+test('an already approved detection finishing across Remove cannot restore consent or start the page', async () => {
+  const origin = 'https://school.test', w = worker({ local: { canvas: [origin + '/*'] } });
+  const storage = w.chrome.storage.local, scripting = w.chrome.scripting;
+  const { get } = storage, { executeScript } = scripting;
+  let resumeRemoval, resumeProbe;
+  storage.get = async (keys) => {
+    const values = await get(keys);
+    if (Array.isArray(keys) && keys.includes('seenCourses') && keys.includes('canvas')) {
+      await new Promise((resolve) => { resumeRemoval = resolve; });
+    }
+    return values;
+  };
+  scripting.executeScript = async (o) => {
+    if (String(o.func).includes('window.__gzGlaze')) await new Promise((resolve) => { resumeProbe = resolve; });
+    return executeScript(o);
+  };
+  const removing = w.send({ type: 'glaze:sites', op: 'remove', origin }, editor);
+  await settle();
+  await w.send('canvas', page(origin));
+  resumeRemoval();
+  assert.deepEqual(await removing, { ok: true });
+  await settle();
+  resumeProbe();
+  await settle();
+  assert.deepEqual([w.store.local.canvas, w.files()], [[], []]);
+});
+
+test('removing the listed site during a frame probe stops the pending file load', async () => {
+  const origin = 'https://school.test';
+  const w = worker({ local: { canvas: [origin + '/*'] } });
+  const { executeScript } = w.chrome.scripting;
+  let finish;
+  w.chrome.scripting.executeScript = async (o) => {
+    if (o.func) await new Promise((resolve) => { finish = resolve; });
+    return executeScript(o);
+  };
+  const pending = w.send({ type: 'glaze:load', files: ['core/zip.js'], doc: 'A' }, page(origin, { documentId: undefined }));
+  await settle();
+  await w.local.set({ canvas: [] });
+  finish();
+  assert.deepEqual(await pending, denied);
+  assert.deepEqual(w.files(), []);
+});
+
+test('Remove and Yes refresh consent when storage already reflects the edit but its event is delayed', async () => {
+  const origin = 'https://school.test', key = origin + '/*', sender = page(origin);
+  const w = worker({ local: { canvas: [key] }, quiet: true });
+  const load = () => w.send({ type: 'glaze:load', files: ['core/zip.js'] }, sender);
+  assert.deepEqual(await load(), { ok: true });
+  await w.local.set({ canvas: [] });
+  assert.deepEqual(await w.send({ type: 'glaze:sites', op: 'remove', origin }, editor), { ok: true });
+  assert.deepEqual(await load(), denied);
+  await w.local.set({ canvas: [key] });
+  assert.deepEqual(await w.send(yes('canvas'), sender), { ok: true });
+  assert.deepEqual(await load(), { ok: true });
 });

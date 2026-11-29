@@ -85,16 +85,20 @@ var GZ_SITE_CANVAS = globalThis.GZ_SITE_CANVAS || ((I) => {
   // The sidebar (navigation/page/sidebar.js): the page's column, with Better To Do and the docked widgets in it, on the page or in
   // a course tab's frame (only the one on screen works it). Better To Do takes the site's sidebar itself only without it
   // (or while it can't start).
+  // The first features' groups: what each asks for as it starts, in its one load (wave asks for them all at once).
+  const SIDEBAR = ['core/widgets.js', 'navigation/sidebar.js', 'navigation/page/sidebar.js'];
+  const WIDGETS = ['core/widgets.js', 'core/page/widgets.js'];
   const sidebarHere = () => I.links.length && I.settings.enhance.sidebar && I.settings.sidebar?.canvas !== false && (window.top === window || !!I.tabFrame) && !/^\/log(in|out)\b/.test(location.pathname);
   const sidebarOn = () => sidebarHere() && (globalThis.GZ_SIDEBAR_UI?.enabled?.() ?? !I.settings.sidebar?.off?.length);
-  const syncSidebar = () => (sidebarHere() ? need('navigation/page/sidebar.js', () => globalThis.GZ_SIDEBAR_UI).then(() => GZ_SIDEBAR_UI.sync(sidebarHere()), () => {}) : globalThis.GZ_SIDEBAR_UI?.sync(false));
+  const syncSidebar = () => (sidebarHere() ? need(SIDEBAR, () => globalThis.GZ_SIDEBAR_UI).then(() => GZ_SIDEBAR_UI.sync(sidebarHere()), () => {}) : globalThis.GZ_SIDEBAR_UI?.sync(false));
   const todoHere = () => I.links.length && I.settings.enhance.todo && /^\/(courses\/\d+\/?)?$/.test(location.pathname);
   const todoSide = () => todoHere() && !(sidebarOn() && !globalThis.GZ_SIDEBAR_UI?.failed());
-  const syncTodo = () => (todoSide() ? need('planner/page/todo.js', () => globalThis.GZ_TODO_UI).then(() => GZ_TODO_UI.sync(todoSide()), () => {}) : globalThis.GZ_TODO_UI?.sync(false));
+  const TODO = ['planner/todo.js', 'planner/page/todo.js']; // as core/page/widgets.js asks
+  const syncTodo = () => (todoSide() ? need(TODO, () => globalThis.GZ_TODO_UI).then(() => GZ_TODO_UI.sync(todoSide()), () => {}) : globalThis.GZ_TODO_UI?.sync(false));
   const cardsHere = () => I.links.length && I.settings.enhance.cardTasks && location.pathname === '/';
   const syncCardTasks = () => (cardsHere() && document.querySelector('.ic-DashboardCard') ? need('courses/page/cardtasks.js', () => globalThis.GZ_CARD_TASKS).then(() => GZ_CARD_TASKS.sync(cardsHere()), () => {}) : globalThis.GZ_CARD_TASKS?.sync(false));
   const widgetsHere = () => { const e = I.settings.enhance; return I.links.length && (window.top === window || I.tabFrame === 'page' || (!!I.tabFrame && sidebarOn())) && (e.widgets || e.notes || e.pet || (e.todo && (location.pathname === '/' || sidebarOn()))); };
-  const syncWidgets = () => (syncSidebar(), widgetsHere() ? need('core/page/widgets.js', () => globalThis.GZ_WIDGETS_UI).then(() => GZ_WIDGETS_UI.sync(widgetsHere()), () => {}) : globalThis.GZ_WIDGETS_UI?.sync(false));
+  const syncWidgets = () => (syncSidebar(), widgetsHere() ? need(WIDGETS, () => globalThis.GZ_WIDGETS_UI).then(() => GZ_WIDGETS_UI.sync(widgetsHere()), () => {}) : globalThis.GZ_WIDGETS_UI?.sync(false));
   const remindHere = () => I.links.length && window.top === window && ['remind', 'remindExam', 'remindPlan', 'remindClass', 'streak'].some((k) => I.settings.enhance[k]);
   const syncRemind = () => (remindHere() ? need('planner/page/reminders.js', () => globalThis.GZ_REMIND_UI).then(() => GZ_REMIND_UI.sync(remindHere()), () => {}) : globalThis.GZ_REMIND_UI?.sync(false));
   const sylHere = () => I.links.length && window.top === window && I.settings.enhance.syllabus && /^\/courses\/\d+(\/assignments\/syllabus)?\/?$/.test(location.pathname);
@@ -467,20 +471,31 @@ var GZ_SITE_CANVAS = globalThis.GZ_SITE_CANVAS || ((I) => {
     setAttr('data-gz-ctabs', !!I.links.length && I.solo && !!I.settings.enhance.tabs && !globalThis.GZ_CTABS?.revoked?.() && at);
   };
   const syncNav = () => {
-    if (window.top !== window || /^\/(?:login|logout)(?:\/|$)/.test(location.pathname)) return;
-    if (globalThis.GZ_NAVBAR_UI || (I.links.length && I.settings.navbar?.on)) need('navigation/page/navbar-canvas.js', () => globalThis.GZ_NAVBAR_CANVAS).then(() => need('navigation/page/navbar.js', () => globalThis.GZ_NAVBAR_UI)).then(() => GZ_NAVBAR_UI.sync(), () => setAttr('data-gz-navbar', false));
+    if (!navbarHere()) return;
+    if (globalThis.GZ_NAVBAR_UI || (I.links.length && I.settings.navbar?.on)) navbarIn().then(() => GZ_NAVBAR_UI.sync(), () => setAttr('data-gz-navbar', false));
     // Under Glaze navigation navigation/page/nav.js stays off; a loaded one is still told.
     if (!I.settings.navbar?.on && (I.worn.nav.i || I.worn.nav.collapsed || I.worn.nav.labels === 'icons' || (I.links.length && globalThis.GZ_CTX?.parts()?.nav))) need('navigation/page/nav.js', () => globalThis.GZ_NAV_UI).then(() => globalThis.GZ_NAV_UI.sync()).catch(() => {});
     else globalThis.GZ_NAV_UI?.sync();
+  };
+  const navbarIn = () => need(['navigation/page/navbar-canvas.js', 'navigation/page/navbar.js'], () => globalThis.GZ_NAVBAR_CANVAS && globalThis.GZ_NAVBAR_UI);
+  const navbarHere = () => window.top === window && !/^\/(?:login|logout)(?:\/|$)/.test(location.pathname);
+  const tabsIn = () => need('navigation/page/coursetabs.js', () => globalThis.GZ_CTABS);
+  const wave = () => {
+    const quiet = () => {};
+    if (navbarHere() && I.settings.navbar?.on) navbarIn().catch(quiet);
+    if (sidebarHere()) need(SIDEBAR, () => globalThis.GZ_SIDEBAR_UI).catch(quiet);
+    if (widgetsHere()) need(WIDGETS, () => globalThis.GZ_WIDGETS_UI).catch(quiet);
+    if (I.links.length && I.settings.enhance.todo && (todoHere() || sidebarOn())) need(TODO, () => globalThis.GZ_TODO_UI).catch(quiet);
+    if (I.solo && I.settings.enhance.tabs) tabsIn().catch(quiet);
   };
 
   return {
     record, stop: () => { globalThis.GZ_FOLDER_UI?.sync(false); globalThis.GZ_NAVBAR_UI?.sync(); }, planner: () => todoHere() || cardsHere(), tagCards: tagCanvasCards, tagExtras: tagCanvasExtras, lift: liftCourses,
     renderProgress: canvasProgress, renderNew: renderCanvasNew, renderCalc: canvasGrades, paintCourses, paintNav, paintTabs, syncNav,
-    syncTodo, syncCardTasks, syncWidgets, syncRemind, syncSyl,
+    wave, syncTodo, syncCardTasks, syncWidgets, syncRemind, syncSyl,
     syncInsights: () => {
       syncInsights();
-      if (I.solo && (I.settings.enhance.tabs || globalThis.GZ_CTABS)) need('navigation/page/coursetabs.js', () => globalThis.GZ_CTABS).then(() => GZ_CTABS.sync(!!I.links.length && I.settings.enhance.tabs), () => {});
+      if (I.solo && (I.settings.enhance.tabs || globalThis.GZ_CTABS)) tabsIn().then(() => GZ_CTABS.sync(!!I.links.length && I.settings.enhance.tabs), () => {});
     },
     ctx: { canvasCourses, profile, canvasPeek, moduleItems },
   };

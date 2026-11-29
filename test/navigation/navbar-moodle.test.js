@@ -82,7 +82,8 @@ test('Moodle adapter and renderer are lazy, ordered and packaged', () => {
   assert.match(bg, /LOADABLE = new Set\([^\n]*'navigation\/page\/navbar-moodle.js'/);
   assert.match(bg, /files.includes\('navigation\/page\/navbar-moodle.js'\).*\['navigation\/nav.js', 'navigation\/nav-items.js', 'navigation\/navlayout.js'\]/);
   const src = fs.readFileSync(require.resolve('../../extension/content/content.js'), 'utf8');
-  assert.match(src, /need\('navigation\/page\/navbar-moodle.js'[\s\S]*?then\(\(\) => need\('navigation\/page\/navbar.js'/);
+  // The adapter ahead of the renderer, in one load.
+  assert.match(src, /need\(\['navigation\/page\/navbar-moodle.js', 'navigation\/page\/navbar.js'\]/);
   assert.match(src, /if \(moodle\) \{ globalThis.GZ_NAVBAR_UI\?\.sync\(\); html.removeAttribute\('data-gz-navbar'\); \}/);
 });
 

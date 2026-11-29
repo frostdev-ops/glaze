@@ -70,10 +70,14 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
   // otherwise its legacy places stay in use, including while the sidebar cannot start.
   const sidebarHere = () => !!top()?.sidebar && I.settings.sidebar?.ultra !== false && /^\/ultra(\/|$)/.test(location.pathname);
   const sidebarOn = () => sidebarHere() && (globalThis.GZ_SIDEBAR_UI?.enabled?.() ?? !I.settings.sidebar?.off?.length);
-  // The sidebar and To Do come with the files they ask for as they start: one load each.
-  const syncSidebar = () => load(sidebarHere, ['core/widgets.js', 'navigation/sidebar.js', 'navigation/page/sidebar.js'], 'GZ_SIDEBAR_UI');
+  // The first features' groups: what each asks for as it starts, in its one load (wave asks for them all at once).
+  const SIDEBAR = ['core/widgets.js', 'navigation/sidebar.js', 'courses/ultra.js', 'navigation/page/sidebar.js'];
+  const WIDGETS = ['core/widgets.js', 'core/page/widgets.js'];
+  const TODO = ['courses/ultra.js', 'planner/todo.js', 'planner/page/todo.js']; // as core/page/widgets.js asks
+  const syncSidebar = () => load(sidebarHere, SIDEBAR, 'GZ_SIDEBAR_UI');
   const syncStream = () => load(() => I.links.length && (isPreview ? globalThis.GZ_STREAM_UI && html.dataset.previewPage === 'stream' : solo && /^\/ultra\/stream(?:\/|$)/.test(location.pathname)), 'courses/page/stream.js', 'GZ_STREAM_UI');
-  const syncTodo = () => load(() => top()?.todo && /^\/ultra\/(course\/?$|institution-page\/?$|courses\/_\d+_\d+\/outline)/.test(location.pathname) && !(sidebarOn() && !globalThis.GZ_SIDEBAR_UI?.failed()), ['courses/ultra.js', 'planner/todo.js', 'planner/page/todo.js'], 'GZ_TODO_UI');
+  const todoPage = () => /^\/ultra\/(course\/?$|institution-page\/?$|courses\/_\d+_\d+\/outline)/.test(location.pathname);
+  const syncTodo = () => load(() => top()?.todo && todoPage() && !(sidebarOn() && !globalThis.GZ_SIDEBAR_UI?.failed()), TODO, 'GZ_TODO_UI');
   // Submission status on Activity cards (stream.status) comes from the same module as the card tasks.
   const streamHere = () => top() && I.settings.stream?.status && /^\/ultra\/stream(?:\/|$)/.test(location.pathname) && document.querySelector('.stream-panel-activity-card');
   const syncCardTasks = () => (streamHere() ? need('courses/page/cardtasks.js', () => globalThis.GZ_CARD_TASKS).then(() => GZ_CARD_TASKS.stream(!!streamHere()), () => {}) : globalThis.GZ_CARD_TASKS?.stream?.(false), load(() => top()?.cardTasks && /^\/ultra\/course\/?$/.test(location.pathname) && document.querySelector(CARD), 'courses/page/cardtasks.js', 'GZ_CARD_TASKS'));
@@ -448,7 +452,7 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
     syncInstant();
     const on = widgetsHere();
     if (!dash()) html.removeAttribute('data-gz-dash'); else if (!html.hasAttribute('data-gz-dash')) html.setAttribute('data-gz-dash', '');
-    if (on) need('core/page/widgets.js', () => globalThis.GZ_WIDGETS_UI).then(() => GZ_WIDGETS_UI.sync(widgetsHere()), () => { if (dash()) html.setAttribute('data-gz-dash', 'ip'); }); else globalThis.GZ_WIDGETS_UI?.sync(false);
+    if (on) need(WIDGETS, () => globalThis.GZ_WIDGETS_UI).then(() => GZ_WIDGETS_UI.sync(widgetsHere()), () => { if (dash()) html.setAttribute('data-gz-dash', 'ip'); }); else globalThis.GZ_WIDGETS_UI?.sync(false);
     // Waits at bare /ultra; a deep link cancels it.
     if (from && top()?.dashboard && !/^\/ultra\/?$/.test(location.pathname)) { const f = from; from = ''; if (/^\/ultra(\/(stream|course))?\/?$/.test(f) && /^\/ultra\/(stream|course)\/?$/.test(location.pathname)) need('courses/page/dashboard.js', () => globalThis.GZ_DASH_UI).then(() => GZ_DASH_UI.land(f), () => {}); }
     if (solo && (globalThis.GZ_NOTES_UI || (I.settings.enhance.notes && /^\/ultra\/courses\/_\d+_\d+\/outline/.test(location.pathname)))) need('planner/page/notes.js', () => globalThis.GZ_NOTES_UI).then(() => GZ_NOTES_UI.sync(!!I.links.length && I.settings.enhance.notes), () => {});
@@ -463,8 +467,8 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
   // Course tabs load on demand (the worker puts navigation/coursetabs.js in with the page); extras.css first reserves
   // their cached place and size.
   const tabsOn = () => !!I.links.length && (isPreview || solo) && I.settings.enhance.tabs && !globalThis.GZ_CTABS?.revoked?.();
-  const syncTabs = () => (tabsOn() ? need('navigation/page/coursetabs.js', () => globalThis.GZ_CTABS_LIB && globalThis.GZ_CTABS)
-    .then(() => GZ_CTABS.sync(tabsOn()), () => {}) : globalThis.GZ_CTABS?.sync(false));
+  const tabsIn = () => need('navigation/page/coursetabs.js', () => globalThis.GZ_CTABS_LIB && globalThis.GZ_CTABS);
+  const syncTabs = () => (tabsOn() ? tabsIn().then(() => GZ_CTABS.sync(tabsOn()), () => {}) : globalThis.GZ_CTABS?.sync(false));
 
   // ---- course colors and tint ------------------------------------------------------------------
   // A course's own pages carry its color slot on the course section; its item pages carry nothing, so
@@ -751,6 +755,14 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
     if (link) link.click(); else location.assign(`/ultra/${id}`);
   }, true);
   let navRead = false, navItems = null;
+  const wave = () => {
+    const quiet = () => {};
+    if (window.top === window && I.settings.navbar?.on) need('navigation/page/navbar.js', () => globalThis.GZ_NAVBAR_UI).catch(quiet);
+    if (sidebarHere()) need(SIDEBAR, () => globalThis.GZ_SIDEBAR_UI).catch(quiet);
+    if (widgetsHere()) need(WIDGETS, () => globalThis.GZ_WIDGETS_UI).catch(quiet);
+    if (top()?.todo && (todoPage() || sidebarOn())) need(TODO, () => globalThis.GZ_TODO_UI).catch(quiet);
+    if (tabsOn()) tabsIn().catch(quiet);
+  };
   const syncNav = () => {
     globalThis.GZ_FOLDER_UI?.sync(!!top()?.hideFolders, meId);
     if (!isPreview && window.top !== window) return;
@@ -789,7 +801,7 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
     paintNav, syncNav, record, tagCards: tagCourseCards, tagExtras: tagPage, gate, stop: () => { GZ_NAV.drop(); syncDashboard(); globalThis.GZ_STREAM_UI?.sync(false); globalThis.GZ_NAVBAR_UI?.sync(); globalThis.GZ_FOLDER_UI?.sync(false); cardsIO.disconnect(); onScreen.clear(); },
     renderProgress, renderNew, renderCalc, syncSyl, syncInsights: () => (syncInsights(), syncTabs(), globalThis.GZ_MOTIONX?.route(), globalThis.GZ_LOOKX?.route()), openNew, paintCourses, tintOf, courseColor, nickOf, syncNames,
     unname: () => { for (const p of document.querySelectorAll('[data-gz-real]')) unname(p); },
-    syncTodo, syncCardTasks, syncRemind: () => (syncRemind(), syncAhead()), syncWidgets,
+    wave, syncTodo, syncCardTasks, syncRemind: () => (syncRemind(), syncAhead()), syncWidgets,
     ctx: { canvasPeek: () => ({ me: meId, courses: memberships, books }), me, myCourses, courseItems, bookFor, courseColor, profile: page('profile'), canvasCourses: page('courses') },
   };
 });

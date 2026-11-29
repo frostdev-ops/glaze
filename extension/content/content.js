@@ -75,7 +75,7 @@
   const no = () => {};
   const X = { record: () => Promise.resolve(), planner: no, tagCards: no, tagExtras: no, lift: no, gate: no, stop: no, renderProgress: no,
     renderNew: no, renderCalc: no, openNew: no, paintCourses: no, tintOf: no, courseColor: no, paintNav: no, paintTabs: no, syncNav: no, nickOf: () => '', syncNames: no,
-    unname: no, holding: () => false, syncTodo: no, syncCardTasks: no, syncWidgets: no, syncRemind: no, syncSyl: no, syncInsights: no, fetch: null, ctx: {} };
+    unname: no, holding: () => false, wave: no, syncTodo: no, syncCardTasks: no, syncWidgets: no, syncRemind: no, syncSyl: no, syncInsights: no, fetch: null, ctx: {} };
 
   const hasText = (e) => { for (const n of e.childNodes) if (n.nodeType === 3 && n.textContent.trim()) return true; return false; };
   // On Canvas, the whole document: put on a school's own host by background/background.js mid-load, the body can be
@@ -404,28 +404,36 @@
   // What only some pages need isn't in the first content script: it runs in this frame the first time it's needed,
   // put there by background/background.js ('glaze:load', its LOADABLE list). The options preview has it as <script> tags.
   // `ready` says whether what the file defines is here: before asking (the preview), and after the worker says it ran.
-  // One worker request per feature group, in order, skipping verified files. Failures retry after 1 s, 2 s, 4 s… 30 s
-  // (about four minutes), then recover the page; permanent refusals are cleared after a minute.
+  // One worker request per feature group, in order, skipping verified files and waiting for those on their way. Failures
+  // retry after 1 s, 2 s, 4 s… 30 s (about four minutes), then recover the page; permanent refusals are cleared after a minute.
   // docId names this document to the worker where the browser can't (no sender.documentId): it checks the frame still
   // holds this document before injecting.
   const docId = crypto.randomUUID();
   globalThis.__gzDoc = docId;
   const loading = new Map(); // file, or a group's files joined by spaces -> promise
   const need = (group, ready, retry = true, n = 0) => {
-    const file = [].concat(group).join(' ');
+    const files = [].concat(group), file = files.join(' ');
     if (n || !loading.has(file)) {
-      const p = ready() ? Promise.resolve() : isPreview ? Promise.reject(new Error('not in the preview'))
+      const p = (!n || files.length === 1) && ready() ? Promise.resolve() : isPreview ? Promise.reject(new Error('not in the preview'))
         : Promise.resolve().then(() => {
           if (!chrome.runtime?.id) throw new Error('reloaded');
-          const files = [].concat(group), ask = files.length > 1 ? files.filter((f, i) => i === files.length - 1 || !ran.has(f)) : files;
-          return Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:load', files: ask, doc: docId })).then((r) => {
+          const ask = files.filter((f, i) => n || i === files.length - 1 || !ran.has(f));
+          const others = ask.map((f) => flying.get(f)).filter(Boolean), send = ask.filter((f) => !flying.has(f));
+          const sent = send.length ? Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:load', files: send, doc: docId, ...n && { again: true } })).then((r) => {
             if (!r?.ok) throw new Error(r?.error || 'not loaded');
+          }) : null;
+          if (sent) {
+            for (const f of send) flying.set(f, sent);
+            const landed = () => { for (const f of send) if (flying.get(f) === sent) flying.delete(f); };
+            sent.then(landed, landed);
+          }
+          return Promise.all([sent, ...others]).then(() => {
             if (!ready()) throw new Error('ran, but not ready');
             for (const f of ask) ran.add(f);
           });
         });
       if (retry) p.then(() => { if (n) recover(); }, (e) => {
-        const again = n < 11 && !/^(not loadable|sender|not in the preview)$/.test(e.message);
+        const again = n < 11 && !/^(not loadable|sender|not in the preview)$/.test(e?.message ?? e);
         if (chrome.runtime?.id) setTimeout(() => { if (loading.get(file) === p) { if (again) need(group, ready, true, n + 1).catch(() => {}); else loading.delete(file); } }, again ? Math.min(1000 << n, 30000) : 60000);
       });
       loading.set(file, p);
@@ -433,6 +441,7 @@
     return loading.get(file);
   };
   const ran = new Set(); // files the worker said ran in this document (need's groups)
+  const flying = new Map(); // file -> the request carrying it, until its answer
   // Moodle's extras, on first use: its data read (courses/moodle.js), then asked of the page's own Moodle.
   const moodleIn = () => need('courses/moodle.js', () => globalThis.GZ_MOODLE).then(() => need('courses/page/moodle.js', () => globalThis.GZ_MOODLE_PAGE)).then(() => GZ_MOODLE_PAGE);
   // Load the page's catalogue once. Text extras wait for it; the theme doesn't. A failure keeps English for this page.
@@ -1635,8 +1644,9 @@
     get settings() { return settings; }, get ready() { return ready; }, get observer() { return observer; }, get links() { return links; }, get timer() { return timer; },
     get courseList() { return courseList; }, get worn() { return worn; } };
   const part = { ultra: 'GZ_SITE_ULTRA', canvas: 'GZ_SITE_CANVAS' }[site];
+  const wave = () => { if (settingsKnown && !isPreview && links.length && on(settings)) X.wave(); };
   let took = false;
-  const takePart = () => { if (!took && part && globalThis[part]) { took = true; Object.assign(X, globalThis[part](I)); siteFetch = X.fetch; } };
+  const takePart = () => { if (!took && part && globalThis[part]) { took = true; Object.assign(X, globalThis[part](I)); siteFetch = X.fetch; wave(); } };
   const partIn = part && !globalThis[part] && need(`content/content-${site}.js`, () => globalThis[part]).then(() => { takePart(); reapply(); }, () => {});
   if (!partIn) takePart();
   // Moodle: first paint and lazy navigation.
@@ -1647,9 +1657,12 @@
       const place = c === 'same' ? b.place : c === 'icons' ? 'rail' : c === 'hide' ? 'none' : 'top';
       if (!globalThis.GZ_NAVBAR_UI?.live()) setAttr('data-gz-navbar', b.on && `${place}${place === 'rail' ? ` ${c === 'icons' ? 'icons' : b.rail}` : ''} ${b.style}${place !== 'none' && course && b.cmenu && document.querySelector('.secondary-navigation a[href]:not([href^="#"])') ? ' menu' : ''}`);
     };
+    // The bar and its Moodle adapter, in one load.
+    const navbarIn = () => need(['navigation/page/navbar-moodle.js', 'navigation/page/navbar.js'], () => globalThis.GZ_NAVBAR_MOODLE && globalThis.GZ_NAVBAR_UI);
+    X.wave = () => { if (window.top === window && settings.navbar.on) navbarIn().catch(no); };
     X.syncNav = () => {
       if (window.top !== window) return;
-      if (globalThis.GZ_NAVBAR_UI || (links.length && settings.navbar.on)) need('navigation/page/navbar-moodle.js', () => globalThis.GZ_NAVBAR_MOODLE).then(() => need('navigation/page/navbar.js', () => globalThis.GZ_NAVBAR_UI)).then(() => GZ_NAVBAR_UI.sync(), no);
+      if (globalThis.GZ_NAVBAR_UI || (links.length && settings.navbar.on)) navbarIn().then(() => GZ_NAVBAR_UI.sync(), no);
       if (globalThis.GZ_NAV_UI) GZ_NAV_UI.sync();
       else if (links.length && !settings.navbar.on && GZ_CTX.parts()?.nav) need('navigation/page/nav.js', () => globalThis.GZ_NAV_UI).then(() => GZ_NAV_UI.sync(), no);
     };
@@ -1726,6 +1739,7 @@
     if (!on(s)) disable();
     else if (links.length) applySettings();
     else enable();
+    wave();
   });
   if (on(settings)) enable();
   else early();

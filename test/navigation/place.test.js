@@ -106,9 +106,12 @@ test("the worker takes a page's place changes for its own site's courses only, a
     chrome: {
       runtime: { id: 'glaze', getURL: (f = '') => `chrome-extension://x/${f}`, getManifest: () => require('../../extension/manifest.json'), onMessage: { addListener: (f) => listeners.push(f) },
         onInstalled: { addListener() {} }, onStartup: { addListener() {} }, onConnect: { addListener() {} } },
-      storage: { local: area(store.local), sync: area(store.sync), onChanged: { addListener() {} } },
+      storage: { local: area(store.local), sync: area(store.sync), onChanged: { addListener: (f) => changed.push(f) } },
+      scripting: { getRegisteredContentScripts: async () => [], registerContentScripts: async () => {}, unregisterContentScripts: async () => {} },
+      permissions: { contains: async () => true },
     },
   });
+  const changed = [];
   vm.runInContext(read('background/background.js'), context);
   const send = (msg, sender) => new Promise((res) => { for (const f of listeners) if (f(msg, sender, (r) => res(JSON.parse(JSON.stringify(r)))) === true) return; res('ignored'); });
   const page = (url, extra = {}) => ({ id: 'glaze', tab: {}, frameId: 0, url, ...extra });
@@ -144,6 +147,7 @@ test("the worker takes a page's place changes for its own site's courses only, a
   const ultra = 'https://school.blackboard.test/ultra/courses/_101_1/outline', u = { type: 'glaze:place', cid: '_101_1', open: ['_8130_1'], top: 640 };
   assert.deepEqual(await send(u, page(ultra)), { ok: false, error: 'sender' }, 'not yet found to be Ultra');
   store.local.ultra = ['https://school.blackboard.test'];
+  for (const f of changed) f({ ultra: { newValue: store.local.ultra } }, 'local'); // as the browser tells the worker
   assert.deepEqual(await send({ ...u, cid: 'canvas:https://school.blackboard.test/101' }, page(ultra)), { ok: false, error: 'sender' }, "a Canvas course id from an Ultra page");
   assert.deepEqual(await send({ ...u, cid: '_101_1/../x' }, page(ultra)), { ok: false, error: 'sender' });
   assert.deepEqual(await send(u, page('https://other.blackboard.test/ultra/courses/_101_1/outline')), { ok: false, error: 'sender' });

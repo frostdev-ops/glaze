@@ -535,7 +535,8 @@ test('content-ultra.js: the sidebar on the page and in a course tab\'s frame (do
   const src = read('content/content-ultra.js');
   assert.match(src, /const sidebarHere = \(\) => !!top\(\)\?\.sidebar && I\.settings\.sidebar\?\.ultra !== false && \/\^/);
   assert.match(src, /if \(e && tabFrame\) return sidebarOn\(\) && /);
-  assert.match(src, /const syncSidebar = \(\) => load\(sidebarHere, \['core\/widgets\.js', 'navigation\/sidebar\.js', 'navigation\/page\/sidebar\.js'\], 'GZ_SIDEBAR_UI'\);/);
+  assert.match(src, /const SIDEBAR = \['core\/widgets\.js', 'navigation\/sidebar\.js', 'courses\/ultra\.js', 'navigation\/page\/sidebar\.js'\];/);
+  assert.match(src, /const syncSidebar = \(\) => load\(sidebarHere, SIDEBAR, 'GZ_SIDEBAR_UI'\);/);
   assert.match(src, /\(e\.todo && sidebarOn\(\)\)/);
   assert.ok(src.includes("sidebarOn() && !globalThis.GZ_SIDEBAR_UI?.failed()"));
   assert.match(src, /const syncWidgets = \(\) => \{\n {4}syncSidebar\(\);/);
@@ -772,7 +773,7 @@ test('Ultra page switches restore the legacy To Do hook when that page kind is d
   p.c.need = async () => {};
   p.c.GZ_TODO_UI = { sync: (v) => calls.push(v) };
   const src = read('content/content-ultra.js');
-  const hooks = ['load', 'top', 'sidebarHere', 'sidebarOn', 'syncTodo'].map((n) => src.match(new RegExp(` {2}const ${n} = .*\\n`))[0]).join('');
+  const hooks = ['load', 'top', 'sidebarHere', 'sidebarOn', 'TODO', 'todoPage', 'syncTodo'].map((n) => src.match(new RegExp(` {2}const ${n} = .*\\n`))[0]).join('');
   await vm.runInContext(`${hooks}\nsyncTodo();`, p.c);
   assert.equal(calls.at(-1), true, 'legacy To Do runs on a disabled Courses page');
   p.c.GZ_SIDEBAR_UI = undefined;

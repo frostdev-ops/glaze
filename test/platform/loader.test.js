@@ -333,3 +333,94 @@ test('a feature that moves gets core/motion.js ahead of it in the same injection
   await w.send({ type: 'glaze:load', files: ['courses/folders.js'] }, { ...tab(), documentId: 'A' });
   assert.deepEqual(w.injected[0].files, ['courses/folders.js']);
 });
+
+// What the worker adds ahead of a requested file (navigation's libraries, core/motion.js…) goes into a document once:
+// remembered by the document the browser can target, never across documents.
+const NAV_LIBS = ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'];
+test('a document gets the libraries the worker adds once; another document gets its own', async () => {
+  const w = worker();
+  await w.send({ type: 'glaze:load', files: ['navigation/page/navbar.js'] }, { ...tab(), documentId: 'A' });
+  assert.deepEqual(w.injected[0].files, [...NAV_LIBS, 'navigation/navbar.js', 'navigation/page/navbar.js']);
+  assert.deepEqual(await w.send({ type: 'glaze:load', files: ['navigation/page/nav.js'] }, { ...tab(), documentId: 'A' }), { ok: true });
+  assert.deepEqual(w.injected[1].files, ['navigation/page/nav.js'], 'already there');
+  await w.send({ type: 'glaze:load', files: ['navigation/page/nav.js'] }, { ...tab(), documentId: 'B' });
+  assert.deepEqual(w.injected[2].files, [...NAV_LIBS, 'navigation/page/nav.js'], 'a new document');
+  // The sender may omit the browser's document id while the probe still supplies it.
+  const p = worker(async (o) => [{ result: true, documentId: o.args?.[0] || o.target.documentIds[0] }]);
+  await p.send({ type: 'glaze:load', files: ['core/page/widgets.js'], doc: 'T1' }, tab());
+  await p.send({ type: 'glaze:load', files: ['planner/page/todo.js'], doc: 'T1' }, tab());
+  await p.send({ type: 'glaze:load', files: ['planner/page/todo.js'], doc: 'T2' }, tab());
+  assert.deepEqual(p.injected.map((i) => i.files), [['core/motion.js', 'core/page/widgets.js'], ['planner/page/todo.js'], ['core/motion.js', 'planner/page/todo.js']]);
+});
+
+test('libraries a failed load or a retry carried go in again', async () => {
+  let fail = true;
+  const w = worker((o) => (o.files && fail ? Promise.reject(new Error('Frame with ID 3 was removed.')) : Promise.resolve([{ result: true }])));
+  const send = (more = {}) => w.send({ type: 'glaze:load', files: ['navigation/page/coursetabs.js'], ...more }, { ...tab(), documentId: 'A' });
+  assert.equal((await send()).ok, false);
+  fail = false;
+  assert.equal((await send()).ok, true);
+  assert.deepEqual(w.injected[1].files, ['navigation/coursetabs.js', 'core/motion.js', 'navigation/page/coursetabs.js'], 'nothing remembered from the failure');
+  await send();
+  assert.deepEqual(w.injected[2].files, ['navigation/page/coursetabs.js']);
+  // content.js asks again when a file ran but isn't ready (Safari reports nothing): everything goes in again.
+  await send({ again: true });
+  assert.deepEqual(w.injected[3].files, ['navigation/coursetabs.js', 'core/motion.js', 'navigation/page/coursetabs.js']);
+});
+
+test('a frame-only injection carries its dependencies if the frame navigates after its probe', async () => {
+  const documents = { A: new Set(), B: new Set() };
+  let current = 'A', navigate = false;
+  const w = worker(async (o) => {
+    if (o.func) {
+      const same = current === o.args[0];
+      if (navigate) current = 'B';
+      return [{ result: same }];
+    }
+    for (const f of o.files) documents[current].add(f);
+    return [{ result: true }];
+  });
+  const load = { type: 'glaze:load', files: ['navigation/page/nav.js'], doc: 'A' };
+  assert.equal((await w.send(load, tab())).ok, true);
+  navigate = true;
+  await w.send(load, tab());
+  assert.deepEqual([...documents.B], [...NAV_LIBS, 'navigation/page/nav.js']);
+});
+
+test('a result naming a different document cannot seed the requested document’s library cache', async () => {
+  let actual = 'B';
+  const w = worker(async () => [{ result: true, documentId: actual }]);
+  const sender = { ...tab(), documentId: 'A' }, load = { type: 'glaze:load', files: ['navigation/page/nav.js'] };
+  assert.equal((await w.send(load, sender)).ok, false);
+  actual = 'A';
+  assert.equal((await w.send(load, sender)).ok, true);
+  assert.deepEqual(w.injected[1].files, [...NAV_LIBS, 'navigation/page/nav.js']);
+});
+
+test('concurrent feature loads share an added library in one document and leave unrelated loads free', async () => {
+  let release;
+  const w = worker(async (o) => {
+    if (o.files.includes('core/page/widgets.js')) await new Promise((resolve) => { release = resolve; });
+    return [{ result: true }];
+  });
+  const load = (file, documentId = 'A') => w.send({ type: 'glaze:load', files: [file] }, { ...tab(), documentId });
+  await load('core/page/widgets.js');
+  await load('planner/page/todo.js');
+  await load('core/zip.js');
+  await load('planner/page/reminders.js', 'B');
+  const early = w.injected.map((call) => call.files);
+  release();
+  await settle();
+  assert.deepEqual(early, [
+    ['core/motion.js', 'core/page/widgets.js'], ['core/zip.js'], ['core/motion.js', 'planner/page/reminders.js'],
+  ]);
+  assert.deepEqual(w.injected.at(-1).files, ['planner/page/todo.js']);
+});
+
+test('a Safari reply without a result leaves libraries available for the next feature to request', async () => {
+  const w = worker(async () => [], 'safari-web-extension:');
+  const send = (file) => w.send({ type: 'glaze:load', files: [file] }, { ...tab(), documentId: 'A' });
+  assert.equal((await send('core/page/widgets.js')).ok, true);
+  assert.equal((await send('planner/page/todo.js')).ok, true);
+  assert.deepEqual(w.injected.at(-1).files, ['core/motion.js', 'planner/page/todo.js']);
+});

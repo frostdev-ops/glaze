@@ -63,13 +63,33 @@ const localHeld = async (u) => {
   }
   return false;
 };
+// Each kind's list (storage.local canvas, moodle, ultra), read once and kept until it changes: its change event, and the
+// worker's own approve and forget as they write, drop it. A failed read isn't kept.
+let siteLists = new Map(); // kind -> current storage read; replacement invalidates pending decisions
+const dropSiteLists = () => { siteLists = new Map(); };
+let siteWrite; // approve, forget and reset serialize their writes
+const writeSiteLists = async (write) => {
+  dropSiteLists();
+  siteWrite = write;
+  try { await write; } finally { siteWrite = null; }
+};
 const approved = async (kind, u) => {
   if (!/^https?:$/.test(u.protocol)) return false;
   if (GZ_LOCAL_DEV(kind, u)) return localHeld(u);
   if (u.protocol !== 'https:') return false;
   if (GZ_BUILT_IN(kind, u)) return true;
-  const list = await chrome.storage.local.get(kind).then((r) => r[kind], () => null);
-  return Array.isArray(list) && list.includes(siteKey(kind, u));
+  for (;;) {
+    if (siteWrite) { await siteWrite.catch(() => {}); continue; }
+    const read = siteLists.get(kind) || chrome.storage.local.get(kind);
+    siteLists.set(kind, read);
+    try {
+      const lists = await read;
+      if (siteLists.get(kind) === read) return Array.isArray(lists[kind]) && lists[kind].includes(siteKey(kind, u));
+    } catch {
+      if (siteLists.get(kind) === read) siteLists.delete(kind);
+      return false;
+    }
+  }
 };
 const canvasSite = (u) => approved('canvas', u);
 const fromCanvas = async (s) => {
@@ -1804,7 +1824,10 @@ const PEARSON = [
     runAt: 'document_start', allFrames: true, persistAcrossSessions: true },
 ];
 const GRADESCOPE = { id: 'gz-gradescope', matches: ['https://www.gradescope.com/*'], js: ['core/color.js', 'core/i18n.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'planner/gradescope.js', 'planner/page/gradescope.js'], runAt: 'document_idle', persistAcrossSessions: true };
-chrome.storage.onChanged.addListener((changes, area) => { if ((area === 'sync' && (changes.enhance || changes.enabled)) || (area === 'local' && (changes.canvas || changes.moodle || changes.ultra))) serial(ensure); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.canvas || changes.moodle || changes.ultra)) dropSiteLists();
+  if ((area === 'sync' && (changes.enhance || changes.enabled)) || (area === 'local' && (changes.canvas || changes.moodle || changes.ultra))) serial(ensure);
+});
 // Gradescope's switch (or the last Pearson one) turned off (Settings, Reset everything, another device): its grant goes back, as no other part of Glaze
 // reaches it and it isn't a required host. Glaze off as a whole keeps it, for when Glaze is on again.
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -2086,7 +2109,8 @@ const reaches = (u) => chrome.runtime.getManifest().host_permissions?.includes('
 const approve = (kind, u) => serial(async () => {
   const { [kind]: list = [], askLater = {} } = await chrome.storage.local.get([kind, 'askLater']);
   if (!await glazeOn() || !await reaches(u)) return;
-  if (!list.includes(siteKey(kind, u))) await chrome.storage.local.set({ [kind]: [...list, siteKey(kind, u)] });
+  if (!list.includes(siteKey(kind, u))) await writeSiteLists(chrome.storage.local.set({ [kind]: [...list, siteKey(kind, u)] }));
+  else dropSiteLists();
   if (Object.hasOwn(askLater, u.origin)) await chrome.storage.local.set({ askLater: Object.fromEntries(Object.entries(askLater).filter(([o]) => o !== u.origin)) });
   await ensure();
 });
@@ -2097,7 +2121,7 @@ const glazeInto = async (kind, s, bar) => {
   if (kind === 'ultra' && !/^\/ultra(\/|$)/.test(new URL(s.url).pathname)) return;
   // An all-host /ultra entry may already be waiting in content.js after detecting another LMS's markup.
   const live = await chrome.scripting.executeScript({ target: pageOf(s), func: () => !!window.__gzGlaze }).then((r) => r?.[0]?.result, () => true);
-  if (live || !await glazeOn()) return;
+  if (live || !await glazeOn() || !await approved(kind, new URL(s.url))) return;
   const first = chrome.scripting.executeScript({ target: pageOf(s), files: (kind === 'ultra' ? ultraEntry().js : glaze(kind)).filter((f) => !bar || f !== 'core/i18n.js'), injectImmediately: true }).catch(console.warn);
   if (kind === 'canvas') serial(async () => { if (await switchOn('notes')) { await first; await notesHomeInto(notesHome([siteKey(kind, new URL(s.url))]), [s.tab]); } });
 };
@@ -2119,7 +2143,11 @@ chrome.runtime.onMessage.addListener((m, s) => {
   (async () => {
     if (!await glazeOn()) return;
     if (await approved(m, u)) {
-      if (m !== 'ultra' || !ultraEverywhere()) { approve(m, u); glazeInto(m, s, false); }
+      if (m !== 'ultra' || !ultraEverywhere()) {
+        if (GZ_BUILT_IN(m, u)) approve(m, u); // remember a built-in site for its optional hooks
+        else serial(ensure); // detection cannot grant consent again after Remove
+        await glazeInto(m, s, false);
+      }
       return;
     }
     if (!await glazeOn() || (await chrome.storage.local.get('askLater')).askLater?.[u.origin] > Date.now()) return;
@@ -2173,7 +2201,8 @@ const forget = async (origin) => {
   const drop = keys.filter((k) => k === `dueWeek:${origin}` || k === `seenCoursesAt ${origin}` || k.startsWith(`seenCoursesAt moodle:${origin}/`)
     || k === `ultraMe:${origin}` || k.startsWith(`ultraBooks:${origin}/`) || k.startsWith(`ultraCopy:${origin}/`));
   if (typeof got.todoCache?.key === 'string' && got.todoCache.key.startsWith(`todo:${origin}/`)) drop.push('todoCache');
-  if (Object.keys(patch).length) await chrome.storage.local.set(patch);
+  if (Object.keys(patch).length) await writeSiteLists(chrome.storage.local.set(patch));
+  else dropSiteLists();
   if (drop.length) await chrome.storage.local.remove(drop);
   await (brokerTurn ||= GZ_CARDS.queue())(() => purgeUltra(origin, true, used));
   await Promise.resolve(chrome.storage.session?.remove(`ultraMine:${origin}`)).catch(() => {});
@@ -2196,7 +2225,7 @@ const forgetAll = async () => {
   }
   for (const origin of origins) await forget(origin);
   await (brokerTurn ||= GZ_CARDS.queue())(() => purgeUltra(undefined, true, used));
-  await chrome.storage.local.remove([...LMS, 'askLater']);
+  await writeSiteLists(chrome.storage.local.remove([...LMS, 'askLater']));
   await ensure();
   return true;
 };
@@ -2713,13 +2742,20 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
         || (u.origin === 'https://tdx.acs.pearson.com' && /^\/(Player\/Player|assignment\/assignmentplayer)\.aspx$/i.test(u.pathname));
     } catch { return false; }
   };
-  Promise.resolve().then(async () => fromGlaze(sender) || !!await lmsPage(sender) || ((fromGradescope(sender) || pearsonWords()) && files.every((f) => f.startsWith('i18n/')))).then((ok) => {
-    if (ok) loadInto(m, sender, files, reply);
+  const lists = siteLists;
+  const allowed = async () => fromGlaze(sender) || !!await lmsPage(sender) || ((fromGradescope(sender) || pearsonWords()) && files.every((f) => f.startsWith('i18n/')));
+  allowed().then((ok) => {
+    if (ok) loadInto(m, sender, files, lists, allowed).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) }));
     else reply({ ok: false, error: 'sender' });
   }, () => reply({ ok: false, error: 'sender' }));
   return true; // the reply comes once the files have run
 });
-const loadInto = (m, sender, files, reply) => {
+// What loadInto put in ahead of the files asked for (navigation's libraries, core/motion.js…), per document it ran in: by
+// the browser's document id, from the sender or the probe. A frame-only target can still navigate. `again` (a retry,
+// as after Safari's unreported failure) puts them in again.
+const docLibs = new Map(); // document -> completed files and injections still carrying them
+const DOC_LIBS = 200;
+const loadInto = async (m, sender, files, lists, allowed) => {
   if (files.includes('mods/page/mods.js')) blocklistCheck(); // a page is about to run mods: the daily blocklist check, if due
   if (files.includes('mods/page/mods.js')) channelCheck().catch(() => {}); // and the daily check of followed mod channels
   const injected = [...new Set([...(files.includes('content/content-ultra.js') ? ['navigation/nav.js'] : []), ...(files.includes('navigation/page/nav.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'] : []), ...(files.includes('navigation/page/navbar-canvas.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'] : []), ...(files.includes('navigation/page/navbar-moodle.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'] : []), ...(files.includes('navigation/page/navbar.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js', 'navigation/navbar.js'] : []), ...(files.includes('navigation/navlayout.js') ? ['navigation/nav.js', 'navigation/nav-items.js'] : []), ...(files.includes('navigation/page/coursetabs.js') ? ['navigation/coursetabs.js'] : []), ...(files.includes('looks/page/lookparts.js') ? ['looks/lookx.js', 'looks/lookparts.js'] : []), ...(files.some((f) => MOVERS.includes(f)) ? ['core/motion.js'] : []), ...files])];
@@ -2728,28 +2764,54 @@ const loadInto = (m, sender, files, reply) => {
   // docId, in Glaze's own world there). Pin the probe's document id too where available. Pinned or not, a navigation
   // landing as the files go in can run them in the frame's next document before its first content script (seen on
   // Chrome), so modules must tolerate arriving before their bootstrap in a replacement document.
-  let target = sender.documentId ? { tabId: sender.tab.id, documentIds: [sender.documentId] } : { tabId: sender.tab.id, frameIds: [sender.frameId] };
-  const same = sender.documentId ? Promise.resolve(true)
-    : chrome.scripting.executeScript({ target, func: (doc) => globalThis.__gzDoc === doc, args: [String(m.doc)] }).then((r) => {
-      if (r?.[0]?.result !== true) return false;
-      if (r[0].documentId) target = { tabId: sender.tab.id, documentIds: [r[0].documentId] };
-      return true;
-    });
-  same.then((yes) => {
-    if (!yes) throw new Error('the frame holds another document now');
-    return chrome.scripting.executeScript({ target, files: injected, injectImmediately: true });
-  }).catch((e) => {
-    // Firefox's browser refusal is final; exceptions returned by the script below are still retryable.
-    if (String(e?.message || e) === 'Missing host permission for the tab or frames') throw new Error('sender');
-    throw e;
-  }).then((results) => {
-    // Every loadable file ends on a value (its module, its catalogue); a file that threw leaves none. Safari's results
-    // for injected files aren't measured here, so there content.js's own check (is the module there?) decides.
+  const execute = async (options) => {
+    try { return await chrome.scripting.executeScript(options); } catch (e) {
+      // Only the browser's refusal is permanent. An exception in a file stays retryable.
+      if (String(e?.message || e) === 'Missing host permission for the tab or frames') throw new Error('sender');
+      throw e;
+    }
+  };
+  let doc = sender.documentId, target = { tabId: sender.tab.id, frameIds: [sender.frameId] };
+  if (!doc) {
+    const probe = await execute({ target, func: (id) => globalThis.__gzDoc === id, args: [String(m.doc)] });
+    if (probe?.[0]?.result !== true) throw new Error('the frame holds another document now');
+    doc = probe[0].documentId;
+  }
+  let state;
+  if (doc) {
+    target = { tabId: sender.tab.id, documentIds: [doc] };
+    state = docLibs.get(doc) || { ran: new Set(), pending: new Map() };
+    docLibs.delete(doc);
+    docLibs.set(doc, state);
+    if (docLibs.size > DOC_LIBS) docLibs.delete(docLibs.keys().next().value);
+  }
+  const needed = (f) => m.again === true || files.includes(f) || !state?.ran.has(f);
+  const run = async () => {
+    if (state && m.again !== true) {
+      const waits = injected.filter((f) => !files.includes(f) && !state.ran.has(f) && state.pending.has(f));
+      if (waits.length) await Promise.allSettled(waits.map((f) => state.pending.get(f)));
+    }
+    while (lists !== siteLists) {
+      lists = siteLists;
+      if (!await allowed()) throw new Error('sender');
+    }
+    const send = injected.filter(needed);
+    const results = await execute({ target, files: send, injectImmediately: true });
     const r = results?.[0];
     if (r?.error) throw new Error(r.error.message || String(r.error));
-    if (!SAFARI && r?.result == null) throw new Error('did not finish');
-    reply({ ok: true });
-  }).catch((e) => reply({ ok: false, error: String(e?.message || e) }));
+    if (doc && r?.documentId && r.documentId !== doc) throw new Error('the frame holds another document now');
+    if (r?.result == null) {
+      if (!SAFARI) throw new Error('did not finish');
+      return; // content.js checks readiness on Safari; the worker has no receipt to cache
+    }
+    if (state) for (const f of send) state.ran.add(f);
+  };
+  const done = run();
+  if (!state) return done;
+  for (const f of injected) state.pending.set(f, done);
+  try { await done; } finally {
+    for (const f of injected) if (state.pending.get(f) === done) state.pending.delete(f);
+  }
 };
 
 // AI (ai/broker.js, docs/ai-harness.md): off by default, and nothing of it loads until a feature opens a 'glaze:ai' port.
