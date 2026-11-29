@@ -182,7 +182,8 @@ test("a course frame's readiness poll stops while the tab is hidden and goes on 
   const timers = [], heard = new Map();
   const doc = { hidden: false, addEventListener: (t, f) => heard.set(t, f), removeEventListener: (t, f) => { if (heard.get(t) === f) heard.delete(t); } };
   let now = 0;
-  const frame = { el: { contentDocument: null } };
+  let polls = 0;
+  const frame = { el: { get contentDocument() { polls++; return null; } } };
   const watch = vm.runInNewContext(part('  const watch = (cid, f)', '  const open = (cid, url)') + '\nwatch;', {
     L, PAGE: 'page', frames: new Map([['12', frame]]), location: { origin }, ctx: { site: 'canvas' }, document: doc, performance: { now: () => now },
     MutationObserver: class { observe() {} disconnect() {} }, clearTimeout: (id) => { timers[id - 1] = null; }, setTimeout: (fn, ms) => timers.push({ fn, ms }),
@@ -192,6 +193,7 @@ test("a course frame's readiness poll stops while the tab is hidden and goes on 
   const pending = () => timers.filter(Boolean);
   assert.equal(pending().length, 1, 'it polls while the frame loads');
   doc.hidden = true; now += 50; pending()[0].fn(); timers.length = 0;
+  assert.equal(polls, 1, 'a timeout queued before hiding must suspend before inspecting the frame');
   assert.equal(pending().length, 0, 'no poll while hidden');
   doc.hidden = false; now += 60000; heard.get('visibilitychange')();
   assert.equal(pending().length, 1, 'shown again: it polls again');
