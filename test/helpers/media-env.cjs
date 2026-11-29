@@ -44,7 +44,7 @@ class El {
 const answer = async (m) => (m?.type === 'glaze:remoteMedia'
   ? { ok: true, type: m.kind, mime: m.kind === 'video' ? 'video/webm' : 'image/webp', b64: Buffer.from(Uint8Array.from({ length: 300 }, (_, i) => i & 255)).toString('base64') }
   : { ok: true, json: { w: 10, h: 10 }, canvases: 1 });
-exports.env = ({ preview = false, storage = {}, ask = answer, decodeFails = false, lottieDelayed = false, bitmapWait = null, natural = [640, 360] } = {}) => {
+exports.env = ({ preview = false, storage = {}, ask = answer, decodeFails = false, lottieDelayed = false, bitmapWait = null, natural = [640, 360], blob = Blob } = {}) => {
   const env = { natural, width: 1280, height: 800, made: [], srcs: [], draws: [], blobs: [], revoked: [], posted: [], messages: [], timers: [], listeners: {}, docListeners: {}, decodeFails, anims: [], lottieOk: true, digests: 0, storageReads: 0 };
   const document = {
     hidden: false,
@@ -68,7 +68,7 @@ exports.env = ({ preview = false, storage = {}, ask = answer, decodeFails = fals
   // made here resolves with the page's other promises, before any wait ends.
   const subtle = { digest: async (alg, data) => { env.digests++; const b = crypto.createHash('sha256').update(data).digest(); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } };
   const ctx = vm.createContext({
-    document, Image: function Image() { return new El('img', env); }, Blob, atob, btoa, console, Promise, JSON, Object, Array, Uint8Array, String, Number, Math, Error, crypto: { subtle },
+    document, Image: function Image() { return new El('img', env); }, Blob: blob, atob, btoa, console, Promise, JSON, Object, Array, Uint8Array, String, Number, Math, Error, crypto: { subtle },
     createImageBitmap: async () => { await bitmapWait; return { width: 640, height: 360, close() { env.bitmapClosed = true; } }; },
     chrome: {
       runtime: { getURL: (f) => f, lastError: null, sendMessage: (m, cb) => { env.messages.push(m); ask(m).then(cb); } },

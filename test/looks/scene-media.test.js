@@ -4,7 +4,11 @@
 // the gradient left alone, with the reason told, when it can't be shown.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const v8 = require('node:v8');
+const vm = require('node:vm');
 const { env } = require('../helpers/media-env.cjs');
+v8.setFlagsFromString('--expose-gc');
+const collect = vm.runInNewContext('gc');
 
 // Long enough for the page's promises to settle (the env's digest of a kept file is one of them).
 const settle = () => new Promise((done) => setTimeout(done, 20));
@@ -775,4 +779,42 @@ test('Lottie setup keeps its measured size while asynchronous initialization is 
   await settle();
   assert.deepEqual(r.fails, ['load']);
   assert.ok(a.calls.includes('destroy'));
+});
+
+// A Blob that remembers the bytes it was made from only weakly: whether anything else still holds them once the page is done.
+const spied = () => {
+  const seen = [];
+  return { seen, blob: class extends Blob { constructor(parts, opts) { super(parts, opts); if (parts?.[0]?.length > 100) seen.push(new WeakRef(parts[0])); } } };
+};
+const held = async (seen) => { for (let i = 0; i < 5; i++) { collect(); await settle(); } return seen.map((w) => w.deref() !== undefined); };
+
+test('a video lets go of its bytes once its element has the source: the checked copy is all it plays from', async () => {
+  const { seen, blob } = spied();
+  const r = rig({ blob });
+  const v = await video(r);
+  assert.equal(seen.length, 1, 'the bytes became one blob');
+  assert.deepEqual(await held(seen), [false], 'nothing keeps up to 12 MiB of bytes for as long as the video lives');
+  assert.deepEqual([v.src, v.plays], ['blob:glaze/0', 1], 'it still plays from the blob');
+  r.scene.stop();
+  assert.deepEqual(r.e.revoked, ['blob:glaze/0'], 'and the blob is still freed when it stops');
+});
+
+test('a picture keeps its bytes for its first frame and lets them go once it is drawn', async () => {
+  const { seen, blob } = spied();
+  const r = rig({ blob });
+  const media = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(media));
+  await settle();
+  assert.equal(r.e.draws.length, 0);
+  assert.deepEqual(await held(seen), [true], 'moving: the first frame may still be asked for');
+  r.scene.update(o(media, { speed: 0 }));
+  await settle();
+  assert.equal(r.e.draws.length, 1);
+  assert.ok((await held(seen)).every((x) => !x), 'drawn: nothing needs them again');
+  r.scene.update(o(media, { speed: 1 }));
+  r.scene.update(o(media, { speed: 0 }));
+  await settle();
+  assert.equal(r.e.draws.length, 1, 'the first frame is drawn once');
+  r.scene.stop();
+  assert.deepEqual(r.e.revoked, ['blob:glaze/0']);
 });
