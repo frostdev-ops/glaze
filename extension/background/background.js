@@ -4250,7 +4250,10 @@ chrome.storage.onChanged.addListener((c, area) => {
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'local' || !c.google || typeof c.google.newValue?.email !== 'string' || c.google.oldValue?.email === c.google.newValue.email) return;
   chrome.storage.local.get('driveSync').then(async ({ driveSync: st }) => {
-    if (globalThis.GZ_LAZY && st?.off !== true) await GZ_LAZY.need('@drive-sync');
+    if (globalThis.GZ_LAZY) {
+      if (st?.off === true) return;
+      await GZ_LAZY.need('@drive-sync');
+    }
     if (!googleLib().ON || st?.off === true) return;
     // Reconnecting a different account must go through the existing binding check, never the explicit enable action.
     return st?.account && st.account !== c.google.newValue.email ? openDriveSync().run() : openDriveSync().set(true);
