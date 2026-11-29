@@ -333,3 +333,37 @@ test('a feature that moves gets core/motion.js ahead of it in the same injection
   await w.send({ type: 'glaze:load', files: ['courses/folders.js'] }, { ...tab(), documentId: 'A' });
   assert.deepEqual(w.injected[0].files, ['courses/folders.js']);
 });
+
+// What the worker adds ahead of a requested file (navigation's libraries, core/motion.js…) goes into a document once:
+// remembered by the document that holds it (its id, else content.js's docId the frame confirmed), never across documents.
+const NAV_LIBS = ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'];
+test('a document gets the libraries the worker adds once; another document gets its own', async () => {
+  const w = worker();
+  await w.send({ type: 'glaze:load', files: ['navigation/page/navbar.js'] }, { ...tab(), documentId: 'A' });
+  assert.deepEqual(w.injected[0].files, [...NAV_LIBS, 'navigation/navbar.js', 'navigation/page/navbar.js']);
+  assert.deepEqual(await w.send({ type: 'glaze:load', files: ['navigation/page/nav.js'] }, { ...tab(), documentId: 'A' }), { ok: true });
+  assert.deepEqual(w.injected[1].files, ['navigation/page/nav.js'], 'already there');
+  await w.send({ type: 'glaze:load', files: ['navigation/page/nav.js'] }, { ...tab(), documentId: 'B' });
+  assert.deepEqual(w.injected[2].files, [...NAV_LIBS, 'navigation/page/nav.js'], 'a new document');
+  // Without a document id, by the docId the frame confirmed.
+  const p = worker();
+  await p.send({ type: 'glaze:load', files: ['core/page/widgets.js'], doc: 'T1' }, tab());
+  await p.send({ type: 'glaze:load', files: ['planner/page/todo.js'], doc: 'T1' }, tab());
+  await p.send({ type: 'glaze:load', files: ['planner/page/todo.js'], doc: 'T2' }, tab());
+  assert.deepEqual(p.injected.map((i) => i.files), [['core/motion.js', 'core/page/widgets.js'], ['planner/page/todo.js'], ['core/motion.js', 'planner/page/todo.js']]);
+});
+
+test('libraries a failed load or a retry carried go in again', async () => {
+  let fail = true;
+  const w = worker((o) => (o.files && fail ? Promise.reject(new Error('Frame with ID 3 was removed.')) : Promise.resolve([{ result: true }])));
+  const send = (more = {}) => w.send({ type: 'glaze:load', files: ['navigation/page/coursetabs.js'], ...more }, { ...tab(), documentId: 'A' });
+  assert.equal((await send()).ok, false);
+  fail = false;
+  assert.equal((await send()).ok, true);
+  assert.deepEqual(w.injected[1].files, ['navigation/coursetabs.js', 'core/motion.js', 'navigation/page/coursetabs.js'], 'nothing remembered from the failure');
+  await send();
+  assert.deepEqual(w.injected[2].files, ['navigation/page/coursetabs.js']);
+  // content.js asks again when a file ran but isn't ready (Safari reports nothing): everything goes in again.
+  await send({ again: true });
+  assert.deepEqual(w.injected[3].files, ['navigation/coursetabs.js', 'core/motion.js', 'navigation/page/coursetabs.js']);
+});
