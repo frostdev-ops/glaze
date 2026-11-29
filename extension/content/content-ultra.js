@@ -800,7 +800,7 @@ GZ_SITE_ULTRA.hint = (() => {
   const KEY = 'gz-ultra-hint', DAY = 864e5;
   const age = () => { try { const at = Number(localStorage.getItem(KEY)); return at > 0 ? Date.now() - at : NaN; } catch { return NaN; } };
   return {
-    fresh: () => { const a = age(); return a > -DAY && a < 14 * DAY; },
+    fresh: () => { const a = age(); return a >= 0 && a < 14 * DAY; },
     write: () => { try { if (window.top === window && location.protocol === 'https:' && !GZ_BUILT_IN('ultra', location) && !(age() >= 0 && age() < DAY)) localStorage.setItem(KEY, Date.now()); } catch { /* refused */ } },
     clear: () => { try { localStorage.removeItem(KEY); } catch { /* refused */ } },
   };
