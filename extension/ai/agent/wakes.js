@@ -214,7 +214,10 @@ var GZ_AI_RIME_WAKES = globalThis.GZ_AI_RIME_WAKES || (() => {
 
   // ---- the tools -------------------------------------------------------------------------------------------------------
   const spec = (name) => AT().SPECS.find((t) => t.name === name);
-  const def = (name, more) => ({ name, kind: spec(name).kind, description: spec(name).description, parameters: spec(name).parameters, ...more });
+  // In an event page (background/event-page.js) the student's catalogue loads first: tr() can't wait for it.
+  const worded = (f) => (globalThis.GZ_LAZY ? async (args, ctx) => { await GZ_LAZY.need(`i18n:${localeOf(ctx)}`); return f(args, ctx); } : f);
+  const def = (name, more) => ({ name, kind: spec(name).kind, description: spec(name).description, parameters: spec(name).parameters, ...more,
+    ...(more.summarize && { summarize: worded(more.summarize) }), ...(more.run && { run: worded(more.run) }) });
   const zoneOf = (ctx) => (typeof ctx?.zone === 'string' ? ctx.zone : Intl.DateTimeFormat().resolvedOptions().timeZone);
   // What the tools say, in the student's language (ctx.locale): English is the key, each i18n/<lang>.js its translation.
   const WORDS = ['a grade in {course}', 'a grade in that course', 'a new announcement', 'a new announcement in {course}', 'the due date of “{title}” to move', '“{title}” to show as handed in',

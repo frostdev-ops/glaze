@@ -76,10 +76,11 @@ test('the shim loads only the UI language\'s catalogue, and none in English', as
     await settle();
     assert.deepEqual(p.appended, want, lang);
     assert.deepEqual(Object.keys(p.eval('globalThis.GZ_LANGS || {}')), want.map((f) => f.slice(5, -3)), lang);
+    assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), [], lang);
   }
 });
 
-test('a German conflict copy and Drive copy are titled in German', async () => {
+test('a German conflict copy is titled in German', async () => {
   const p = eventPage({ lang: 'de-DE' });
   await settle();
   assert.equal(p.eval("conflictTitle('Essay')"), 'Essay (Konfliktkopie)');

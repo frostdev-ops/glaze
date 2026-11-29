@@ -1,6 +1,6 @@
-// Firefox runs the background as an event page from the scripts background/background.js imports at its top level
-// (tools/build/package-firefox.sh); importScripts is a no-op there. A script those scripts import in turn is never loaded
-// on Firefox, so every one has to be imported by background.js itself. pearson/embed.js was imported only from
+// Firefox runs the background as an event page from the scripts background/background.js imports (tools/build/event-page.js);
+// importScripts loads nothing there. A script those scripts import in turn is loaded only if background.js names it too
+// (or background/lazy-routes.js lists it as nested, checked in test/platform/event-page-gate.test.js). pearson/embed.js was imported only from
 // background/pearson-embed.js, and the worker's registration pass threw on Firefox once it read GZ_PEARSON_EMBED_LIB.
 const test = require('node:test');
 const assert = require('node:assert/strict');
