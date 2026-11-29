@@ -785,6 +785,38 @@ test('a failed still after playback resumes leaves the picture available for ano
   r.scene.stop();
 });
 
+test('the decoded bitmap is closed when the canvas cannot draw it', async () => {
+  const r = rig();
+  const spec = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(spec));
+  await settle();
+  kinds(r.e, 'canvas')[0].getContext = () => null;
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  assert.deepEqual(r.fails, ['load']);
+  assert.equal(r.e.bitmapClosed, true);
+  assert.deepEqual(r.e.revoked, ['blob:glaze/0']);
+});
+
+test('a bitmap that arrives after stop, replacement or freeze is closed without drawing', async () => {
+  for (const action of ['stop', 'replace', 'freeze']) {
+    let finish;
+    const bitmapWait = new Promise((resolve) => { finish = resolve; });
+    const r = rig({ preview: true, bitmapWait });
+    r.scene.update(o({ type: 'image', src: 'https://cdn.example.com/a.webp' }, { speed: 0 }));
+    await settle();
+    if (action === 'stop') r.scene.stop();
+    if (action === 'replace') r.scene.update(o({ type: 'video', src: URL1 }));
+    if (action === 'freeze') { r.e.live = false; r.scene.draw(); }
+    finish();
+    await settle();
+    assert.equal(r.e.bitmapClosed, true, action);
+    assert.equal(r.e.draws.length, 0, action);
+    assert.deepEqual(r.e.posted, [], action);
+    r.scene.stop();
+  }
+});
+
 test('stopping before a media source resolves prevents a late network load', async () => {
   for (const type of ['video', 'image']) {
     const r = rig();
