@@ -41,10 +41,12 @@
   let settings = GZ_DEFAULTS, settingsKnown = false;
   let notUltra = false;
   let canHint = ultra && !known && location.protocol === 'https:';
+  const topFrame = window.top === window;
   const hint = (on) => {
+    if (on && !topFrame) return;
     try {
       if (!on || notUltra) localStorage.removeItem(GZ_ULTRA_HINT);
-      else if (window.top === window && !GZ_ULTRA_HINT_FRESH(1)) localStorage.setItem(GZ_ULTRA_HINT, Date.now());
+      else if (!GZ_ULTRA_HINT_FRESH(1)) localStorage.setItem(GZ_ULTRA_HINT, Date.now());
     } catch { /* refused */ }
   };
   if (canHint) chrome.storage.onChanged.addListener((c, area) => {
@@ -107,7 +109,6 @@
   }
 
   // Share startup reads, with changes applied before any waiting consumer runs. Later reads go to storage.
-  const topFrame = window.top === window;
   const FIRST = ['freshDefaults', 'courseSlots', 'seenCourses', ...solo ? ['mods'] : [], ...topFrame ? [`dueWeek:${location.origin}`] : [],
     ...ultra && topFrame ? [`seenCoursesAt ${location.origin}`, 'widgetLayout'] : [], ...ultra && solo ? ['seenGrades', 'seenContent'] : []];
   let first = null;
@@ -1583,7 +1584,7 @@
       if (!links.length) return;
       if (!(ultra ? isUltra() : isCanvas())) {
         notUltra = true;
-        if (canHint) hint(false);
+        if (canHint && topFrame) hint(false);
         disable();
         return;
       }
