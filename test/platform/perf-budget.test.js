@@ -517,6 +517,7 @@ const STYLE_READS = [
   ['courses/page/docreview.js', 'getComputedStyle(el)', 1], // only the viewer's ancestors on entry and while focused; reject fixed-position traps
 
   ['mods/page/mods.js', 'getComputedStyle(x.canvas)', 1], // one mounted mod canvas per slot while checking whether its Worker should pause
+  ['navigation/page/coursetabs.js', 'getComputedStyle(root)', 1], // frame startup while only the parent's first-paint navbar CSS is available
   ['navigation/page/navbar-canvas.js', 'getComputedStyle(el)', 1], // school logo background, one header mark per replacement
   ['navigation/page/sidebar.js', 'getComputedStyle(html())', 1], // the root's navigation offsets in a batched sidebar layout pass
   ['navigation/page/sidebar.js', 'getComputedStyle(x)', 1], // only the drawer's focusable controls, on Tab or a focus escape

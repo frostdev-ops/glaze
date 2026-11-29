@@ -2325,8 +2325,17 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   // style here made the page restyle mid-route, from every tab's frame.
   const navRoom = () => {
     if (!framed) return;
-    let room = null; try { room = parent.document.documentElement.getAttribute('data-gz-navroom'); } catch { return; }
-    const [left = '', top = ''] = room ? room.split(' ').map((n) => `${n}px`) : [];
+    let left = '', top = '';
+    try {
+      const root = parent.document.documentElement, room = root.getAttribute('data-gz-navroom');
+      if (room) [left, top] = room.split(' ').map((n) => `${n}px`);
+      else if (root.getAttribute('data-gz-navbar')) {
+        // Before the lazy navbar starts, only the first-paint CSS knows its room.
+        const style = parent.getComputedStyle(root);
+        left = style.getPropertyValue('--gz-navbar-left').trim();
+        top = style.getPropertyValue('--gz-navbar-top').trim();
+      }
+    } catch { return; }
     if (ctx.site !== 'canvas') {
       const v = parseFloat(left) > 0 ? '0px' : '';
       if (html.style.getPropertyValue('--gz-float-start') !== v) { if (v) html.style.setProperty('--gz-float-start', v); else html.style.removeProperty('--gz-float-start'); }
