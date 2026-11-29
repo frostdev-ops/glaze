@@ -457,6 +457,16 @@ test('a covered course frame releases removed instructor colours without waiting
   assert.equal(p.c.__colours.size, 0, 'a retained frame can stay covered indefinitely');
 });
 
+test('a query-only Canvas module item change updates the saved place', async () => {
+  const p = await boot(), queries = [];
+  p.c.GZ_PLACE = { sync: () => queries.push(p.c.location.search) };
+  p.sweep().deliver([added(p, [new p.El()])]); await p.advance(150);
+  queries.length = 0;
+  p.c.location.search = '?module_item_id=19';
+  p.sweep().deliver([added(p, [{ nodeType: 3, textContent: 'Next item' }])]); await p.advance(150);
+  assert.deepEqual(queries, ['?module_item_id=19']);
+});
+
 test('Canvas skips sticker storage when stickers, rotation and custom cursor are all off', async () => {
   const p = await boot();
   const reads = p.storage.filter((r) => r.area === 'local' && typeof r.keys === 'string' && r.keys.startsWith('stk:'));

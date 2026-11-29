@@ -193,6 +193,17 @@ test('a route pass triggered only by text while hidden still runs on return', as
   assert.deepEqual([...paths], ['/ultra/course']);
 });
 
+test('text inserted while hidden gets readable ink when the tab returns', async () => {
+  const p = await boot(), label = p.small.kids[0];
+  const text = { nodeType: 3, textContent: 'Assignment' };
+  p.document.hidden = true;
+  label.childNodes = [text];
+  p.mutate([{ type: 'childList', target: label, addedNodes: [text], removedNodes: [] }]);
+  await p.wait(200);
+  p.document.hidden = false; p.fire('visibilitychange'); await p.wait(200);
+  assert.ok(label.hasAttribute('data-gz-dark'));
+});
+
 test('a hidden tab that changed too much to track sweeps everything once when it is shown', async () => {
   const p = await boot();
   p.document.hidden = true;
@@ -222,6 +233,10 @@ test("a pass reruns the syncs that add or drop Glaze's parts only after a change
   const ripple = new p.El('span'); ripple.classList = { contains: (k) => k === 'MuiTouchRipple-root' };
   assert.equal(await routed([add(ripple, [new p.El('span')])]), 0, "a button's ripple");
   assert.equal(await routed([{ type: 'attributes', attributeName: 'aria-checked', target: new p.El('button'), oldValue: 'false' }]), 0, 'a switch outside any item');
+  const title = new p.El('h4');
+  title.closest = (s) => s.includes('course-list-course-') ? title : null;
+  assert.equal(await routed([add(title, [{ nodeType: 3, textContent: 'Updated course name' }])]), 1,
+    'native course titles can be repopulated with text alone, and need their nickname restored');
   const gone = own(); // never connected: taken out of the page
   assert.equal(await routed([drop(p.big, [gone])]), 1, "Glaze's own part taken out");
   const page = p.tree(1); p.big.append(page);
