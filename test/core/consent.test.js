@@ -801,7 +801,7 @@ test('first-paint hint: a school\'s own host writes it when Glaze themes it, and
   // Glaze off: the page is left alone and the hint goes.
   p = ultraPage({ origin: school, local: { ultra: [school] }, sync: { enabled: false }, hint: String(Date.now() - 3600e3) });
   await settle();
-  assert.deepEqual(p.sheets(), [], 'off: no theme');
+  assert.ok(p.early.every((l) => l.removed), 'off: its early sheets go');
   assert.equal(p.hint(), null, 'off: no hint');
   // Not approved: asks, drops a hint a removal left behind, and starts (and hints) only once approved.
   p = ultraPage({ origin: school, hint: String(Date.now() - 3600e3) });
