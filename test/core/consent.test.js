@@ -1102,3 +1102,20 @@ test('an already approved detection finishing across Remove cannot restore conse
   await settle();
   assert.deepEqual([w.store.local.canvas, w.files()], [[], []]);
 });
+
+test('removing the listed site during a frame probe stops the pending file load', async () => {
+  const origin = 'https://school.test';
+  const w = worker({ local: { canvas: [origin + '/*'] } });
+  const { executeScript } = w.chrome.scripting;
+  let finish;
+  w.chrome.scripting.executeScript = async (o) => {
+    if (o.func) await new Promise((resolve) => { finish = resolve; });
+    return executeScript(o);
+  };
+  const pending = w.send({ type: 'glaze:load', files: ['core/zip.js'], doc: 'A' }, page(origin, { documentId: undefined }));
+  await settle();
+  await w.local.set({ canvas: [] });
+  finish();
+  assert.deepEqual(await pending, denied);
+  assert.deepEqual(w.files(), []);
+});
