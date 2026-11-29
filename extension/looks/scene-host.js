@@ -63,7 +63,7 @@ var GZ_SCENE_HOST = (() => {
     if (!pin.isConnected) document.documentElement.append(pin);
     let w = 0, h = 0; try { w = parent.innerWidth; h = parent.innerHeight; } catch { return; }
     const [x, y] = at, box = pin.getBoundingClientRect(), edge = (v) => `${Math.ceil(v)}px`; // the window less its scrollbars
-    mover = new IntersectionObserver((seen) => { if (seen.some((e) => e.intersectionRatio < 1)) watch(); },
+    mover = new IntersectionObserver((seen) => { if (seen.some((e) => e.intersectionRatio < 1) && view()) { refresh(); watch(); } },
       { rootMargin: [edge(-y), edge(x + box.width - w), edge(y + box.height - h), edge(-x)].join(' '), threshold: [1] });
     mover.observe(pin);
   };
