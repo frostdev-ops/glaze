@@ -40,7 +40,11 @@
   let settings = GZ_DEFAULTS;
   let settingsKnown = false;
   let school = site === 'ultra' && !known && location.protocol === 'https:';
-  const hint = (on) => globalThis.GZ_SITE_ULTRA?.hint[on ? 'write' : 'clear']();
+  const hint = (on) => {
+    const h = globalThis.GZ_SITE_ULTRA?.hint;
+    if (h) h[on ? 'write' : 'clear']();
+    else if (!on) try { localStorage.removeItem('gz-ultra-hint'); } catch { /* refused */ }
+  };
   if (school) chrome.storage.onChanged.addListener((c, area) => {
     if (area !== 'local' || !c.ultra) return;
     school = yes(c.ultra.newValue);
@@ -1633,10 +1637,7 @@
   // New palettes and Looks crossfade in (core/motion.js, where loaded).
   const swap = (f) => (globalThis.GZ_MOTION?.swap || ((g) => g()))(f);
 
-  // ---- the site's own part -------------------------------------------------------------------------
-  // content-ultra.js or content-canvas.js is given what it needs from here (I; live state through getters), and puts
-  // its own over X. A page that hasn't it (its host was registered for Moodle) asks for it, and the theme doesn't wait:
-  // only the sweep and the extras do (enable). Without it, the theme stays on.
+  // A missing site part loads after first paint. The sweep waits for it.
   const I = { C, html, isPreview, solo, tabFrame, need, t, locale, api, capi, canvasCourseKey, canvasCourseId, courseId, celebrate, markDue, drawProgress, cardBadge, KIND,
     cardsInView, inView, tagCards, tagExtras, courseSlots, courseColors, varText, CARD, dueLabelled, setVar, setAttr, stored,
     setCourseList: (all) => { courseList = all; X.paintCourses(); syncCourseMenu(); reapply(); },
@@ -1644,7 +1645,13 @@
     get courseList() { return courseList; }, get worn() { return worn; } };
   const part = { ultra: 'GZ_SITE_ULTRA', canvas: 'GZ_SITE_CANVAS' }[site];
   let took = false;
-  const takePart = () => { if (!took && part && globalThis[part]) { took = true; Object.assign(X, globalThis[part](I)); siteFetch = X.fetch; } };
+  const takePart = () => {
+    if (took || !part || !globalThis[part]) return;
+    took = true;
+    Object.assign(X, globalThis[part](I));
+    siteFetch = X.fetch;
+    if (school && settingsKnown) hint(settings.enabled);
+  };
   const partIn = part && !globalThis[part] && need(`content/content-${site}.js`, () => globalThis[part]).then(() => { takePart(); reapply(); }, () => {});
   if (!partIn) takePart();
   // Moodle: first paint and lazy navigation.
