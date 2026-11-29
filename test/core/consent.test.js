@@ -907,6 +907,7 @@ test('Ultra detected by another LMS entry keeps its hint when its own part loads
   const p = ultraPage({ origin, local, latePart: true });
   await settle();
   assert.ok(p.sheets().includes('theme.css'));
+  assert.ok(p.hint(), 'a themed tab can open another Ultra tab while the site part is still pending');
   p.finishPart();
   await settle();
   assert.ok(p.hint(), 'the first confirmed theme can arm the next tab');
