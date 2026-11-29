@@ -363,6 +363,14 @@ test('Use equation cannot apply a stage for a different visible expression',asyn
  f.mf.value='y';f.el('apply').dispatch('click');assert.equal(f.port.posts.some(m=>m.type==='apply'),false);assert.equal(f.el('apply').disabled,true);
 });
 
+const assertInertFrame = async (opening, loaded) => {
+ await opening.catch(()=>{});
+ assert.deepEqual(loaded, []);
+};
+test('an exception during frame startup is distinguishable from an inert frame',async()=>{
+ const failure = new Error('frame startup failed');
+ await assert.rejects(assertInertFrame(Promise.reject(failure), []), (error) => error === failure);
+});
 test('the equation frame loads MathLive and its renderer only for its Pearson parent, after the origin check',async()=>{
  const source=fs.readFileSync(path.join(__dirname,'../../extension/pearson/frame.mjs'),'utf8');
  assert.doesNotMatch(source,/^import\b.*(mathlive|render\.mjs)/m,'no static import of the 1.5 MB library');
@@ -371,7 +379,7 @@ test('the equation frame loads MathLive and its renderer only for its Pearson pa
  assert.deepEqual(opened.sort(),['../vendor/mathlive/mathlive.mjs','./render.mjs'],'framed by Pearson: both load, once');
  assert.ok(own.mf,'and the editor works');
  for(const referrer of ['','https://evil.example/page','https://tdx.acs.pearson.com.evil.example/']){
-  const none=[];await frameFixture('x',v=>v,{referrer,loaded:none}).catch(()=>{});assert.deepEqual(none,[],`opened from ${referrer||'nowhere'}: nothing loads`);
+  const none=[];await assertInertFrame(frameFixture('x',v=>v,{referrer,loaded:none}),none);
  }
 });
 // The renderer uses a DOMParser in the browser. This XML-only test double parses the small MathML fixtures below.
