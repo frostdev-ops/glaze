@@ -101,3 +101,42 @@ test('Writer\'s feedback loads its paper\'s language before wording comments', (
   const orchestrate = src.slice(src.indexOf('const orchestrate = async (inp'), src.indexOf('const orchestrate = async (inp') + 400);
   assert.match(orchestrate, /if \(globalThis\.GZ_LAZY\) await GZ_LAZY\.need\(`i18n:\$\{inp\.lang\}`\);/);
 });
+
+// ---- stage 2: the docx and sheets builders --------------------------------------------------------------------------
+
+const BUILDERS = ['vendor/pm.js', 'writer/writer-schema.js', 'writer/writer-color.js', 'writer/writer-docx.js', 'writer/writer-objects-docx.js', 'writer/writer-format.js',
+  'writer/writer-submit.js', 'documents/sheets/sheet-model.js', 'documents/sheets/sheet-numfmt.js', 'documents/sheets/sheet-formula.js', 'documents/sheets/sheet-xlsx.js', 'documents/sheets/sheet-data.js'];
+
+test('the event page lists none of the docx and sheets builders', () => {
+  const list = E.scripts(source);
+  assert.deepEqual(BUILDERS.filter((f) => list.includes(f)), []);
+  for (const f of ['writer/writer-styles.js', 'writer/writer-papers.js', 'core/zip.js', 'core/doctext.js']) assert.ok(list.includes(f), `${f} is still used without a hook`);
+});
+
+// Drive's push of a paper and a spreadsheet from a page that holds neither builder: each loads its own, then builds.
+test('Drive builds a paper\'s .docx and a sheet\'s .xlsx in a page that loaded neither builder', async () => {
+  const p = eventPage();
+  await settle();
+  p.eval('GZ_DRIVE_SYNC.make = (e) => { globalThis.driveEnv = e; return {}; }; openDriveSync();');
+  const env = p.ctx.driveEnv;
+  assert.deepEqual(BUILDERS.filter((f) => p.ran.includes(f)), [], 'nothing built yet');
+  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Body' }] }] };
+  const paper = await env.exportOf('k', { kind: 'paper', doc, title: 'Essay', format: 'mla9' }, {});
+  assert.match(paper.name, /\.docx$/);
+  assert.ok(paper.bytes.length > 1000);
+  const M = require('../../extension/documents/sheets/sheet-model.js'), SD = require('../../extension/documents/sheets/sheet-data.js');
+  const wb = M.workbook(); wb.sheets[0].rows.set(0, new Map([[0, { v: 1 }]]));
+  const { book, parts } = JSON.parse(JSON.stringify((({ book, parts }) => ({ book, parts: Object.fromEntries([...parts].map(([n, rows]) => [n, { rows }])) }))(SD.split(wb))));
+  const sheet = await env.exportOf('s', { kind: 'sheet', book, title: 'Grades' }, parts);
+  assert.match(sheet.name, /^Grades\.xlsx$/);
+  assert.ok(sheet.bytes.length > 1000);
+  assert.ok(typeof (await env.pack({ book }, parts)) === 'object');
+  assert.deepEqual(BUILDERS.filter((f) => !p.ran.includes(f)), [], 'each builder loaded on its push');
+  assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), []);
+});
+
+test('a backup restores papers in a page that loaded no Writer schema', async () => {
+  const src = read('background/backup.js');
+  const at = src.indexOf('const paperLibraries = async () => {');
+  assert.match(src.slice(at, at + 600), /if \(globalThis\.GZ_LAZY\) await GZ_LAZY\.need\('backup-papers'\);/);
+});
