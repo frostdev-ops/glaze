@@ -8,10 +8,12 @@
   if (typeof globalThis.importScripts === 'function') return; // a worker has its own
   const R = { groups: {}, nested: {}, bundles: {}, messages: {}, rules: [], ports: {}, alarms: {}, storage: [], ...globalThis.GZ_LAZY_ROUTES };
   const root = chrome.runtime.getURL(''), worker = chrome.runtime.getURL('background/background.js');
-  const held = new Set(chrome.runtime.getManifest().background?.scripts || []);
+  // A path from the package root, from one relative to `base` (importScripts': the worker's), rooted, or a whole URL.
+  const pathOf = (u, base = worker) => { try { const h = new URL(u, base).href; return h.startsWith(root) ? h.slice(root.length).split(/[?#]/)[0] : null; } catch { return null; } };
+  // As the manifest names them or not: Firefox 161's getManifest() matched none of them as written.
+  const held = new Set((chrome.runtime.getManifest().background?.scripts || []).map((f) => pathOf(f, root) ?? f));
   const loading = new Map();
   const allowed = new Set([...Object.values(R.groups).flatMap((g) => g.files), ...Object.values(R.nested).flat()]);
-  const pathOf = (u) => { try { const h = new URL(u, worker).href; return h.startsWith(root) ? h.slice(root.length).split(/[?#]/)[0] : null; } catch { return null; } };
   const load = (f) => {
     if (held.has(f)) return Promise.resolve();
     if (!loading.has(f)) {
