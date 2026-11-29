@@ -223,14 +223,14 @@ test('review: all English count forms select one only for one and preserve inter
 });
 
 test('every catalogue is loaded wherever Glaze speaks', () => {
-  // On the LMS, only the page's own, on demand (content.js words(), background/background.js LOADABLE); the extension's
-  // pages have them all.
+  // On the LMS, only the page's own, on demand (content.js words(), background/background.js LOADABLE); Settings and the
+  // popup load the browser's through core/i18n-boot.js (test/settings/page-catalog.test.js); the share panel has them all.
   const content = require('../../extension/manifest.json').content_scripts.flatMap((c) => c.js);
   assert.deepEqual(I.CODES, files.map((f) => f.replace(/\.js$/, '')), 'GZ_I18N.CODES lists i18n/');
   for (const f of files) {
     assert.ok(!content.includes(`i18n/${f}`), `manifest: i18n/${f} loads on demand, not with every page`);
     assert.ok(read('background/background.js').includes(`'i18n/${f}'`), `background/background.js LOADABLE: i18n/${f}`);
-    for (const page of ['options.html', 'popup.html', 'sharing/quick.html']) assert.ok(read(page).includes(`<script src="${page.startsWith('sharing/') ? '../' : ''}i18n/${f}"></script>`), `${page}: i18n/${f}`);
+    assert.ok(read('sharing/quick.html').includes(`<script src="../i18n/${f}"></script>`), `sharing/quick.html: i18n/${f}`);
   }
   assert.equal(I.file('de-AT'), 'i18n/de.js');
   assert.equal(I.file('pt-PT'), 'i18n/pt-BR.js');

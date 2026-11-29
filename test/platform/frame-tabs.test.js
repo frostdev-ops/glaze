@@ -17,7 +17,9 @@ const SAFARI_MANIFEST = path.join(__dirname, '../../safari/Glaze/Glaze Extension
 const pages = () => [...new Set([read('manifest.json'), fs.readFileSync(SAFARI_MANIFEST, 'utf8')].flatMap((m) => JSON.parse(m).web_accessible_resources)
   .flatMap((w) => w.resources).filter((r) => r.endsWith('.html')))];
 const from = (dir, src) => (src.startsWith('/') ? src.slice(1) : path.posix.normalize(path.posix.join(dir, src)));
-const tags = (page) => [...read(page).matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["']/g)].map((m) => from(path.posix.dirname(page), m[1]));
+// A tag's data-then names the scripts it runs once the page's language catalogue is in (core/i18n-boot.js).
+const tags = (page) => [...read(page).matchAll(/<script\b[^>]*>/g)].flatMap(([tag]) => [tag.match(/\bsrc\s*=\s*["']([^"']+)["']/)?.[1], ...(tag.match(/\bdata-then\s*=\s*["']([^"']+)["']/)?.[1].split(' ') ?? [])])
+  .filter(Boolean).map((src) => from(path.posix.dirname(page), src));
 // Package scripts and modules a file names in a string, any query or hash aside: './x.js' from its own folder, 'lib/x.mjs'
 // or 'media.js' from the root or its folder.
 const named = (file, src) => [...src.matchAll(/['"`]([\w./-]+\.m?js)(?:[?#][^'"`]*)?['"`]/g)]
