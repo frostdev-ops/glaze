@@ -3,6 +3,8 @@
 // groups: each lazy loader's literal list in background/background.js (or backup.js), as paths from the package root, with
 // the stage that defers it. nested: what a file imports in turn when its code runs. Routes name the groups an event's
 // listeners reach before they answer; a group a listener reaches only after an await is a hook in background.js instead.
+// A new message type, port, alarm or broker kind gets a route here, [] when it loads nothing
+// (test/platform/event-page-gate.test.js replays every route through the gate).
 var GZ_LAZY_ROUTES = (() => {
   const groups = {
     // Stage 1: the catalogues. The event page loads the UI language's (GZ_LAZY.need with its file); English loads none.

@@ -48,7 +48,7 @@
   const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : []);
   const routed = [...new Set([...Object.values(R.messages), ...R.rules.map((r) => r.groups), ...Object.values(R.ports), ...Object.values(R.alarms), ...R.storage.map((r) => r.groups)].flat())];
   const gated = !heldAll(routed);
-  globalThis.GZ_LAZY = { need, gated, held: (f) => held.has(f) };
+  globalThis.GZ_LAZY = { need, gated };
   // The UI language's catalogue, for what the worker titles itself (a conflict copy, a Drive copy).
   try { need(`i18n:${chrome.i18n.getUILanguage()}`).catch(() => {}); } catch { /* English */ }
   if (!gated) return;
