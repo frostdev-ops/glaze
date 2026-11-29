@@ -237,3 +237,20 @@ test('a stored frame cannot act until its tab has been confirmed open', async ()
     assert.equal(w.removed.length, 0);
   }
 });
+
+test('failed replacement of a frame claim stays revoked through late restoration and restart', async () => {
+  const first = worker({ open: new Set([4]) });
+  assert.deepEqual(await claim(first), { ok: true });
+  const saved = structuredClone(first.store.session);
+  let restore;
+  const w = worker({ store: first.store, open: new Set([4]), before(ctx) {
+    const area = ctx.chrome.storage.session, get = area.get;
+    area.get = (keys) => keys === null ? new Promise((r) => { restore = () => r(saved); }) : get(keys);
+    area.set = async () => { throw Error('quota'); };
+  } });
+  assert.deepEqual(await claim(w, frame({ documentId: 'new' })), { ok: false });
+  restore();
+  assert.equal((await asks(w).nickname(frame())).error, 'sender');
+  const restarted = worker({ store: w.store, open: new Set([4]) });
+  assert.equal((await asks(restarted).nickname(frame())).error, 'sender');
+});
