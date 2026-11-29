@@ -266,6 +266,7 @@
   const relift = () => { for (const [e, c] of liftable) if (!e.isConnected) liftable.delete(e); else e.toggleAttribute('data-gz-lift', C.contrast(c, palette['--gz-surface']) < LIFT); };
   // A new full sweep replaces the queue. Full-page chunks keep their 150 ms cadence.
   const sweepAll = () => {
+    if (document.hidden || hid()) { full = true; return; }
     clearTimeout(tailTimer); tailTimer = 0;
     tail = [...document.body.querySelectorAll('*')]; tailAt = 0; fullEnd = tail.length;
     sweepChunk();
