@@ -2928,10 +2928,13 @@ const aiRestore = async () => {
   }
   return restored;
 };
-const aiAttempt = async (tabId, documentId, page) => {
+const aiAttempt = async (tabId, documentId, page, live = true) => {
   await aiKept();
   const key = aiAttemptKey(tabId, documentId), kept = aiAttempts.get(key);
-  if (kept && kept.page !== aiPage(page)) { aiAttempts.delete(key); aiReports.delete(key); aiKeep(); return null; }
+  if (kept && kept.page !== aiPage(page)) {
+    if (live) { aiAttempts.delete(key); aiReports.delete(key); aiKeep(); }
+    return null;
+  }
   return kept?.kind || null;
 };
 // Child navigations have no tabs.onUpdated event. A new document in a frame retires the earlier document's evidence;
@@ -3086,18 +3089,18 @@ const aiSender = async (s, what = {}) => {
   return aiDuring(s.tab.id, () => aiLmsSender(s, what));
 };
 const aiLmsSender = async (s, what) => {
-  const safe = async (sender, top) => {
+  const safe = async (sender, top, live) => {
     let u, parent;
     try { u = new URL(addressOf(sender)); parent = new URL(top); } catch { return false; }
     if (sender.origin !== undefined && sender.origin !== u.origin) return false;
+    if (parent.origin !== u.origin || !await lmsPage(sender)) return false;
     const path = decodeURIComponent(u.pathname), topPath = decodeURIComponent(parent.pathname);
-    const assignment = what.feature === 'ask' && AI_ATTEMPT.test(path) && sender.documentId
+    const assignment = what.feature === 'ask' && AI_ATTEMPT.test(path) && !!sender.documentId
       && (sender.attemptKind === undefined || sender.attemptKind === 'assignment')
-      && await aiAttempt(sender.tab.id, sender.documentId, u.href) === 'assignment';
-    if (parent.origin !== u.origin || (modQuiet(path) && !assignment) || (modQuiet(topPath) && !(assignment && aiPage(parent.href) === aiPage(u.href)))) return false;
-    return !!await lmsPage(sender);
+      && await aiAttempt(sender.tab.id, sender.documentId, u.href, live) === 'assignment';
+    return (!modQuiet(path) || assignment) && (!modQuiet(topPath) || (assignment && aiPage(parent.href) === aiPage(u.href)));
   };
-  if (!await safe(s, s.tab.url)) return false;
+  if (!await safe(s, s.tab.url, false)) return false;
   // A Port's sender URL is a snapshot. Re-read the isolated document and its tab so SPA navigation or an assessment
   // ancestor cannot retain an earlier course page's authority. documentId pins the frame where the browser supplies it.
   const target = s.documentId ? { tabId: s.tab.id, documentIds: [s.documentId] } : { tabId: s.tab.id, frameIds: [s.frameId] };
@@ -3112,7 +3115,7 @@ const aiLmsSender = async (s, what) => {
     try { parent = new URL(address); } catch { return false; }
     if (parent.origin !== page.origin || modQuiet(decodeURIComponent(parent.pathname))) return false;
   }
-  return safe({ ...s, url: page.href, origin: page.origin, attemptKind: page.attemptKind || '', tab }, tab.url);
+  return safe({ ...s, url: page.href, origin: page.origin, attemptKind: page.attemptKind || '', tab }, tab.url, true);
 };
 // A separate read-only channel from Writer. It grants no agent-app tools and does not depend on mcp.on.
 const rimeWriters = new Set(), rimeWriterArrivals = new Set();
