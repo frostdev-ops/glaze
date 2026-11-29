@@ -330,3 +330,34 @@ test('a report under way is fenced by a navigation, with listeners from its star
   await seat(w);
   assert.equal(await ask(w), 'attempt');
 });
+
+test('a restored assignment report needs the pinned page to still show an assignment', async () => {
+  const first = ai();
+  await allowedOn(first);
+  const submit = { type: 'glaze:writerSubmit', op: 'claim', user: '_900_1', token: crypto.randomUUID() };
+  for (const kind of ['', 'test', 'assignment']) {
+    const w = restart(first);
+    // A history round trip while asleep can leave the same document and URL showing different content.
+    const script = w.context.chrome.scripting.executeScript;
+    w.context.chrome.scripting.executeScript = async (args) => {
+      const frames = await script(args);
+      frames[0].result.attemptKind = kind;
+      return frames;
+    };
+    const permitted = kind === 'assignment';
+    assert.equal(await ask(w), permitted ? 'allowed' : 'attempt', kind || 'unclassified');
+    assert.equal(await vm.runInContext('aiSender', w.context)(top(), { op: 'status', feature: 'ask' }), permitted);
+    assert.deepEqual(await w.send(submit, top()), { ok: permitted });
+  }
+});
+
+test('a submit claim verifies the reported document is still at the requested page', async () => {
+  const w = ai();
+  await allowedOn(w);
+  const submit = { type: 'glaze:writerSubmit', op: 'claim', user: '_900_1', token: crypto.randomUUID(), page: ATTEMPT };
+  w.page = OTHER;
+  assert.deepEqual(await w.send(submit, top()), { ok: false });
+  w.page = ATTEMPT;
+  w.topDocument = 'new-document';
+  assert.deepEqual(await w.send(submit, top()), { ok: false });
+});
