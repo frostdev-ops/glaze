@@ -29,6 +29,13 @@ var GZ_EDITOR_POINTER = globalThis.GZ_EDITOR_POINTER || (() => {
 
   // ---- the page ---------------------------------------------------------------------------------------------------------
   let A = null, box = null, cards = [], own = '', shown = '', taking = 0, reading = 0, look = null, drawn = '';
+  // A card's cursor images are fetched with its style: it wears its hand once it is on screen (always, where nothing tells).
+  const seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver((list) => {
+    for (const e of list) {
+      const c = e.isIntersecting && cards.find((x) => x.label === e.target);
+      if (c) { seen.unobserve(c.label); c.live = true; c.label.style.cursor = c.cursor; }
+    }
+  }) : null;
   const { el, tr } = X;
   const local = () => chrome.storage.local;
   const x = () => A.s.parts?.x || {};
@@ -87,7 +94,7 @@ var GZ_EDITOR_POINTER = globalThis.GZ_EDITOR_POINTER || (() => {
         if (had) (c.asking ? c.ask : c.input).focus();
       }
       const what = shows(c.v, look), key = what === 'own' ? `own ${own}` : what;
-      if (c.what !== key) { c.what = key; c.stage.replaceChildren(...pictures(what)); c.label.style.cursor = hover(what, own); }
+      if (c.what !== key) { c.what = key; c.stage.replaceChildren(...pictures(what)); c.cursor = hover(what, own); if (c.live || !seen) c.label.style.cursor = c.cursor; }
       const said = note(c.v);
       if (c.sub.textContent !== said) c.sub.textContent = said;
       c.sub.hidden = !said;
@@ -169,6 +176,7 @@ var GZ_EDITOR_POINTER = globalThis.GZ_EDITOR_POINTER || (() => {
     if (!box) return;
     cards = TILES().map(card);
     box.replaceChildren(...cards.map((c) => c.label));
+    for (const c of cards) seen?.observe(c.label);
     const host = document.getElementById('x-pointer');
     look = el('div', { class: 'x-motion' });
     host.append(look, el('p', { class: 'desc', 'data-x-storage': true, role: 'status', hidden: true }));
