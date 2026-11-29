@@ -184,6 +184,23 @@ test('a deferred message waits for its group, then each listener in order; one r
   assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), []);
 });
 
+test('a failed route closes the pending request or port without invoking unready listeners', async () => {
+  const p = gatePage(`chrome.runtime.onMessage.addListener((m, s, reply) => { seen.push(m.type); reply('ran'); });
+    chrome.runtime.onConnect.addListener(() => seen.push('connect'));`);
+  const head = p.ctx.document.head, append = head.append;
+  head.append = (el) => setImmediate(() => el.onerror());
+  const answer = p.send({ type: 'glaze:slow' });
+  const c = p.connect('slow');
+  const next = p.send({ type: 'glaze:fast' });
+  assert.equal(await answer, undefined);
+  assert.equal(await next, 'ran');
+  assert.equal(c.port.closed, true);
+  assert.deepEqual([...p.ctx.seen], ['glaze:fast']);
+  head.append = append;
+  assert.equal(await p.send({ type: 'glaze:slow' }), 'ran');
+  assert.deepEqual([...p.ctx.seen], ['glaze:fast', 'loaded', 'glaze:slow']);
+});
+
 test('while a group loads, every later event waits its turn behind it', async () => {
   const p = gatePage(`chrome.runtime.onMessage.addListener((m) => { seen.push(m.type); });
     chrome.storage.onChanged.addListener((c, area) => { seen.push('storage:' + Object.keys(c)); });
