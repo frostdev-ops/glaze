@@ -69,7 +69,11 @@ exports.env = ({ preview = false, storage = {}, ask = answer, decodeFails = fals
   const subtle = { digest: async (alg, data) => { env.digests++; const b = crypto.createHash('sha256').update(data).digest(); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); } };
   const ctx = vm.createContext({
     document, Image: function Image() { return new El('img', env); }, Blob: blob, atob, btoa, console, Promise, JSON, Object, Array, Uint8Array, String, Number, Math, Error, crypto: { subtle },
-    createImageBitmap: async () => { await bitmapWait; return { width: 640, height: 360, close() { env.bitmapClosed = true; } }; },
+    createImageBitmap: async (source) => {
+      env.bitmapSource = source;
+      await bitmapWait;
+      return { width: 640, height: 360, close() { env.bitmapClosed = true; } };
+    },
     chrome: {
       runtime: { getURL: (f) => f, lastError: null, sendMessage: (m, cb) => { env.messages.push(m); ask(m).then(cb); } },
       storage: { local: { get: async (k) => (env.storageReads++, Object.fromEntries([].concat(k).filter((x) => x in storage).map((x) => [x, storage[x]]))) } },

@@ -783,8 +783,15 @@ test('Lottie setup keeps its measured size while asynchronous initialization is 
 
 // A Blob that remembers the bytes it was made from only weakly: whether anything else still holds them once the page is done.
 const spied = () => {
-  const seen = [];
-  return { seen, blob: class extends Blob { constructor(parts, opts) { super(parts, opts); if (parts?.[0]?.length > 100) seen.push(new WeakRef(parts[0])); } } };
+  const seen = [], blobs = [];
+  class MediaBlob extends Blob {
+    constructor(parts, options) {
+      super(parts, options);
+      blobs.push(this);
+      if (ArrayBuffer.isView(parts[0])) seen.push(new WeakRef(parts[0]));
+    }
+  }
+  return { seen, blobs, blob: MediaBlob };
 };
 const held = async (seen) => { for (let i = 0; i < 5; i++) { collect(); await settle(); } return seen.map((w) => w.deref() !== undefined); };
 
@@ -799,18 +806,20 @@ test('a video lets go of its bytes once its element has the source: the checked 
   assert.deepEqual(r.e.revoked, ['blob:glaze/0'], 'and the blob is still freed when it stops');
 });
 
-test('a picture keeps its bytes for its first frame and lets them go once it is drawn', async () => {
-  const { seen, blob } = spied();
+test('a picture plays and draws its first frame from one checked blob', async () => {
+  const { seen, blobs, blob } = spied();
   const r = rig({ blob });
   const media = { type: 'image', src: 'https://cdn.example.com/a.webp' };
   r.scene.update(o(media));
   await settle();
   assert.equal(r.e.draws.length, 0);
-  assert.deepEqual(await held(seen), [true], 'moving: the first frame may still be asked for');
+  assert.deepEqual(await held(seen), [false], 'a moving picture can release the array as soon as it has the blob');
   r.scene.update(o(media, { speed: 0 }));
   await settle();
   assert.equal(r.e.draws.length, 1);
-  assert.ok((await held(seen)).every((x) => !x), 'drawn: nothing needs them again');
+  assert.equal(blobs.length, 1, 'asking for the first frame does not copy the file');
+  assert.equal(r.e.bitmapSource, blobs[0]);
+  assert.deepEqual(new Uint8Array(await r.e.bitmapSource.arrayBuffer()), bytes);
   r.scene.update(o(media, { speed: 1 }));
   r.scene.update(o(media, { speed: 0 }));
   await settle();
