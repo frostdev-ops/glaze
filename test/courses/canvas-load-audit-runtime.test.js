@@ -404,6 +404,18 @@ test('an insertion of 21,001 elements is swept whole, a slice at a time, none ov
   assert.ok(worst <= 16.5, `a slice read for ${worst.toFixed(1)} ms`);
 });
 
+test('expensive elements in an insertion cannot monopolize the first task', async () => {
+  const p = await boot(), root = new p.El();
+  p.body.append(root);
+  for (let i = 0; i < 512; i++) root.append(new p.El());
+  const slices = await timed(p, 0.5);
+  p.sweep().deliver([added(p, [root])]);
+  await p.advance(1000);
+  const worst = Math.max(...slices.map((s) => s.ms));
+  assert.ok(worst <= 16.5, `one task spent ${worst} ms reading elements`);
+  assert.equal(slices.reduce((n, s) => n + s.reads, 0), 513);
+});
+
 test('a page swapping its fragments keeps no removed element among the instructor colours to re-check', async () => {
   // Codex (2026-11-29): replacing a 150-span fragment 12 times kept 1,800 removed spans until a palette change.
   const p = await boot({ patch: { 'content/content.js': (s) => s.replace('LIFT = 4.5, liftable = new Map();', 'LIFT = 4.5, liftable = new Map(); globalThis.__liftable = liftable;') } });
