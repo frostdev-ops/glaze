@@ -182,6 +182,7 @@ export const start = (host, live = () => true, onFail = () => {}) => {
     const metadata = new Promise((_, reject) => v.addEventListener('loadedmetadata', () => { if (tooBig(v.videoWidth, v.videoHeight)) reject(limits()); }, { once: true }));
     loose.set(v, src);
     v.src = src.url;
+    src.bytes = null; // the element plays from the blob; up to 12 MiB of bytes would otherwise live as long as the layer
     try {
       await Promise.race([ready, metadata]);
       if (tooBig(v.videoWidth, v.videoHeight)) throw limits();
@@ -208,11 +209,13 @@ export const start = (host, live = () => true, onFail = () => {}) => {
     const first = async () => {
       if (drawn) return;
       drawn = true;
-      const pic = await createImageBitmap(new Blob([src.bytes], { type: src.mime })), w = pic.width, h = pic.height;
-      const k = Math.min(1, 1920 / Math.max(w, h));
-      canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
-      canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
-      pic.close?.();
+      try {
+        const pic = await createImageBitmap(new Blob([src.bytes], { type: src.mime })), w = pic.width, h = pic.height;
+        const k = Math.min(1, 1920 / Math.max(w, h));
+        canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
+        canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
+        pic.close?.();
+      } finally { src.bytes = null; } // the still is drawn once; the picture plays from the blob
     };
     // Ready once the picture decodes, in the element that will show it.
     const probe = Object.assign(new Image(), { referrerPolicy: 'no-referrer' });
