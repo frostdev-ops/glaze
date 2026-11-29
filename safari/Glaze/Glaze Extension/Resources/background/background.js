@@ -2867,9 +2867,21 @@ const aiReports = new Map(); // per-document report order, independent of naviga
 const aiHosts = new Map(); // `${tab id}|${writer frame id}` → { frameId, documentId?, writerDocumentId? } of its host and claimed writer
 const aiPage = (url) => { try { const u = new URL(url); return u.origin + u.pathname + u.search; } catch { return ''; } };
 const aiAttemptKey = (tabId, documentId) => Number.isInteger(tabId) && typeof documentId === 'string' && documentId ? `${tabId}|${documentId}` : '';
+let aiSaving = null, aiDirty = false;
 const aiKeep = () => {
   aiWatch();
-  if (aiHydrated) return chrome.storage.session?.set({ aiAttempts: Object.fromEntries(aiAttempts), aiHosts: Object.fromEntries(aiHosts) }).catch(() => {});
+  const area = chrome.storage.session;
+  if (!aiHydrated || !area) return true;
+  aiDirty = true;
+  return aiSaving ||= (async () => {
+    let saved;
+    do {
+      aiDirty = false;
+      saved = await area.set({ aiAttempts: Object.fromEntries(aiAttempts), aiHosts: Object.fromEntries(aiHosts) }).then(() => true, () => false);
+    } while (aiDirty);
+    aiSaving = null;
+    return saved;
+  })();
 };
 // A navigation invalidates every pending read of that tab, even if its last seat or report disappeared in between.
 const aiDuring = async (id, read) => {
@@ -2966,7 +2978,7 @@ const aiFrameHost = async (frame, host) => {
     aiHosts.set(`${frame.tab.id}|${frame.frameId}`, { frameId: host.frameId, ...(typeof host.documentId === 'string' && { documentId: host.documentId }),
       ...(typeof frame.documentId === 'string' && { writerDocumentId: frame.documentId }) });
     while (aiHosts.size > 64) aiHosts.delete(aiHosts.keys().next().value);
-    aiKeep();
+    await aiKeep();
   });
 };
 const aiInvalidate = (id) => {
@@ -3019,8 +3031,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
           || !current() || aiReports.get(key) !== report) return false;
         aiRetire(s.tab.id, s.frameId, s.documentId);
         aiAttempts.set(key, { ...at, kind: m.kind });
-        aiKeep();
-        return true;
+        return await aiKeep() && current() && aiReports.get(key) === report;
       } finally {
         if (aiReports.get(key) === report) {
           aiReports.delete(key);
