@@ -355,6 +355,9 @@ const PAGES_FIXES = { ultra: 720, canvas: 604, moodle: 0 };
 // (Canvas and Moodle before the body), and need() waits for a file already on its way: 1,642 bytes on Ultra, 1,800 on Canvas,
 // 893 on Moodle. Measured against 9e43d2f9f.
 const FIRST_WAVE = { ultra: 1642, canvas: 1800, moodle: 893 };
+// Sliced insertions, deferred route work and sheet settling add 1436 bytes to content.js against 9e43d2f9f.
+// Ultra records provisional sheet completion before core startup (66 bytes).
+const ROUTE_SCAN = { ultra: 1502, canvas: 1436, moodle: 1436 };
 // Thanksgiving's three Looks (a named raise under the owner's 2026-10-19 approval, 2026-11-12): defaults.js gains Harvest Moon,
 // Turkey Trot and Hearthside, their scenes' and pointers' names, and keeps October's two as `old` for whoever wears them: 797
 // bytes on every site for the first two, 401 for Hearthside. Measured against 23bef0825 and f387cc71e.
@@ -367,7 +370,7 @@ const FIRST_SCRIPT = { ultra: entry((c) => c.js.includes('content/content-ultra.
 for (const [site, files] of Object.entries(FIRST_SCRIPT)) {
   test(`the first content script on ${site} stays within its budget`, () => {
     const total = files.reduce((n, f) => n + size(f), 0);
-    const baseline = FIRST_SCRIPT_BASELINE[site] + THANKSGIVING + LOOK_PARTS.reduce((n, p) => n + p[site], 0) + CODE_MODS[site] + NAV_LAYOUT_REFRESH + MEDIA_BG[site] + NAVBAR[site] + CANVAS_TABS[site] + HIDE_MODULES[site] + LOAD_AUDIT[site] + DASH_AUDIT[site] + AUDIT_REVIEW[site] + SIDEBAR[site] + SIDEBAR_ACCOUNT[site] + SIDEBAR_UI[site] + SIDEBAR_ULTRA[site] + SIDEBAR_FRAMES[site] + SIDEBAR_SETTINGS[site] + FRESH_DEFAULTS + CONTRAST_ROLES[site] + ULTRA_OFF[site] + EN_US_YEARS + LOOK_OFFER + LMS_CONSENT[site] + LMS_REQUESTS[site] + DOC_PAGES + NAV_KEYS + NAV_FRAME_HIDE[site] + EN_PLURALS + SCENE_RECOVERY + CTAB_ONE_BG + FROSTDEV_LOOK, budget = Math.round(baseline * 1.02) + (site === 'ultra' ? ULTRA_EARLY_ME : 0) + UI_SWAP + VT_GUARD[site] + TOOLBAR_ICON + LOCAL_DEV + STREAM_FIX[site] + NAV_GATE[site] + LOAD_RECOVERY + TABS_AUTO[site] + POINTER_SWITCH + POPUP_CORE + RUBRIC_SETTINGS + SYLLABUS_DOCS + WRITER + WRITER_CANVAS + WRITER_SETTINGS + CTAB_PALETTE[site] + LOOK_CATALOG + COURSE_LOOKS_SYNC + BB_PREVIEWS + CANVAS_OPEN + AREA_PATHS[site] + ULTRA_PASSES[site] + CTAB_STANDBY + NAV_FIRST_PAINT[site] + INSTANT_COPIES[site] + ULTRA_STALENESS[site] + NO_SHIFT[site] + FEEDBACK + GATE_BATCH[site] + COLD_LOAD[site] + LANDING_WAIT[site] + RIME_ARRIVE[site] + DRAFT_BEHIND[site] + STREAM_COURSE[site] + PAGES_FIXES[site] + FIRST_WAVE[site];
+    const baseline = FIRST_SCRIPT_BASELINE[site] + THANKSGIVING + LOOK_PARTS.reduce((n, p) => n + p[site], 0) + CODE_MODS[site] + NAV_LAYOUT_REFRESH + MEDIA_BG[site] + NAVBAR[site] + CANVAS_TABS[site] + HIDE_MODULES[site] + LOAD_AUDIT[site] + DASH_AUDIT[site] + AUDIT_REVIEW[site] + SIDEBAR[site] + SIDEBAR_ACCOUNT[site] + SIDEBAR_UI[site] + SIDEBAR_ULTRA[site] + SIDEBAR_FRAMES[site] + SIDEBAR_SETTINGS[site] + FRESH_DEFAULTS + CONTRAST_ROLES[site] + ULTRA_OFF[site] + EN_US_YEARS + LOOK_OFFER + LMS_CONSENT[site] + LMS_REQUESTS[site] + DOC_PAGES + NAV_KEYS + NAV_FRAME_HIDE[site] + EN_PLURALS + SCENE_RECOVERY + CTAB_ONE_BG + FROSTDEV_LOOK, budget = Math.round(baseline * 1.02) + (site === 'ultra' ? ULTRA_EARLY_ME : 0) + UI_SWAP + VT_GUARD[site] + TOOLBAR_ICON + LOCAL_DEV + STREAM_FIX[site] + NAV_GATE[site] + LOAD_RECOVERY + TABS_AUTO[site] + POINTER_SWITCH + POPUP_CORE + RUBRIC_SETTINGS + SYLLABUS_DOCS + WRITER + WRITER_CANVAS + WRITER_SETTINGS + CTAB_PALETTE[site] + LOOK_CATALOG + COURSE_LOOKS_SYNC + BB_PREVIEWS + CANVAS_OPEN + AREA_PATHS[site] + ULTRA_PASSES[site] + CTAB_STANDBY + NAV_FIRST_PAINT[site] + INSTANT_COPIES[site] + ULTRA_STALENESS[site] + NO_SHIFT[site] + FEEDBACK + GATE_BATCH[site] + COLD_LOAD[site] + LANDING_WAIT[site] + RIME_ARRIVE[site] + DRAFT_BEHIND[site] + STREAM_COURSE[site] + PAGES_FIXES[site] + FIRST_WAVE[site] + ROUTE_SCAN[site];
     assert.ok(total <= budget, `${site}: ${total} bytes in ${files.length} files: over the budget of ${budget} (${baseline} + 2%). Load new code on demand instead, or put what only one site does in its part.`);
   });
 }
@@ -517,8 +520,8 @@ const STYLE_READS = [
   ['courses/page/docreview.js', 'getComputedStyle(el)', 1], // only the viewer's ancestors on entry and while focused; reject fixed-position traps
 
   ['mods/page/mods.js', 'getComputedStyle(x.canvas)', 1], // one mounted mod canvas per slot while checking whether its Worker should pause
+  ['navigation/page/coursetabs.js', 'getComputedStyle(root)', 1], // frame startup while only the parent's first-paint navbar CSS is available
   ['navigation/page/navbar-canvas.js', 'getComputedStyle(el)', 1], // school logo background, one header mark per replacement
-  ['navigation/page/coursetabs.js', 'getComputedStyle(parent.document.documentElement)', 1], // a tab's frame: the bar's room on the page around (Canvas: its two variables; Ultra: whether there is any), when the bar or the window changes
   ['navigation/page/sidebar.js', 'getComputedStyle(html())', 1], // the root's navigation offsets in a batched sidebar layout pass
   ['navigation/page/sidebar.js', 'getComputedStyle(x)', 1], // only the drawer's focusable controls, on Tab or a focus escape
   ['navigation/page/sidebar.js', 'getComputedStyle(node)', 1], // one exact overview or Rubric and at most 30 ancestors at projection start; Rubric overflow checks stop at 400 descendants

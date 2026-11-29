@@ -23,7 +23,7 @@ test('a failed startup read still completes consumers when the direct fallback t
   assert.equal(answered, true, 'settings readiness must settle even after extension reload');
 });
 
-const boot = async ({ pathname = '/ultra/stream', localGet, byId = false, store, seen } = {}) => {
+const boot = async ({ pathname = '/ultra/stream', localGet, byId = false, store, seen, patch = String } = {}) => {
   let now = 0;
   const timers = [], styleReads = [], radiusReads = [], loads = [], localGets = [], syncGets = [], changed = [], listeners = {}, observers = [];
   class El {
@@ -73,7 +73,7 @@ const boot = async ({ pathname = '/ultra/stream', localGet, byId = false, store,
       storage: { sync: { get: (k, cb) => { syncGets.push(k); cb({}); } }, local, onChanged: { addListener: (f) => changed.push(f) } } } });
   c.window = c; c.top = c; c.globalThis = c;
   for (const f of ['core/color.js', 'core/i18n.js', 'core/page.js', 'planner/grades.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'navigation/nav.js', 'content/content-ultra.js']) vm.runInContext(read(f).replace('  const shown = new Map();', '  globalThis.__seen = () => ({ seen, seenItems }); globalThis.__loadSeen = () => loadSeen();\n  globalThis.__site = { keepSeen: (...a) => keepSeen(...a), record: () => record(), openNew: (e) => openNew(e), renderNew: () => renderNew(), books: () => books, contents: () => contents };\n  const shown = new Map();').replace('  const myCourses = () => {', '  const myCourses = () => { if (globalThis.__courses) return Promise.resolve(globalThis.__courses);'), c, { filename: f });
-  vm.runInContext(read('content/content.js').replace('  const courseSlots = {};', '  const courseSlots = {}; globalThis.__slots = courseSlots;').replace('  let lookX;', '  let lookX; globalThis.__look = () => lookX;'), c, { filename: 'content/content.js' });
+  vm.runInContext(patch(read('content/content.js')).replace('  const courseSlots = {};', '  const courseSlots = {}; globalThis.__slots = courseSlots;').replace('  let lookX;', '  let lookX; globalThis.__look = () => lookX;'), c, { filename: 'content/content.js' });
   await settle();
   const wait = async (ms) => {
     const end = now + ms;
@@ -159,7 +159,7 @@ test('a class or style change sweeps its element, not a big subtree; a small one
   assert.equal(p.styleReads.filter((e) => p.big.kids.includes(e) && e !== added).length, 0, 'the rest of the container is not');
 });
 
-test('a hidden tab puts its passes off, and sweeps everything once when it is shown', async () => {
+test('a hidden tab puts its passes off, and sweeps what changed while it was hidden once it is shown', async () => {
   const p = await boot();
   p.document.hidden = true;
   p.styleReads.length = 0;
@@ -171,10 +171,79 @@ test('a hidden tab puts its passes off, and sweeps everything once when it is sh
   p.document.hidden = false;
   p.fire('visibilitychange');
   await p.wait(200);
-  assert.ok(p.body.all().every((e) => p.styleReads.includes(e)), 'one full pass once shown');
+  assert.ok([added, ...added.kids, p.big].every((e) => p.styleReads.includes(e)), 'what changed is swept once shown');
+  assert.ok(!p.small.kids.some((e) => p.styleReads.includes(e)), 'what did not change is not swept again');
   const n = p.styleReads.length;
   await p.wait(5000);
-  assert.equal(p.styleReads.length, n, 'and only one');
+  assert.equal(p.styleReads.length, n, 'and only once');
+});
+
+test('a route pass triggered only by text while hidden still runs on return', async () => {
+  const p = await boot({ patch: (s) => 'globalThis.GZ_ROUTES = { sync: () => globalThis.paths.push(location.pathname) }; globalThis.paths = [];\n' + s });
+  const paths = p.c.paths;
+  paths.length = 0;
+  p.document.hidden = true;
+  p.c.location.pathname = '/ultra/course';
+  p.mutate([{ type: 'childList', target: p.body, addedNodes: [{ nodeType: 3 }], removedNodes: [] }]);
+  await p.wait(200);
+  assert.deepEqual([...paths], []);
+  p.document.hidden = false;
+  p.fire('visibilitychange');
+  await p.wait(200);
+  assert.deepEqual([...paths], ['/ultra/course']);
+});
+
+test('text inserted while hidden gets readable ink when the tab returns', async () => {
+  const p = await boot(), label = p.small.kids[0];
+  const text = { nodeType: 3, textContent: 'Assignment' };
+  p.document.hidden = true;
+  label.childNodes = [text];
+  p.mutate([{ type: 'childList', target: label, addedNodes: [text], removedNodes: [] }]);
+  await p.wait(200);
+  p.document.hidden = false; p.fire('visibilitychange'); await p.wait(200);
+  assert.ok(label.hasAttribute('data-gz-dark'));
+});
+
+test('a hidden tab that changed too much to track sweeps everything once when it is shown', async () => {
+  const p = await boot();
+  p.document.hidden = true;
+  const many = p.tree(600);
+  p.body.append(many);
+  p.mutate(many.kids.map((target) => ({ type: 'attributes', attributeName: 'class', target, oldValue: '' })));
+  await p.wait(5000);
+  p.styleReads.length = 0;
+  p.document.hidden = false;
+  p.fire('visibilitychange');
+  await p.wait(200);
+  assert.ok(p.body.all().every((e) => p.styleReads.includes(e)), 'one full pass once shown');
+});
+
+test("a pass reruns the syncs that add or drop Glaze's parts only after a change that can move them", async () => {
+  const p = await boot({ patch: (s) => s.replace('    reshaped = false;\n', '    globalThis.__routed = (globalThis.__routed || 0) + !!routed;\n    reshaped = false;\n') });
+  const routed = async (records) => { const n = p.c.__routed || 0; p.mutate(records); await p.wait(200); return (p.c.__routed || 0) - n; };
+  const own = (tag = 'div') => { const e = new p.El(tag); e.id = 'gz-chip'; e.matches = (sel) => sel.includes('[id^="gz-"]'); return e; };
+  const add = (target, nodes) => ({ type: 'childList', target, addedNodes: nodes, removedNodes: [] });
+  const drop = (target, nodes) => ({ type: 'childList', target, addedNodes: [], removedNodes: nodes });
+  await routed([{ type: 'attributes', attributeName: 'class', target: p.small, oldValue: '' }]); // the first pass, a new path
+  assert.equal(await routed([{ type: 'attributes', attributeName: 'class', target: p.small, oldValue: '' }]), 0, 'a class change');
+  const chip = own(); p.big.append(chip);
+  assert.equal(await routed([add(p.big, [chip])]), 0, "Glaze's own part put in the page");
+  assert.equal(await routed([drop(p.small, [chip]), add(p.big, [chip])]), 0, "Glaze's own part moved");
+  assert.equal(await routed([add(p.big, [{ nodeType: 3, textContent: '3 new' }]), drop(p.big, [{ nodeType: 8 }])]), 0, 'text and comments');
+  const ripple = new p.El('span'); ripple.classList = { contains: (k) => k === 'MuiTouchRipple-root' };
+  assert.equal(await routed([add(ripple, [new p.El('span')])]), 0, "a button's ripple");
+  assert.equal(await routed([{ type: 'attributes', attributeName: 'aria-checked', target: new p.El('button'), oldValue: 'false' }]), 0, 'a switch outside any item');
+  const title = new p.El('h4');
+  title.closest = (s) => s.includes('course-list-course-') ? title : null;
+  assert.equal(await routed([add(title, [{ nodeType: 3, textContent: 'Updated course name' }])]), 1,
+    'native course titles can be repopulated with text alone, and need their nickname restored');
+  const gone = own(); // never connected: taken out of the page
+  assert.equal(await routed([drop(p.big, [gone])]), 1, "Glaze's own part taken out");
+  const page = p.tree(1); p.big.append(page);
+  assert.equal(await routed([add(p.big, [page])]), 1, 'an element of the page added');
+  assert.equal(await routed([drop(p.big, [new p.El('div')])]), 1, 'an element of the page removed');
+  const circle = new p.El('button'), item = new p.El('div'); circle.closest = (sel) => (sel === '.content-list-item' ? item : null); circle.setAttribute('aria-checked', 'true');
+  assert.equal(await routed([{ type: 'attributes', attributeName: 'aria-checked', target: circle, oldValue: 'false' }]), 1, "an item's review circle");
 });
 
 test('a burst of attribute changes cannot crowd newly added content out of the pass', async () => {

@@ -52,6 +52,7 @@ const page = ({ site = 'canvas', origin = O, anim = 'genie', motion = 'subtle', 
     matchMedia: () => ({ matches: reduced }), innerWidth: 1440, innerHeight: 900,
     addEventListener: (type, f) => keys.push({ type, f }),
     URL, AbortController, Promise, JSON, Date, Intl, Map, Set, WeakMap, setTimeout, clearTimeout, console,
+    requestAnimationFrame: (f) => setTimeout(f, 16), cancelAnimationFrame: clearTimeout,
   });
   ctx.globalThis = ctx;
   vm.runInContext(read('courses/page/popup.js'), ctx);
@@ -543,11 +544,16 @@ test('a focused preview follows its link on scroll and resize and disappears whe
   const p = page({ announce: { delay: 10 } });
   const a = p.link(); p.A.preview(a, ref()); a.focus(); a.dispatchEvent({ type: 'focus' });
   await wait(25); await settle();
-  a.box = { left: 100, top: 70, width: 160, height: 20 }; p.emit('scroll');
+  // Measured once a frame however many scroll events come (each measure lays the page out).
+  let measured = 0; const box = a.getBoundingClientRect.bind(a); a.getBoundingClientRect = () => { measured++; return box(); };
+  a.box = { left: 100, top: 70, width: 160, height: 20 }; p.emit('scroll'); p.emit('scroll'); p.emit('scroll');
+  assert.equal(measured, 0, 'not in the scroll event');
+  await wait(20);
+  assert.equal(measured, 1, 'once in the frame');
   assert.ok(parseFloat(p.tip().style.top) >= 90, 'scrolling never moves the link under its preview');
-  a.box = { left: 100, top: 120, width: 160, height: 20 }; p.emit('resize');
+  a.box = { left: 100, top: 120, width: 160, height: 20 }; p.emit('resize'); await wait(20);
   assert.ok(parseFloat(p.tip().style.top) >= 140, 'resizing repositions the preview');
-  a.remove(); p.emit('scroll');
+  a.remove(); p.emit('scroll'); await wait(20);
   assert.equal(p.tip().hidden, true, 'a removed trigger leaves no orphaned preview');
   assert.equal(p.asked.length, 1, 'position changes do not fetch again');
 });

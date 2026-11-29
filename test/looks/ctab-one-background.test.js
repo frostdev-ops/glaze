@@ -189,6 +189,93 @@ test('scene host: a frame listens once, and hears the page change its background
   assert.ok(h.listeners.has('pointermove') && h.listeners.has('resize') && h.pageListeners.has('pointermove'));
 });
 
+test('scene host: a frame drawing its own background measures where it sits when it moves, not every frame', () => {
+  // A rail or a panel can move the frame without resizing it. Measuring it each frame laid the page out each frame.
+  const layer = { getClientRects: () => [1], closest: (s) => (s === '.bb-offcanvas-panel' ? layer : null) };
+  const h = host({ layers: [layer] }), seen = [];
+  let rect = { left: 272, top: 10 };
+  h.ctx.frameElement.getBoundingClientRect = () => ({ ...rect });
+  h.ctx.document.createElement = () => ({ style: {}, setAttribute() {}, getBoundingClientRect: () => ({ left: 100, top: 200, width: 1, height: 1 }), remove() { this.gone = true; } });
+  h.ctx.document.documentElement.append = (e) => { e.inPage = true; };
+  h.ctx.IntersectionObserver = class { constructor(fn, o) { this.fn = fn; this.o = o; seen.push(this); } observe(e) { this.target = e; } disconnect() { this.off = true; } };
+  let again = 0;
+  assert.equal(h.H.through('k1', true, false, () => again++), false, 'its own background');
+  assert.equal(h.frames.length, 0, 'no frame loop');
+  const live = () => seen.filter((o) => !o.off);
+  assert.equal(live().length, 1);
+  assert.equal(live()[0].o.rootMargin, '-210px -907px -589px -372px', 'the visible pixel on the page');
+  assert.deepEqual(json(live()[0].o.threshold), [1]);
+  assert.ok(live()[0].target.inPage);
+  live()[0].fn([{ intersectionRatio: 1 }]);
+  assert.equal(again, 0, 'where it was: nothing to do');
+  rect = { left: 307, top: 22 };
+  live()[0].fn([{ intersectionRatio: 0.96 }]);
+  assert.equal(h.vars['--gz-vx'], '-307px'); assert.equal(h.vars['--gz-vy'], '-22px');
+  assert.equal(again, 1, 'moved: its background follows');
+  assert.equal(live().length, 1); assert.equal(live()[0].o.rootMargin, '-222px -872px -577px -407px', 'and it watches its new box');
+  h.H.through('k1', true, true, () => {});
+  assert.equal(live().length, 0, 'hidden: nothing watched');
+  assert.ok(live().length === 0 && seen[0].target.gone, 'its pin taken out');
+});
+
+test('a partly clipped frame still reports successive one-pixel moves with classic scrollbars', () => {
+  const h = host({ key: 'parent' }), root = h.ctx.parent.document.documentElement;
+  root.clientWidth = 1264; root.clientHeight = 784;
+  let x = -12, watcher, pin, redraws = 0;
+  h.ctx.frameElement.getBoundingClientRect = () => ({ left: x, top: 0 });
+  h.ctx.document.documentElement.append = () => {};
+  h.ctx.document.createElement = () => pin = { style: {}, setAttribute() {}, remove() {},
+    getBoundingClientRect() {
+      const { style } = this;
+      const offset = (value, extent) => Math.max(0, Math.min(extent - 1, parseFloat(value?.split(',')[1]) || 0));
+      return { left: offset(style.left, 1000), top: offset(style.top, 600),
+        width: parseFloat(style.width) || 1000, height: parseFloat(style.height) || 600 };
+    } };
+  h.ctx.IntersectionObserver = class {
+    constructor(fn, options) { this.fn = fn; this.margin = options.rootMargin.split(' ').map(parseFloat); watcher = this; }
+    observe() {} disconnect() {}
+  };
+  const ratio = () => {
+    const [top, right, bottom, left] = watcher.margin, b = pin.getBoundingClientRect();
+    const l = x + b.left, t = b.top;
+    const width = Math.max(0, Math.min(root.clientWidth + right, root.clientWidth, l + b.width) - Math.max(-left, 0, l));
+    const height = Math.max(0, Math.min(root.clientHeight + bottom, root.clientHeight, t + b.height) - Math.max(-top, 0, t));
+    return width * height / (b.width * b.height);
+  };
+  h.H.through('frame', false, false, () => redraws++);
+  for (let i = 0; i < 3; i++) {
+    const before = ratio();
+    x -= 1;
+    const after = ratio();
+    if (before === 1 && after < 1) watcher.fn([{ intersectionRatio: after }]);
+    assert.equal(redraws, i + 1, 'movement must cross the observation threshold');
+  }
+});
+
+test('a route pass, parent resize and delayed intersection deliveries keep the backdrop watch current', () => {
+  const h = host({ key: 'parent' }), observers = [];
+  let x = 120, refreshes = 0;
+  const sync = () => h.H.through('frame', false, false, () => refreshes++);
+  h.ctx.frameElement.getBoundingClientRect = () => ({ left: x, top: 0 });
+  h.ctx.document.createElement = () => ({ style: {}, setAttribute() {}, remove() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 600 }) });
+  h.ctx.document.documentElement.append = () => {};
+  h.ctx.IntersectionObserver = class {
+    constructor(fn, options) { this.fn = fn; this.options = options; observers.push(this); }
+    observe() {} disconnect() { this.off = true; }
+  };
+  sync(); const first = observers.at(-1);
+  x += 20; sync(); first.fn([{ intersectionRatio: 0.98 }]);
+  assert.ok(first.off, 'the route pass already measured the move, so re-arm at the new position');
+  h.ctx.parent.innerWidth += 100;
+  h.pageListeners.get('resize')?.();
+  assert.equal(h.vars['--gz-vw'], '1380px', 'a fixed-size frame may get no resize of its own');
+  h.H.through(false, false, true, () => refreshes++);
+  const before = refreshes;
+  x += 10; observers.at(-1).fn([{ intersectionRatio: 0 }]);
+  assert.equal(refreshes, before, 'ignore notifications queued before disconnect');
+});
+
 test('scene host: a see-through frame forwards pointer moves once a frame, while the page\'s scene follows them', () => {
   const h = host(); h.H.through('k1', true, false, () => {});
   const move = h.listeners.get('pointermove');
@@ -390,22 +477,6 @@ test('scene host: a different Look keeps its own clock when the page changes spe
   assert.deepEqual(json(h.H.clock()), { t: 12, at: 1700000000000 });
   h.pageAttrs.set('data-gz-scene-clock', '0,1700000005000');
   assert.deepEqual(json(h.H.clock()), { t: 0, at: 1700000005000 }, 'a matching Look adopts a restarted scene');
-});
-
-test('scene host: an opaque frame follows a move without a resize, then stops measuring while hidden', () => {
-  const h = host(); let changed = 0;
-  h.H.through('k2', true, false, () => changed++);
-  h.ctx.frameElement.getBoundingClientRect = () => ({ left: 120, top: 60 });
-  const tick = h.frames.find(Boolean);
-  assert.equal(typeof tick, 'function', 'a visible opaque frame tracks its position');
-  tick();
-  assert.equal(h.vars['--gz-vx'], '-120px'); assert.equal(h.vars['--gz-vy'], '-60px');
-  assert.equal(changed, 1, 'the scene redraws at the new geometry');
-  h.H.through('k2', true, true, () => changed++);
-  const count = h.frames.length; h.frames.at(-1)?.();
-  assert.equal(h.frames.length, count, 'no frame loop while hidden');
-  h.H.through(false, true, false, () => changed++);
-  assert.equal(h.frames.length, count, 'no frame loop when the background is disabled');
 });
 
 test('scene host: pagehide disconnects the parent observer and pageshow restores the subscription', () => {

@@ -153,6 +153,20 @@ test('an empty page with nothing docked keeps no room, only the edge button; a l
   assert.equal(late.parentNode, rs);
 });
 
+test("a pass that changes nothing writes nothing on the sidebar's controls: each write is a page mutation, and kept a route from going quiet", async () => {
+  const p = page({ stored: record() });
+  await p.pass();
+  const writes = [];
+  for (const e of p.doc.root.all().filter((x) => p.ours(x))) {
+    let v = e.hidden;
+    Object.defineProperty(e, 'hidden', { configurable: true, get: () => v, set: (x) => { if (x || e.hasAttribute('hidden')) writes.push(`${e.id || e.className} hidden`); v = x; } });
+    const set = e.setAttribute.bind(e);
+    e.setAttribute = (k, x) => { if (/^aria-|^hidden$/.test(k)) writes.push(`${e.id || e.className} ${k}`); set(k, x); };
+  }
+  await p.pass();
+  assert.deepEqual(writes, []);
+});
+
 test('a column Glaze doesn\'t recognize is left as Canvas has it; one that goes away gets its attributes back', async () => {
   const p = page({ fixture: 'canvas-course-home.html' });
   const wrap = p.$('#right-side-wrapper'), rs = p.$('#right-side');

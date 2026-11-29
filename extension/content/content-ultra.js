@@ -812,7 +812,8 @@ if (/html/.test(document.contentType) && !document.body && (GZ_BUILT_IN('ultra',
   GZ_SITE_ULTRA.sheets = ['content/theme.css', 'content/motion.css', 'content/extras.css', 'core/page/apps.css'].map((f) => {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = chrome.runtime.getURL(f);
     l.setAttribute('blocking', 'render');
-    l.onload = l.onerror = () => l.removeAttribute('blocking'); setTimeout(l.onload, 1000);
+    const unblock = () => l.removeAttribute('blocking');
+    l.onload = l.onerror = () => { l.gzSheetSettled = true; unblock(); }; setTimeout(unblock, 1000);
     (document.head || document.documentElement).appendChild(l); return l;
   });
 }

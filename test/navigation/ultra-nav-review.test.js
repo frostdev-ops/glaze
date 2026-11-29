@@ -46,7 +46,7 @@ test('the core reuses connected provisional sheets without restarting or moving 
     document: { body: null, head: { appendChild: () => assert.fail('moved a connected blocker') } }, html: {}, chrome: { runtime: { getURL: (f) => f } },
     setTimeout: () => assert.fail('reset the bounded blocker timer'), tintKey() {}, reapply() {} });
   vm.runInContext(src.slice(a, b) + '\n}; enable();', c);
-  assert.equal(c.links.length, 4); assert.equal(events.length, 4);
+  assert.equal(c.links.length, 4); assert.deepEqual(events.map(([, n]) => n), Array(4).fill(['load', 'error']).flat(), 'each heard once: in, or failed');
 });
 
 test('provisional load/error settling before core reuse releases blocking without another node or deadline', () => {
@@ -60,10 +60,26 @@ test('provisional load/error settling before core reuse releases blocking withou
   sheets[0].onload(); sheets[1].onerror();
   const src = source('content/content.js'), a = src.indexOf('  const enable = () => {'), b = src.indexOf('    applySettings();', a);
   vm.runInContext(src.slice(a, b) + '\n}; enable();', c);
-  assert.equal(sheets.length, 4); assert.equal(writes, 8); assert.equal(events.length, 4); assert.equal(timers.length, 4);
+  assert.equal(sheets.length, 4); assert.equal(writes, 8); assert.equal(events.length, 8); assert.equal(timers.length, 4);
   assert.ok(timers.every((t) => t.ms === 1000)); assert.ok(sheets.slice(0, 2).every((l) => !l.attrs.blocking));
   assert.ok(sheets.slice(2).every((l) => l.attrs.blocking === 'render'));
   timers.forEach((t) => t.fn()); assert.ok(sheets.every((l) => !l.attrs.blocking));
+});
+
+test('a provisional sheet that already failed cannot hold the final colour pass open', () => {
+  const links = [], timers = [];
+  const document = { contentType: 'text/html', head: { appendChild(l) { l.isConnected = true; links.push(l); } },
+    createElement: () => ({ setAttribute() {}, removeAttribute() {}, addEventListener(type, fn) { this[type] = fn; } }) };
+  const c = vm.createContext({ document, location: { protocol: 'https:', hostname: 'school.blackboard.com', pathname: '/ultra/course' },
+    GZ_BUILT_IN: require('../../extension/content/defaults.js').GZ_BUILT_IN, chrome: { runtime: { getURL: (f) => f } },
+    setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout() {}, notUltra: false, links: [], ultra: true, SHEETS: [1, 2, 3, 4],
+    observer: {}, timer: 0, full: false, flush() {}, tintKey() {}, tinted: undefined });
+  vm.runInContext(source('content/content-ultra.js'), c);
+  links[0].onerror();
+  const src = source('content/content.js'), a = src.indexOf('  // A sweep run before'), b = src.indexOf('    applySettings();', a);
+  vm.runInContext(src.slice(a, b) + '\n}; enable();', c);
+  for (const link of links.slice(1)) { link.sheet = {}; link.onload(); link.load(); }
+  assert.ok(c.full, 'sweep again with the three sheets that loaded');
 });
 
 const dashboardFixture = () => {
