@@ -123,6 +123,17 @@ test('narrow (a drawer) or This page folded: nothing absorbed', async () => {
   clean(q.$('div.overview-attempts-section'));
 });
 
+test('an unchanged assessment drawer leaves its hidden page heading alone', async () => {
+  const p = page({ at: 'assessment', width: 900, stored: docked() });
+  await p.pass();
+  const heading = p.$('.gz-sb-pagehead'), writes = [];
+  let hidden = heading.hidden;
+  assert.equal(hidden, true);
+  Object.defineProperty(heading, 'hidden', { get: () => hidden, set(value) { writes.push(value); hidden = value; } });
+  await p.pass();
+  assert.deepEqual(writes, []);
+});
+
 // A serialization of the whole native subtree, including empty and pre-existing style attributes.
 const bytes = (e) => JSON.stringify([e.tagName, e.id, e.className, e.attrs, e.dataset,
   Object.entries(e.style).filter(([, v]) => typeof v === 'string'), e.children.map((c) => c.tagName ? bytes(c) : c.textContent)]);
