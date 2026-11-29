@@ -75,6 +75,7 @@ const page = ({ frame = '', body = false, marker = true, wrapper = true, cached 
       if (s !== '*') return [];
       const all = []; const visit = (n) => { for (const c of n.children) { all.push(c); visit(c); } }; visit(this); return all;
     }
+    getElementsByTagName(s) { return this.querySelectorAll(s); }
     getAnimations() { return []; }
     getBoundingClientRect() { events.push(['layout', this]); return { left: 0, top: 0, width: 100, height: 20, right: 100, bottom: 20 }; }
     getClientRects() { events.push(['layout', this]); return [this.getBoundingClientRect()]; }

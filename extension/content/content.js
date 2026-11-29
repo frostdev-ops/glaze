@@ -549,9 +549,10 @@
     const said = words();
     const all = full || (said && wordsLate);
     // Syncs that add or drop Glaze's parts by what a page holds: nothing added or removed on the same page, nothing new.
-    const routed = all || reshaped || location.pathname !== passPath;
+    const path = location.pathname + location.search;
+    const routed = all || reshaped || path !== passPath;
     reshaped = false;
-    passPath = location.pathname;
+    passPath = path;
     if (full) { full = false; if (ultra) X.gate(document.body); sweepAll(); } else sweepRoots(roots, alone);
     if (said) { tagExtras(all ? [document.body] : [...roots, ...alone]); wordsLate = false; } else wordsLate = true;
     // Every site runs the same list; what a site doesn't do is a default that does nothing (X).
@@ -603,11 +604,17 @@
         continue;
       }
       if (r.type === 'attributes') { touched.add(r.target); continue; }
-      if (reshapes(r)) reshaped = true;
-      for (const n of r.addedNodes) {
+      const ripple = r.target.classList?.contains('MuiTouchRipple-root');
+      let textChanged = false;
+      for (const nodes of [r.addedNodes, r.removedNodes]) for (const n of nodes || []) {
+        if (n.nodeType === 3) textChanged = true;
         if (n.nodeType !== 1) continue;
-        dirty.add(n);
-        added.push(n);
+        if (nodes === r.addedNodes) { dirty.add(n); added.push(n); }
+        if (!ripple && !(n.isConnected && n.matches?.(OWN))) reshaped = true;
+      }
+      if (textChanged && !ripple && !r.target.closest?.(OWN)) {
+        touched.add(r.target);
+        if (r.target.closest?.(TEXT_PARTS)) reshaped = true;
       }
     }
     if (ultra && added.length) X.gate(added); // native additions may need first-paint nav discovery
@@ -617,11 +624,7 @@
   };
   // What can add or drop Glaze's parts: a page element put in or taken out. Not text, a ripple, or Glaze's own part moved.
   const OWN = '[id^="gz-"], [class^="gz-"], [class*=" gz-"]';
-  const reshapes = (r) => {
-    if (r.target.classList?.contains('MuiTouchRipple-root')) return false;
-    for (const list of [r.addedNodes, r.removedNodes]) for (const n of list || []) if (n.nodeType === 1 && !(n.isConnected && n.matches?.(OWN))) return true;
-    return false;
-  };
+  const TEXT_PARTS = 'article[id^="course-list-course-"], bb-recent-courses-view, .base-grades-course-tile, course-page-header, [class*="readcrumb"], .stream-item-container, .ic-DashboardCard';
   const startSweep = () => {
     if (observer) return;
     if (ultra) X.gate(document.body); // what Ultra drew before the observer
