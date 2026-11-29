@@ -37,10 +37,11 @@
   // The all-host Ultra entry can also encounter spoofed Canvas/Moodle markup. Gate the detected kind, not just Ultra.
   const yes = (list) => Array.isArray(list) && list.includes(site === 'ultra' ? location.origin : `${location.origin}/*`);
   const known = GZ_BUILT_IN(site, location) || location.protocol === 'http:' && await chrome.runtime.sendMessage({ type: 'glaze:local', kind: site }).catch(() => false);
+  const hint = () => site === 'ultra' && !known && location.protocol === 'https:' ? globalThis.GZ_SITE_ULTRA?.hint : null;
   if (site && !isPreview && !known
     && !await new Promise((res) => { try { chrome.storage.local.get(site, (r) => res(yes(r?.[site]))); } catch { res(false); } })) {
     globalThis.GZ_SITE_ULTRA?.sheets?.splice(0).forEach((l) => l.remove());
-    globalThis.GZ_SITE_ULTRA?.hint.clear();
+    hint()?.clear();
     if (window.top === window) try { chrome.runtime.sendMessage(site).catch(() => {}); } catch { /* reloaded */ }
     await new Promise((res) => { try { chrome.storage.onChanged.addListener(function on(c, area) {
       if (area === 'local' && yes(c[site]?.newValue)) { chrome.storage.onChanged.removeListener?.(on); res(); }
@@ -1700,7 +1701,7 @@
       lookX = raw?.lookX;
       const s = GZ_SANITIZE(raw, fresh);
       try { sessionStorage.setItem(KEPT, JSON.stringify(firstPaint(s))); } catch { /* blocked or full */ }
-      globalThis.GZ_SITE_ULTRA?.hint[s.enabled ? 'write' : 'clear'](); // a school's own Ultra host themed (or not): a new tab arms its sheets from it
+      hint()?.[s.enabled ? 'write' : 'clear']();
       // A course wearing a saved or gallery Look needs the catalogue (looks/looks.js), read only then.
       if (![...Object.values(s.courses.looks), ...Object.values(s.courseLooks)].some((v) => v.startsWith('c:'))) { looks = []; return s; }
       return new Promise((res) => { if (area === 'local' && changes.lookCatalog) res(changes.lookCatalog.newValue?.looks); else try { chrome.storage.local.get('lookCatalog', (r) => res(r?.lookCatalog?.looks)); } catch { res(); } })
@@ -1773,7 +1774,7 @@
     });
   }
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.ultra && !yes(changes.ultra.newValue)) globalThis.GZ_SITE_ULTRA?.hint.clear();
+    if (area === 'local' && changes.ultra && !yes(changes.ultra.newValue)) hint()?.clear();
     if (changes.lookX && area === 'sync') lookX = changes.lookX.newValue;
     if (area === 'local' && Object.keys(changes).some((k) => /^mod(s$|:|Dev$|Order$|sBlocklist$|NavLayout:)/.test(k))) modsIn(true);
     else if (changes.lookX && (area !== 'sync' || !changes.enabled)) partsIn();
