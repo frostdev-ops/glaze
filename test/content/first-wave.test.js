@@ -215,3 +215,23 @@ test('a Canvas part delivered after settings still starts its first wave before 
   const early = asked(p.loads.filter((l) => !l.body));
   for (const f of Object.values(CANVAS).flat()) assert.ok(early.includes(f), f);
 });
+
+test('a consumer whose UI initialized still recovers its failed shared library', async () => {
+  const p = await boot();
+  let library = false, ui = false;
+  const need = p.c.GZ_CTX.need;
+  p.c.chrome.runtime.sendMessage = (m) => {
+    if (m.files?.includes('shared.js')) {
+      if (!m.again) return Promise.resolve({ ok: false, error: 'not loaded' });
+      library = true;
+    }
+    if (m.files?.includes('consumer.js')) ui = true;
+    return Promise.resolve({ ok: true });
+  };
+  await Promise.all([
+    assert.rejects(need('shared.js', () => library, false)),
+    assert.rejects(need(['shared.js', 'consumer.js'], () => ui)),
+  ]);
+  await p.wait(1000);
+  assert.ok(ui && library);
+});
