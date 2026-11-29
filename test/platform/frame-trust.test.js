@@ -200,3 +200,40 @@ test('a nickname the worker refuses for its sender says to open Settings in its 
   assert.deepEqual(await run({ ok: false }), [['Too much to sync. Shorten a nickname or clear one.', true]], 'a name over the sync size still says so');
   assert.deepEqual(await run({ ok: true, courses: {} }), [['Saved', false]]);
 });
+
+test('a prune cannot remove a frame or landing created after its tab list was sampled', async () => {
+  const w = worker({ open: new Set([4, 9]) });
+  await w.settle();
+  const tabs = w.context.chrome.tabs;
+  const query = tabs.query;
+  let resume;
+  tabs.query = () => {
+    tabs.query = query;
+    return new Promise((r) => { resume = () => r([{ id: 4 }]); });
+  };
+  await claim(w);
+  await w.settle();
+  const newFrame = frame({ tab: { id: 9 }, documentId: 'fresh' });
+  w.store.session['landed:9'] = 1;
+  await vm.runInContext('claimFrame', w.context)(newFrame);
+  resume();
+  await w.settle();
+  assert.equal((await asks(w).nickname(newFrame)).ok, true);
+  assert.equal(w.store.session['settingsFrame:9']?.documentId, 'fresh');
+  assert.equal(w.store.session['landed:9'], 1);
+});
+
+test('a stored frame cannot act until its tab has been confirmed open', async () => {
+  for (const disposition of ['empty', 'unavailable', 'pending']) {
+    const w = worker({ store: { sync: {}, local: {}, session: { 'settingsFrame:4': { frameId: 7, documentId: 'doc-7' } } },
+      before(ctx) { ctx.chrome.tabs.query = async () => {
+        if (disposition === 'unavailable') throw Error('tabs unavailable');
+        if (disposition === 'pending') return new Promise(() => {});
+        return [];
+      }; } });
+    await w.settle();
+    assert.equal(vm.runInContext('trustedFrame', w.context)(frame(), 'settings'), false, disposition);
+    assert.equal((await asks(w).nickname(frame())).error, 'sender', disposition);
+    assert.equal(w.removed.length, 0);
+  }
+});
