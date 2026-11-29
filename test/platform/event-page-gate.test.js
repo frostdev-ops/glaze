@@ -255,7 +255,7 @@ test('a waiting port delivers messages and disconnect in order with other queued
   assert.deepEqual([...p.ctx.seen], ['loaded', 'connect', 'first', 'storage', 'second', 'gone']);
 });
 
-test('start-up and install wait for every group', async () => {
+test('start-up and install wait for every gated group', async () => {
   const p = gatePage(`chrome.runtime.onStartup.addListener(() => { seen.push('startup:' + globalThis.SLOW); });`);
   p.fire('runtime.onStartup');
   await settle();

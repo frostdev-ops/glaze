@@ -65,7 +65,7 @@
   try { need(`i18n:${chrome.i18n.getUILanguage()}`).catch(() => {}); } catch { /* English */ }
   if (!gated) return;
 
-  const EVERY = Object.keys(R.groups).filter((g) => g !== 'i18n');
+  const gatedGroups = Object.keys(R.groups).filter((name) => R.groups[name].stage > 2);
   const report = (e) => { console.error(e); };
   // One turn at a time once any event has had to wait, from the page's DOMContentLoaded (every listed script has run).
   let ready = document.readyState !== 'loading', waiting = 0;
@@ -90,7 +90,7 @@
     if (!ev?.addListener) return;
     const h = hub(), add = ev.addListener;
     try { Object.assign(ev, h.api); } catch { /* checked below */ }
-    if (chrome[area][event].addListener !== h.api.addListener) { console.error(`Glaze: chrome.${area}.${event} can't be held; loading everything`); need(...EVERY).catch(report); return; }
+    if (chrome[area][event].addListener !== h.api.addListener) { console.error(`Glaze: chrome.${area}.${event} can't be held; loading routed groups`); need(...gatedGroups).catch(report); return; }
     add.call(ev, (...a) => real(h.list, ...a));
   };
   const plain = (groups) => (list, ...args) => { if (now(groups)) call(list, args); else later(groups, () => call(list, args)); };
@@ -133,7 +133,7 @@
   });
   wrap('alarms', 'onAlarm', (list, a) => plain(Object.entries(R.alarms).filter(([p]) => String(a?.name).startsWith(p)).flatMap(([, g]) => g))(list, a));
   wrap('storage', 'onChanged', (list, c, area) => plain(R.storage.filter((r) => r.area === area && r.keys.some((k) => Object.hasOwn(c || {}, k))).flatMap((r) => r.groups))(list, c, area));
-  for (const event of ['onStartup', 'onInstalled']) wrap('runtime', event, plain(EVERY));
+  for (const event of ['onStartup', 'onInstalled']) wrap('runtime', event, plain(gatedGroups));
   for (const event of ['onAdded', 'onRemoved']) wrap('permissions', event, plain([]));
   // The window's 'online', in turn with the rest.
   const online = hub(), add = globalThis.addEventListener, remove = globalThis.removeEventListener;
