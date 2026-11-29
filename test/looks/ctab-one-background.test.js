@@ -218,6 +218,30 @@ test('scene host: a frame drawing its own background measures where it sits when
   assert.ok(live().length === 0 && seen[0].target.gone, 'its pin taken out');
 });
 
+test('a route pass, parent resize and delayed intersection deliveries keep the backdrop watch current', () => {
+  const h = host({ key: 'parent' }), observers = [];
+  let x = 120, refreshes = 0;
+  const sync = () => h.H.through('frame', false, false, () => refreshes++);
+  h.ctx.frameElement.getBoundingClientRect = () => ({ left: x, top: 0 });
+  h.ctx.document.createElement = () => ({ style: {}, setAttribute() {}, remove() {},
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 900, height: 600 }) });
+  h.ctx.document.documentElement.append = () => {};
+  h.ctx.IntersectionObserver = class {
+    constructor(fn, options) { this.fn = fn; this.options = options; observers.push(this); }
+    observe() {} disconnect() { this.off = true; }
+  };
+  sync(); const first = observers.at(-1);
+  x += 20; sync(); first.fn([{ intersectionRatio: 0.98 }]);
+  assert.ok(first.off, 'the route pass already measured the move, so re-arm at the new position');
+  h.ctx.parent.innerWidth += 100;
+  h.pageListeners.get('resize')?.();
+  assert.equal(h.vars['--gz-vw'], '1380px', 'a fixed-size frame may get no resize of its own');
+  h.H.through(false, false, true, () => refreshes++);
+  const before = refreshes;
+  x += 10; observers.at(-1).fn([{ intersectionRatio: 0 }]);
+  assert.equal(refreshes, before, 'ignore notifications queued before disconnect');
+});
+
 test('scene host: a see-through frame forwards pointer moves once a frame, while the page\'s scene follows them', () => {
   const h = host(); h.H.through('k1', true, false, () => {});
   const move = h.listeners.get('pointermove');
