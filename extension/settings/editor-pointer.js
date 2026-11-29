@@ -48,7 +48,7 @@ var GZ_EDITOR_POINTER = globalThis.GZ_EDITOR_POINTER || (() => {
   const pictures = (what) => {
     if (what === 'own') return own ? [own, own].map((src) => el('img', { src, alt: '', width: 32, height: 32 })) : [el('span', { class: 'pt-none' }, '+')];
     const f = files(what);
-    return f ? f.map((src) => el('img', { src, alt: '', width: 32, height: 32 })) : SYSTEM.map(arrow);
+    return f ? f.map((src) => el('img', { loading: 'lazy', src, alt: '', width: 32, height: 32 })) : SYSTEM.map(arrow);
   };
   // The Look's card says what the Look wears; the student's picture's card, before there is one, what it does.
   const note = (v) => {
