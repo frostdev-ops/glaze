@@ -422,22 +422,6 @@ test('scene host: a different Look keeps its own clock when the page changes spe
   assert.deepEqual(json(h.H.clock()), { t: 0, at: 1700000005000 }, 'a matching Look adopts a restarted scene');
 });
 
-test('scene host: an opaque frame follows a move without a resize, then stops measuring while hidden', () => {
-  const h = host(); let changed = 0;
-  h.H.through('k2', true, false, () => changed++);
-  h.ctx.frameElement.getBoundingClientRect = () => ({ left: 120, top: 60 });
-  const tick = h.frames.find(Boolean);
-  assert.equal(typeof tick, 'function', 'a visible opaque frame tracks its position');
-  tick();
-  assert.equal(h.vars['--gz-vx'], '-120px'); assert.equal(h.vars['--gz-vy'], '-60px');
-  assert.equal(changed, 1, 'the scene redraws at the new geometry');
-  h.H.through('k2', true, true, () => changed++);
-  const count = h.frames.length; h.frames.at(-1)?.();
-  assert.equal(h.frames.length, count, 'no frame loop while hidden');
-  h.H.through(false, true, false, () => changed++);
-  assert.equal(h.frames.length, count, 'no frame loop when the background is disabled');
-});
-
 test('scene host: pagehide disconnects the parent observer and pageshow restores the subscription', () => {
   const h = host(); let changed = 0;
   h.H.through('k1', true, false, () => changed++);

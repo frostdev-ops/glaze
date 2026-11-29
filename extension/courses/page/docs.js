@@ -76,6 +76,9 @@ var GZ_DOCS = globalThis.GZ_DOCS || (() => {
     // On <html>, outside the observed body: a style write on the bar would wake the sweep every scroll.
     setVar('--gz-read', GZ_PAGE.readShare(sc.scrollTop, sc.scrollHeight, sc.clientHeight));
   };
+  // Once a frame: a measure lays the page out, and scroll events come from every scroller, several a frame.
+  let reading = 0;
+  const onScroll = () => { if (readBar && !reading) reading = requestAnimationFrame(() => { reading = 0; onRead(); }); };
   const setFocus = (on) => {
     const doc = on && !(!ultra && document.querySelector('.ef-file-preview-overlay, #file-preview-modal-alert')) && document.querySelector(DOC);
     if ((doc || null) === focusAt) return;
@@ -153,7 +156,7 @@ var GZ_DOCS = globalThis.GZ_DOCS || (() => {
     for (const e of es) if (e.isIntersecting) framesShown.add(e.target); else framesShown.delete(e.target);
     sync();
   });
-  document.addEventListener('scroll', onRead, { capture: true, passive: true });
+  document.addEventListener('scroll', onScroll, { capture: true, passive: true });
   // Esc leaves focus mode, and Ultra doesn't also act on it. An open menu or dialog gets its Esc as
   // usual. Focus inside a preview's frame keeps the key there; the button still works.
   const esc = (e) => {
