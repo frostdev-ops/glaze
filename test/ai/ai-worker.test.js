@@ -309,7 +309,7 @@ const live2 = (w) => {
     const id = target.frameIds?.[0] ?? (documentId === (w.topDocument || 'top-doc') ? 0 : Number(Object.keys(w.frames).find((id) => (w.frames[id].documentId || `doc-${id}`) === documentId)));
     if (id === 3) throw new Error('an extension frame is never scripted');
     const f = id === 0 ? { href: w.page, ancestors: [] } : w.frames[id];
-    return f ? [{ frameId: id, documentId: id === 0 ? (w.topDocument || 'top-doc') : (f.documentId || `doc-${id}`), result: { href: f.href, origin: new URL(f.href).origin, ancestors: f.ancestors } }] : [];
+    return f ? [{ frameId: id, documentId: id === 0 ? (w.topDocument || 'top-doc') : (f.documentId || `doc-${id}`), result: { href: f.href, origin: new URL(f.href).origin, ancestors: f.ancestors, attemptKind: 'assignment' } }] : [];
   };
   return w;
 };

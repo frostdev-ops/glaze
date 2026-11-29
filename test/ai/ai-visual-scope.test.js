@@ -15,6 +15,7 @@ const setup = async () => {
     const location = { get href() { return href; }, get origin() { return new URL(href).origin; } };
     const window = { location }; window.top = window; window.parent = window;
     const result = await vm.runInNewContext(`(${func.toString()})()`, { location, window, URL, AbortController, setTimeout, clearTimeout,
+      document: {}, GZ_WRITER_ULTRA: { pageKind: () => 'assignment' },
       GZ_CTX: { account: () => { throw Error('Memoized account lookup must not be used.'); } },
       fetch: async (url, options) => { calls.push({ url, options }); const id = user; afterFetch?.(); return { ok: true, json: async () => ({ id }) }; },
     });

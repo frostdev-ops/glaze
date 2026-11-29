@@ -2604,14 +2604,14 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     const at = /^\/ultra\/courses\/(_\d+_\d+)\/assessment\/(_\d+_\d+)\/attempt\/(create|_\d+_\d+)\/?$/.exec(u.pathname);
     const settings = await chrome.storage.sync.get(['enabled', 'enhance']);
     // A commit or release only settles the page's own claim, which was checked to be an assignment's.
-    if (!at || !await fromUltra(s) || settings.enabled === false || settings.enhance?.writer === false ||
-      (['claim', 'review'].includes(m.op) && await aiAttempt(s.tab.id, s.documentId, u.href) !== 'assignment')) return no;
+    if (!at || !await fromUltra(s) || settings.enabled === false || settings.enhance?.writer === false) return no;
     const [, course, content, attempt] = at;
     const key = `writerSubmit:${u.origin}|${m.user}|${course}|${content}`;
     const kept = (await chrome.storage.local.get(key))[key];
     const run = kept?.run || null, sent = Array.isArray(kept?.sent) ? kept.sent : [];
     const owner = `${s.tab.id}|${s.documentId || ''}`, now = Date.now(), mine = run?.token === m.token && run.owner === owner;
     const keep = (r) => (r.run || r.sent.length ? chrome.storage.local.set({ [key]: r }) : chrome.storage.local.remove(key));
+    if (['claim', 'review'].includes(m.op) && !await aiSubmitAssignment(s, u)) return no;
     if (m.op === 'claim') {
       if ((run && !mine) || sent.some((x) => x.owners.includes(owner) || x.attempts.includes(attempt))) return no;
       await keep({ run: { token: m.token, owner, attempt, until: now + SUBMIT_RUN }, sent });
@@ -2972,8 +2972,17 @@ const aiWriter = async (s, { op, feature } = {}) => {
   if (!AI_ATTEMPT.test(path)) return false;
   if (op === 'cancel') return current();
   if (!AI_WRITER.includes(feature)) return false;
-  const assignment = host.documentId && await aiAttempt(tab.id, host.documentId, page.href) === 'assignment';
+  const assignment = host.documentId && await aiAttempt(tab.id, host.documentId, page.href) === 'assignment' && page.attemptKind === 'assignment';
   return current() && (assignment || 'attempt');
+};
+// Submit messages can outlive the route that sent them. Only a new claim or review needs live admission.
+const aiSubmitAssignment = async (s, url) => {
+  if (!s.documentId) return false;
+  await aiKept();
+  const [live] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage });
+  return live?.frameId === 0 && live.documentId === s.documentId && live.result?.attemptKind === 'assignment'
+    && live.result.origin === url.origin && aiPage(live.result.href) === aiPage(url.href)
+    && await aiAttempt(s.tab.id, s.documentId, url.href) === 'assignment';
 };
 const aiSender = async (s, what = {}) => {
   if (s.id !== chrome.runtime.id) return false;

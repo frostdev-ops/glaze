@@ -202,7 +202,7 @@ const live = (w) => {
     const doc = w.topDocument || 'top-doc';
     if (target.documentIds && target.documentIds[0] !== doc) throw new Error('No document');
     if (target.frameIds && target.frameIds[0] !== 0) throw new Error('an extension frame is never scripted');
-    return [{ frameId: 0, documentId: doc, result: { href: w.page, origin: new URL(w.page).origin, ancestors: [] } }];
+    return [{ frameId: 0, documentId: doc, result: { href: w.page, origin: new URL(w.page).origin, ancestors: [], attemptKind: 'assignment' } }];
   };
   return w;
 };
