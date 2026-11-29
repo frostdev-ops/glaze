@@ -36,13 +36,13 @@ class El {
 class Option extends El { constructor(text, value, d, selected) { super('option'); Object.assign(this, { text, value, selected }); } }
 
 // The editor page with the section's static parts, the settings `s` and storage.local holding `local`.
-const editor = (s, local = {}) => {
+const editor = (s, local = {}, extra = {}) => {
   const ids = Object.fromEntries(['pointer-tiles', 'pointer-body', 'pointer-own', 'pointer-pick', 'pointer-remove', 'pointer-file', 'pointer-anim-look', 'x-pointer'].map((id) => [id, new El(['pointer-tiles', 'pointer-body', 'pointer-own', 'x-pointer'].includes(id) ? 'div' : 'p')]));
   const reset = new El('button');
   const saved = [], previews = [], hints = [], changed = [], reads = [];
   let picked = null;
   const context = vm.createContext({
-    console, JSON, Object, Array, String, Promise, setTimeout, Option, CSS: { escape: (x) => x },
+    console, JSON, Object, Array, String, Promise, setTimeout, Option, CSS: { escape: (x) => x }, ...extra,
     ...Object.fromEntries(['GZ_COLORS', 'GZ_SPEC', 'GZ_SYNC_BYTES', 'GZ_SYNC_ITEM_MAX'].map((k) => [k, G[k]])),
     // What the libraries load in node when the page's globals are not there (defaults.js, looks/lookparts.js).
     require: (f) => require(path.resolve(__dirname, '../../extension/looks', f)),
@@ -141,6 +141,22 @@ test('a set\'s pictures load when its card is on screen, not when Settings opens
   }
   assert.ok(sets >= 2 * Object.keys(L.CURSORS).length, 'every set\'s arrow and hand');
   assert.match(read('settings/editor-pointer.js'), /el\('img', \{ loading: 'lazy', src, alt: ''/, 'loading is set before src, which starts the fetch');
+});
+
+test('a card wears its hand as the cursor once it is on screen: the cursor images are fetched with the style', async () => {
+  let report; const watched = [];
+  const e = editor(settings(), {}, { IntersectionObserver: class { constructor(f) { report = f; } observe(el) { watched.push(el); } unobserve() {} } });
+  await tick();
+  assert.deepEqual(watched.map((el) => el.attrs['data-pointer']).sort(), P.TILES().sort(), 'every card is watched');
+  assert.equal(e.card('aqua').style.cursor || '', '', 'not drawn yet: nothing fetched');
+  report([{ isIntersecting: false, target: e.card('neon') }]);
+  assert.equal(e.card('neon').style.cursor || '', '', 'a card out of view stays plain');
+  report([{ isIntersecting: true, target: e.card('aqua') }]);
+  assert.match(e.card('aqua').style.cursor, /^url\("assets\/art\/cursors\/aqua\/pointer\.png"\) \d+ \d+.*, pointer$/);
+  assert.equal(e.card('lava').style.cursor || '', '');
+  // Once on screen it follows the state: the Look's card changes what it wears with the Look.
+  e.context.GZ_EDITOR_X.render();
+  assert.equal(e.card('lava').style.cursor || '', '', 'a render does not draw the cards still out of view');
 });
 
 test('choosing a card saves the student\'s setting alone and shows it in the preview; the Look stays as it was', async () => {
