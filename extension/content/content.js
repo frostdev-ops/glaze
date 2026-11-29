@@ -1644,8 +1644,9 @@
     get settings() { return settings; }, get ready() { return ready; }, get observer() { return observer; }, get links() { return links; }, get timer() { return timer; },
     get courseList() { return courseList; }, get worn() { return worn; } };
   const part = { ultra: 'GZ_SITE_ULTRA', canvas: 'GZ_SITE_CANVAS' }[site];
+  const wave = () => { if (settingsKnown && !isPreview && links.length && on(settings)) X.wave(); };
   let took = false;
-  const takePart = () => { if (!took && part && globalThis[part]) { took = true; Object.assign(X, globalThis[part](I)); siteFetch = X.fetch; } };
+  const takePart = () => { if (!took && part && globalThis[part]) { took = true; Object.assign(X, globalThis[part](I)); siteFetch = X.fetch; wave(); } };
   const partIn = part && !globalThis[part] && need(`content/content-${site}.js`, () => globalThis[part]).then(() => { takePart(); reapply(); }, () => {});
   if (!partIn) takePart();
   // Moodle: first paint and lazy navigation.
@@ -1738,11 +1739,10 @@
     if (!on(s)) disable();
     else if (links.length) applySettings();
     else enable();
+    wave();
   });
   if (on(settings)) enable();
   else early();
-  // The first features' code (X.wave), all asked for once the settings are known: on Canvas and Moodle before the body.
-  ready.then(() => { if (!isPreview && links.length && on(settings)) X.wave(); });
   // Ask Rime on this page's load (ai/page/ask.js arrive): a highlight a place it opened carried here, and the reminders and
   // watches that fired (the worker counts them, taking none), each a card. Top frame, Canvas and Ultra, AI and Ask on.
   ready.then(() => {
