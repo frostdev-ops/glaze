@@ -644,7 +644,7 @@ test('settings contrast covers bright scene pixels at the renderer\'s intensity 
 
 test('the settings page wears the Look: its background from the preview\'s own painter, the Look on offer while previewed', () => {
   const page = read('options.html'), js = read('settings/options.js'), runtime = read('settings/editor-preview.js');
-  assert.match(page, /<iframe id="backdrop" src="preview\.html\?site=canvas&amp;backdrop" aria-hidden="true" tabindex="-1" inert><\/iframe>/);
+  assert.match(page, /<iframe id="backdrop" data-src="preview\.html\?site=canvas&amp;backdrop" aria-hidden="true" tabindex="-1" inert><\/iframe>/);
   assert.match(page, /#backdrop \{ position: fixed; inset: 0;[^}]*z-index: -1; pointer-events: none; \}/);
   assert.match(js, /const paintBackdrop = \(\) => backdrop\.contentWindow\?\.postMessage\(\{ gzPreview: offer \|\| s, gzPreviewParts: \(offer \|\| s\)\.parts \?\? null \}, location\.origin\);/);
   assert.match(js.slice(js.indexOf('  const preview = () => {'), js.indexOf('\n  const contextPreview =')), /paintBackdrop\(\);/, 'every repaint of the preview repaints the page');
