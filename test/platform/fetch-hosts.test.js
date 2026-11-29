@@ -190,6 +190,13 @@ const extensionSide = () => {
   return out;
 };
 
+test('the network audit classifies scripts that the Settings language loader starts as extension-side', () => {
+  const ext = extensionSide();
+  for (const file of ['settings/options.js', 'planner/notes.js', 'sharing/sessions-ui.js']) {
+    assert.ok(ext.has(file), file);
+  }
+});
+
 test('every network call in the shipped code is classified, and every classification names a call that exists', () => {
   const unclassified = [], stale = [];
   for (const f of FILES.filter((x) => !VENDORED.test(x))) {
