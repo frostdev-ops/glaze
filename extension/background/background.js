@@ -4207,7 +4207,17 @@ const openDriveSync = () => {
       const beat = setInterval(ping, 25000);
       return () => clearInterval(beat);
     },
-    copyName: (title) => copyTitle(title, '{title} (Drive copy)'),
+    copyName: (title) => {
+      try {
+        if (!sessionWords) { if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js'); sessionWords = GZ_I18N; }
+        const lang = chrome.i18n.getUILanguage(), file = sessionWords.file(lang), named = () => sessionWords.t('{title} (Drive copy)', { title }, lang);
+        if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) {
+          if (globalThis.GZ_LAZY) return GZ_LAZY.need(`i18n:${lang}`).then(named, named);
+          importScripts(`../${file}`);
+        }
+        return named();
+      } catch { return `${title} (Drive copy)`; }
+    },
   });
   return driveSync;
 };
