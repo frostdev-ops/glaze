@@ -31,7 +31,7 @@ var GZ_SCENE_HOST = (() => {
   // draws it where the page's is (--gz-vx/vy/vw/vh: the page's viewport in the frame's pixels) and on the page's clock. The
   // scenes of both hear the pointer over both, for their parallax.
   let shown = false, visible = false, armed = false, pointAt = null, followed = null, relaying = false, at = [0, 0];
-  let signature = '', viewport = '', mover = null, pin = null, observer = null, refresh = () => {}, away = false;
+  let signature = '', viewport = '', watching = 0, observer = null, refresh = () => {}, away = false;
   const pageRoot = () => { try { return parent.document.documentElement; } catch { return null; } };
   const view = () => {
     try {
@@ -44,41 +44,15 @@ var GZ_SCENE_HOST = (() => {
       return true;
     } catch { /* left the page */ }
   };
-  // Watch one visible pixel of an opaque frame. Its whole box can already be clipped at rest,
-  // in which case moving it farther never crosses an IntersectionObserver threshold of 1.
-  const unwatch = () => { mover?.disconnect(); mover = null; pin?.remove(); pin = null; };
+  // A rail or a panel can move a frame without resizing it. Only the visible, opaque copy needs measuring.
   const watch = () => {
-    mover?.disconnect(); mover = null;
-    if (away || !signature || !visible || shown) { unwatch(); return; }
-    if (typeof IntersectionObserver !== 'function') return;
-    if (!pin) {
-      pin = document.createElement('div');
-      pin.id = 'gz-scene-pin';
-      pin.setAttribute('aria-hidden', 'true');
-      Object.assign(pin.style, { position: 'fixed', width: '1px', height: '1px', visibility: 'hidden', pointerEvents: 'none' });
-    }
-    if (!pin.isConnected) document.documentElement.append(pin);
-    const root = pageRoot();
-    if (!root) return;
-    const w = root.clientWidth || parent.innerWidth, h = root.clientHeight || parent.innerHeight;
-    // Aim for the parent viewport's centre, clamped to a pixel inside the child viewport.
-    const aim = (offset, extent) => `clamp(0px, ${extent / 2 - offset}px, calc(100% - 1px))`;
-    pin.style.left = aim(at[0], w); pin.style.top = aim(at[1], h);
-    const box = pin.getBoundingClientRect(), x = at[0] + box.left, y = at[1] + box.top, edge = (v) => `${Math.ceil(v)}px`;
-    const current = new IntersectionObserver((seen) => {
-      if (mover === current && seen.some((e) => e.intersectionRatio < 1) && view()) { watch(); refresh(); }
-    },
-      { rootMargin: [edge(-y), edge(x + box.width - w), edge(y + box.height - h), edge(-x)].join(' '), threshold: [1] });
-    mover = current; mover.observe(pin);
-  };
-  const resize = () => {
-    if (away || !visible) return;
-    const moved = view();
-    if (mover) { watch(); if (moved) refresh(); }
+    watching = 0;
+    if (away || !signature || !visible || shown) return;
+    if (view()) refresh();
+    if (!watching && !away && signature && visible && !shown) watching = requestAnimationFrame(watch);
   };
   const subscribe = () => {
     away = false;
-    parent.addEventListener('resize', resize);
     parent.addEventListener('pointermove', fromPage, { passive: true });
     observer = new MutationObserver(() => refresh());
     observer.observe(pageRoot(), { attributeFilter: ['data-gz-bg-key', 'data-gz-scene-clock'] });
@@ -86,8 +60,8 @@ var GZ_SCENE_HOST = (() => {
   const leave = () => {
     away = true;
     observer?.disconnect(); observer = null;
-    unwatch(); pointAt = null;
-    try { parent.removeEventListener('resize', resize); parent.removeEventListener('pointermove', fromPage); } catch { /* gone */ }
+    cancelAnimationFrame(watching); watching = 0; pointAt = null;
+    try { parent.removeEventListener('pointermove', fromPage); } catch { /* gone */ }
   };
   const forward = (e) => {
     if (!visible || e.pointerType === 'touch' || !pageRoot()?.hasAttribute('data-gz-scene-pointer')) return;
@@ -134,7 +108,7 @@ var GZ_SCENE_HOST = (() => {
       if (!armed && pageRoot()) {
         armed = true;
         view();
-        addEventListener('resize', resize);
+        addEventListener('resize', view);
         addEventListener('pointermove', forward, { passive: true });
         subscribe();
         addEventListener('pagehide', leave);
@@ -143,9 +117,9 @@ var GZ_SCENE_HOST = (() => {
       const on = !!sig && pageRoot()?.getAttribute('data-gz-bg-key') === sig && !find(ultra)[1];
       visible = !hidden;
       shown = on && visible;
-      const moved = visible && view();
-      if (!away && signature && visible && !shown) { if (moved || !mover) watch(); }
-      else unwatch();
+      if (visible) view();
+      if (!away && signature && visible && !shown) { if (!watching) watching = requestAnimationFrame(watch); }
+      else { cancelAnimationFrame(watching); watching = 0; }
       try { frameElement?.toggleAttribute('data-gz-through', shown); } catch { /* left the page */ }
       return on;
     },

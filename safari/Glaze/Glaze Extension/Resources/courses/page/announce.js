@@ -195,11 +195,8 @@ var GZ_ANNOUNCE = globalThis.GZ_ANNOUNCE || (() => {
     const p = GZ_POPUP_LIB.place(a, b.width, b.height, innerWidth, innerHeight);
     Object.assign(tip.box.style, { left: `${p.left}px`, top: `${p.top}px`, maxHeight: `${p.maxHeight}px` });
   };
-  // Once a frame: each measure lays the page out, and scroll events come from every scroller, several a frame.
-  let placing = 0;
-  const placeSoon = () => { if (on && tip && !tip.box.hidden && !placing) placing = requestAnimationFrame(() => { placing = 0; position(); }); };
-  addEventListener('scroll', placeSoon, true);
-  addEventListener('resize', placeSoon);
+  addEventListener('scroll', position, true);
+  addEventListener('resize', position);
   let wait = 0, gone = 0, gen = 0;
   const hide = () => {
     clearTimeout(wait); clearTimeout(gone);

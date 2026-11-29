@@ -16,13 +16,12 @@ var GZ_PET_WORLD = globalThis.GZ_PET_WORLD || (() => {
     // Out wandering, the pet and Return home float over everything: while the site has a panel or dialog open (and while
     // Settings covers the page, data-gz-settings) they step aside (apps.css), not over its title, Close or Save.
     const LAYERS = '.bb-offcanvas-panel:not(.screen, .full), .MuiDrawer-modal, .MuiDialog-root, [role="dialog"][aria-modal="true"]:not([class*="gz-"], [id^="gz-"]), .ui-dialog:not([style*="display: none"]), #nav-tray-portal [role="dialog"]';
-    // Looked for on a timer of its own while out, as a resting or still pet's loop may not run for a while; not while the
-    // tab is hidden (visibilitychange looks again).
+    // Looked for on a timer of its own while out, as a resting or still pet's loop may not run for a while.
     let yieldTimer = 0;
     const yieldTo = (on) => { if (document.documentElement.hasAttribute('data-gz-yield') !== on) document.documentElement.toggleAttribute('data-gz-yield', on); };
     const watchLayers = () => {
       clearTimeout(yieldTimer); yieldTimer = 0;
-      const out = alive && wandering && !document.hidden && !!chrome.runtime?.id;
+      const out = alive && wandering && !!chrome.runtime?.id;
       yieldTo(out && [...document.querySelectorAll(LAYERS)].some((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'));
       if (out) yieldTimer = setTimeout(watchLayers, 400);
     };
@@ -713,7 +712,7 @@ var GZ_PET_WORLD = globalThis.GZ_PET_WORLD || (() => {
     on(document, 'pointerup', end); on(document, 'pointercancel', end);
     on(actor, 'click', (e) => { if (!e.isTrusted || e.target.closest('.gz-game-home')) return; if (suppressClick) { suppressClick = false; return; } petTouch('pet'); });
     on(actor, 'keydown', (e) => { if (!e.isTrusted || e.target !== actor) return; const k = e.key.toLowerCase(); if (['w', 'h', 'escape'].includes(k)) { e.preventDefault(); changeMode(k === 'w'); } else if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) petTouch('play'); } });
-    on(document, 'visibilitychange', () => { watchLayers(); wake(); }); on(window, 'resize', () => { fit(); wake(); });
+    on(document, 'visibilitychange', wake); on(window, 'resize', () => { fit(); wake(); });
     const typed = (e) => { if (e.isTrusted && (e.target.matches?.('input,textarea,select,[contenteditable="true"],[role="textbox"]') || e.target.closest?.('[contenteditable="true"]'))) typedAt = performance.now(); };
     on(document, 'keydown', typed, { passive: true });
     const scrolled = (e) => {

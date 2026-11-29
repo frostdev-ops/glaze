@@ -1189,15 +1189,12 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     const clean = () => {
       mo?.disconnect();
       clearTimeout(timer); doc?.removeEventListener?.('scroll', scrolled, true);
-      f.resumeWatch = null;
       mo = null; doc = null;
     };
     f.unwatch = clean;
     f.slow = false;
     const step = () => {
       if (frames.get(cid) !== f || f.watch !== turn) return clean();
-      if (document.hidden) { f.resumeWatch = step; return; }
-      f.resumeWatch = null;
       let d = null; try { d = f.el.contentDocument; } catch { /* gone */ }
       const now = performance.now();
       if (d && d !== doc && d.body && (ctx.site === 'canvas' ? d.location.origin === location.origin : d.location.pathname.startsWith('/ultra/'))) {
@@ -2318,35 +2315,22 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   let navWatch = null;
   // In a Canvas tab's frame: the room Glaze's bar takes on the page around (its words there, and the window's width),
   // which this frame, filling the window under the bar, keeps too (canvas.css). An Ultra tab's frame starts where that room
-  // ends, past the rail's gutter: the floating bars in it start at its edge (coursetabs.css --gz-float-start). The bar
-  // publishes its room on the page's <html data-gz-navroom="left top"> (navbar.js room()): reading the page's computed
-  // style here made the page restyle mid-route, from every tab's frame.
+  // ends, past the rail's gutter: the floating bars in it start at its edge (coursetabs.css --gz-float-start).
   const navRoom = () => {
     if (!framed) return;
-    let left = '', top = '';
-    try {
-      const root = parent.document.documentElement, room = root.getAttribute('data-gz-navroom');
-      if (room) [left, top] = room.split(' ').map((n) => `${n}px`);
-      else if (root.getAttribute('data-gz-navbar')) {
-        // Before the lazy navbar starts, only the first-paint CSS knows its room.
-        const style = parent.getComputedStyle(root);
-        left = style.getPropertyValue('--gz-navbar-left').trim();
-        top = style.getPropertyValue('--gz-navbar-top').trim();
-      }
-    } catch { return; }
+    let s = null; try { s = parent.getComputedStyle(parent.document.documentElement); } catch { return; }
     if (ctx.site !== 'canvas') {
-      const v = parseFloat(left) > 0 ? '0px' : '';
+      const v = parseFloat(s.getPropertyValue('--gz-navbar-left')) > 0 ? '0px' : '';
       if (html.style.getPropertyValue('--gz-float-start') !== v) { if (v) html.style.setProperty('--gz-float-start', v); else html.style.removeProperty('--gz-float-start'); }
       return;
     }
-    for (const [k, v] of [['--gz-navbar-left', left], ['--gz-navbar-top', top]]) {
+    for (const k of ['--gz-navbar-left', '--gz-navbar-top']) {
+      const v = s.getPropertyValue(k).trim();
       if (html.style.getPropertyValue(k) !== v) { if (v) html.style.setProperty(k, v); else html.style.removeProperty(k); }
     }
   };
   const onVisibility = () => {
-    const yes = document.visibilityState === 'visible';
-    if (yes) for (const frame of frames.values()) frame.resumeWatch?.();
-    const f = frames.get(showing);
+    const f = frames.get(showing), yes = document.visibilityState === 'visible';
     if (ctx.site === 'ultra') {
       if (!yes) tabAway = Date.now();
       else if (!showing && Date.now() - tabAway > STALE) staleCheck(ctx.courseId(), null);
@@ -2372,7 +2356,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     navWatch?.disconnect(); navWatch = null;
     if (yes && framed) try {
       navWatch = new MutationObserver(() => { bar.place(); navRoom(); });
-      navWatch.observe(parent.document.documentElement, { attributes: true, attributeFilter: ['data-gz-navbar', 'data-gz-navroom'] });
+      navWatch.observe(parent.document.documentElement, { attributes: true, attributeFilter: ['data-gz-navbar', 'style'] });
       navRoom();
     } catch { /* inaccessible parent: the strip stays above */ }
     try { if (chrome.runtime?.id) chrome.storage.onChanged[yes ? 'addListener' : 'removeListener'](onStore); } catch { /* reloaded */ }

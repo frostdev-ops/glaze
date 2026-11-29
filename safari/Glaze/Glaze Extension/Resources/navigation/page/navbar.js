@@ -433,7 +433,6 @@ var GZ_NAVBAR_UI = globalThis.GZ_NAVBAR_UI || (() => {
   const room = () => {
     X.setVar('--gz-navbar-left', `${lay.left}px`);
     X.setVar('--gz-navbar-top', `${lay.top}px`);
-    attr(html, 'data-gz-navroom', `${lay.left} ${lay.top}`); // for the course tabs' frames, which watch this, not the page's style
     if (lay.words === words) return;
     words = lay.words;
     html.setAttribute('data-gz-navbar', words);
@@ -964,7 +963,6 @@ var GZ_NAVBAR_UI = globalThis.GZ_NAVBAR_UI || (() => {
     const hadTabs = words.split(' ').includes('tabs');
     words = '';
     html.removeAttribute('data-gz-navbar');
-    html.removeAttribute('data-gz-navroom');
     for (const v of ['--gz-navbar-left', '--gz-navbar-top']) html.style.removeProperty(v);
     if (hadTabs) globalThis.GZ_CTABS?.bar?.place();
     emit('collapse', {});
