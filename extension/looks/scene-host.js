@@ -56,14 +56,15 @@ var GZ_SCENE_HOST = (() => {
     if (typeof IntersectionObserver !== 'function') return;
     if (!pin) {
       pin = document.createElement('div');
+      pin.id = 'gz-scene-pin';
       pin.setAttribute('aria-hidden', 'true');
       Object.assign(pin.style, { position: 'fixed', inset: '0', visibility: 'hidden', pointerEvents: 'none' });
     }
     if (!pin.isConnected) document.documentElement.append(pin);
     let w = 0, h = 0; try { w = parent.innerWidth; h = parent.innerHeight; } catch { return; }
-    const [x, y] = at, edge = (v) => `${Math.ceil(v)}px`;
+    const [x, y] = at, box = pin.getBoundingClientRect(), edge = (v) => `${Math.ceil(v)}px`; // the window less its scrollbars
     mover = new IntersectionObserver((seen) => { if (seen.some((e) => e.intersectionRatio < 1)) watch(); },
-      { rootMargin: [edge(-y), edge(x + innerWidth - w), edge(y + innerHeight - h), edge(-x)].join(' '), threshold: [1] });
+      { rootMargin: [edge(-y), edge(x + box.width - w), edge(y + box.height - h), edge(-x)].join(' '), threshold: [1] });
     mover.observe(pin);
   };
   const subscribe = () => {

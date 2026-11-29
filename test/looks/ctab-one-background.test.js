@@ -195,8 +195,7 @@ test('scene host: a frame drawing its own background measures where it sits when
   const h = host({ layers: [layer] }), seen = [];
   let rect = { left: 272, top: 10 };
   h.ctx.frameElement.getBoundingClientRect = () => ({ ...rect });
-  Object.assign(h.ctx, { innerWidth: 1008, innerHeight: 790 });
-  h.ctx.document.createElement = () => ({ style: {}, setAttribute() {}, remove() { this.gone = true; } });
+  h.ctx.document.createElement = () => ({ style: {}, setAttribute() {}, getBoundingClientRect: () => ({ width: 1008, height: 790 }), remove() { this.gone = true; } });
   h.ctx.document.documentElement.append = (e) => { e.inPage = true; };
   h.ctx.IntersectionObserver = class { constructor(fn, o) { this.fn = fn; this.o = o; seen.push(this); } observe(e) { this.target = e; } disconnect() { this.off = true; } };
   let again = 0;
