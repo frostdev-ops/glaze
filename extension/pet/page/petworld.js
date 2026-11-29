@@ -22,9 +22,9 @@ var GZ_PET_WORLD = globalThis.GZ_PET_WORLD || (() => {
     const yieldTo = (on) => { if (document.documentElement.hasAttribute('data-gz-yield') !== on) document.documentElement.toggleAttribute('data-gz-yield', on); };
     const watchLayers = () => {
       clearTimeout(yieldTimer); yieldTimer = 0;
-      const out = alive && wandering && !!chrome.runtime?.id;
+      const out = alive && wandering && !document.hidden && !!chrome.runtime?.id;
       yieldTo(out && [...document.querySelectorAll(LAYERS)].some((e) => !e.hidden && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'));
-      if (out && !document.hidden) yieldTimer = setTimeout(watchLayers, 400);
+      if (out) yieldTimer = setTimeout(watchLayers, 400);
     };
     home.addEventListener('click', (e) => { if (e.isTrusted) changeMode(false); });
     actor.append(avatar, cheer); actor.tabIndex = 0; actor.setAttribute('role', 'group');
@@ -713,7 +713,7 @@ var GZ_PET_WORLD = globalThis.GZ_PET_WORLD || (() => {
     on(document, 'pointerup', end); on(document, 'pointercancel', end);
     on(actor, 'click', (e) => { if (!e.isTrusted || e.target.closest('.gz-game-home')) return; if (suppressClick) { suppressClick = false; return; } petTouch('pet'); });
     on(actor, 'keydown', (e) => { if (!e.isTrusted || e.target !== actor) return; const k = e.key.toLowerCase(); if (['w', 'h', 'escape'].includes(k)) { e.preventDefault(); changeMode(k === 'w'); } else if (k === ' ' || k === 'enter') { e.preventDefault(); if (!e.repeat) petTouch('play'); } });
-    on(document, 'visibilitychange', () => { if (!document.hidden) watchLayers(); wake(); }); on(window, 'resize', () => { fit(); wake(); });
+    on(document, 'visibilitychange', () => { watchLayers(); wake(); }); on(window, 'resize', () => { fit(); wake(); });
     const typed = (e) => { if (e.isTrusted && (e.target.matches?.('input,textarea,select,[contenteditable="true"],[role="textbox"]') || e.target.closest?.('[contenteditable="true"]'))) typedAt = performance.now(); };
     on(document, 'keydown', typed, { passive: true });
     const scrolled = (e) => {
