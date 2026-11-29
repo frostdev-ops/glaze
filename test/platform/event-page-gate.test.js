@@ -43,10 +43,27 @@ test('a Rime wake in the page\'s language is worded in it, its catalogue loaded 
   assert.match(said, /^Zurückkommen am .*„Lab“$/);
 });
 
-test('Writer\'s feedback loads its paper\'s language before wording comments', () => {
-  const src = read('ai/tasks/writer-feedback.js');
-  const orchestrate = src.slice(src.indexOf('const orchestrate = async (inp'), src.indexOf('const orchestrate = async (inp') + 400);
-  assert.match(orchestrate, /if \(globalThis\.GZ_LAZY\) await GZ_LAZY\.need\(`i18n:\$\{inp\.lang\}`\);/);
+test('a missing catalogue falls back to English for a wake and permits a later retry', async () => {
+  const p = eventPage();
+  const head = p.ctx.document.head, append = head.append;
+  head.append = (el) => setImmediate(() => el.onerror());
+  p.ctx.env = { on: async () => true, now: () => Date.UTC(2026, 10, 1) };
+  const summarize = p.eval("GZ_AI_RIME_WAKES.tools(env).find((t) => t.name === 'wake_create').summarize");
+  const args = { at: '2026-11-02 21:00', say: 'Lab' }, ctx = { locale: 'de', zone: 'UTC' };
+  assert.match(await summarize(args, ctx), /^Come back /);
+  head.append = append;
+  assert.match(await summarize(args, ctx), /^Zurückkommen /);
+});
+
+test('Writer feedback attempts the draft catalogue and can proceed if it is unavailable', async () => {
+  const p = eventPage();
+  const requested = [];
+  p.ctx.document.head.append = (el) => { requested.push(el.src); setImmediate(() => el.onerror()); };
+  const task = p.eval('GZ_AI_TASK_WRITER_FEEDBACK.task');
+  const input = task.input({ text: 'Der Text und die Frage sind in der deutschen Sprache.', context: { assignment: { instructions: 'Discuss the reading.' } } });
+  assert.equal(input.lang, 'de');
+  assert.equal(await task.orchestrate(input, { text: p.ctx.GZ_AI_TEXT, caps: {}, fits: () => true }), undefined);
+  assert.deepEqual(requested, [p.ctx.chrome.runtime.getURL('i18n/de.js')]);
 });
 
 test('the page holds its listed scripts however getManifest() names them', async () => {
