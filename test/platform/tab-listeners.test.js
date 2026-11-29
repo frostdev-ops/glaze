@@ -448,3 +448,21 @@ test('a commit arriving during hydration fences the other attempt pages already 
   assert.deepEqual(await w.send(claim, sibling), { ok: false });
   assert.deepEqual(await w.send(claim, later), { ok: true });
 });
+
+test('closing the restore tab during scratch setup releases the disk and admits the next restore', async () => {
+  const w = env(), send = () => w.send({ type: 'glaze:backup', restore: { op: 'begin' } }, editor);
+  await w.send({ type: 'glaze:backup', restore: {} }, editor);
+  let open, closed = 0;
+  const disk = { clear: async () => {}, close: () => { closed++; } };
+  w.context.GZ_BACKUP.scratch = () => new Promise((r) => { open = () => r(disk); });
+  const pending = send();
+  await w.settle();
+  for (const f of [...w.removed]) f(editor.tab.id);
+  open();
+  await pending;
+  await w.settle();
+  assert.equal(closed, 1);
+  assert.deepEqual(listening(w), {});
+  w.context.GZ_BACKUP.scratch = async () => disk;
+  assert.ok((await send()).token);
+});
