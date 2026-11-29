@@ -1045,7 +1045,8 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
     const nativeRoot = nativeScrollRoot();
     // An outline's column shows This page from when the sidebar takes it: Ultra is about to fill it, and the heading
     // coming in above its blocks later would move them.
-    const headHidden = pageEmpty && !(ultra && !host.own && has(host.el, 'outline-actions') && next !== 'none');
+    const panels = next === 'expanded' && !hidePage && !pageFolded() ? shownPanels : [];
+    const headHidden = host.own ? !panels.length : pageEmpty && !(ultra && has(host.el, 'outline-actions') && next !== 'none');
     // Everything measured below is read before any write: the browser lays the page out once, at its next frame, rather
     // than on each read. Only when a write here can move what was measured (the column's mode, width or kind, Glaze's own
     // column, a course tool, a layer, the edge buttons, This page or the measured offsets) is it measured again, once.
@@ -1109,7 +1110,7 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
     hide(grip, next !== 'expanded');
     setAttr(grip, 'aria-valuenow', String(w));
     if (next !== mode) { mode = next; emit('mode', mode); }
-    absorb(next === 'expanded' && !hidePage && !pageFolded() ? shownPanels : []);
+    absorb(panels);
     if (host.own) hide(pageHead, !absorbed.length);
     if (layer && next === 'expanded' && !rubricNative && review) {
       absorbBlocked.set(review.el, absorbKey());
