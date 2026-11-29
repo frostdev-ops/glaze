@@ -4,7 +4,8 @@
 // worker's own (indexedDB). chrome.permissions answers as
 // the browser would for the manifest's hosts plus `grants` (a Set the test may change); `revoked` takes required hosts
 // away, as Firefox lets a student do. `perms` records what was requested and removed; `registered`, the content scripts.
-// `base` is the extension's own address (safari-web-extension://x/ runs it as Safari's).
+// `base` is the extension's own address (safari-web-extension://x/ runs it as Safari's). Tab events add and remove listeners as
+// the browser's do; `before(context)` may change the context before the worker runs.
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -20,7 +21,7 @@ const covers = (p, want) => {
   const host = a[2] === '*' || a[2] === b[2] || (a[2].startsWith('*.') && (b[2] === a[2].slice(2) || b[2].endsWith(a[2].slice(1))));
   return (a[1] === '*' ? /^https?$/.test(b[1]) : a[1] === b[1]) && host && (!a[3] || a[3] === b[3]);
 };
-module.exports = ({ store = { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: {} }, session = true, sessionArea, fetch, grants = new Set(), revoked = [], manifest: edit, globals = {}, background = read('background/background.js'), base = 'chrome-extension://x/' } = {}) => {
+module.exports = ({ store = { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: {} }, session = true, sessionArea, fetch, grants = new Set(), revoked = [], manifest: edit, globals = {}, background = read('background/background.js'), base = 'chrome-extension://x/', before } = {}) => {
   const manifest = JSON.parse(read('manifest.json'));
   if (edit) edit(manifest);
   const perms = { requested: [], removed: [], added: [], gone: [] };
@@ -33,7 +34,8 @@ module.exports = ({ store = { sync: { version: 2, enabled: true, enhance: {} }, 
     onAdded: { addListener: (f) => perms.added.push(f) }, onRemoved: { addListener: (f) => perms.gone.push(f) },
   };
   const registered = new Map();
-  const changed = [], startup = [], listeners = [], installed = [], connects = [], removed = [], updated = [];
+  const changed = [], startup = [], listeners = [], installed = [], connects = [], removed = [], updated = [], replaced = [];
+  const event = (list) => ({ addListener: (f) => list.push(f), removeListener: (f) => { const i = list.indexOf(f); if (i >= 0) list.splice(i, 1); }, hasListener: (f) => list.includes(f) });
   const reads = { sync: 0, syncAll: 0, local: 0 };
   const area = (s, name) => ({
     get: async (k) => {
@@ -55,13 +57,14 @@ module.exports = ({ store = { sync: { version: 2, enabled: true, enhance: {} }, 
       runtime: { id: 'glaze', getURL: (f = '') => `${base}${f}`, getManifest: () => manifest,
         onMessage: { addListener: (f) => listeners.push(f) }, onInstalled: { addListener: (f) => installed.push(f) }, onStartup: { addListener: (f) => startup.push(f) },
         onConnect: { addListener: (f) => connects.push(f) } },
-      tabs: { onRemoved: { addListener: (f) => removed.push(f) }, onUpdated: { addListener: (f) => updated.push(f) }, query: async () => [] },
+      tabs: { onRemoved: event(removed), onUpdated: event(updated), onReplaced: event(replaced), query: async () => [] },
       storage: { ...(session && { session: sessionArea || area(store.session, 'session') }), local: area(store.local, 'local'), sync: area(store.sync, 'sync'), onChanged: { addListener: (f) => changed.push(f) } },
       permissions,
       scripting: { getRegisteredContentScripts: async () => [...registered.values()], registerContentScripts: async (l) => { for (const x of l) registered.set(x.id, x); },
         unregisterContentScripts: async ({ ids } = {}) => { for (const id of ids || [...registered.keys()]) registered.delete(id); }, executeScript: async () => [{ result: true }] },
     },
   });
+  before?.(context);
   vm.runInContext(background, context);
   const send = (msg, sender) => new Promise((res) => {
     let kept = false;
@@ -78,5 +81,5 @@ module.exports = ({ store = { sync: { version: 2, enabled: true, enhance: {} }, 
     for (const f of connects) f(port);
     return { port, say: (m) => { for (const f of on.message) f(m); }, close: () => { for (const f of on.disconnect) f(port); } };
   };
-  return { store, send, installed, startup, changed, removed, updated, reads, settle, connect, context, perms, grants, registered, manifest };
+  return { store, send, installed, startup, changed, removed, updated, replaced, reads, settle, connect, context, perms, grants, registered, manifest };
 };

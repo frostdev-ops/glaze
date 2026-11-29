@@ -1,0 +1,322 @@
+// Safari wakes Glaze's background for every event of a type it has a listener for, from any tab on any site (WebKit keeps
+// the types across unloads and forgets one when its last listener goes). The real background/background.js in a vm
+// (test/helpers/worker-env.cjs): a cold start listens to no tabs.* or windows.* event, each listener lives only while its
+// state does, and AI's attempt evidence is still refused after a URL change, a reload, a closed or replaced tab, or an
+// unload in between.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const vm = require('node:vm');
+const worker = require('../helpers/worker-env.cjs');
+const { fakeIDB } = require('../helpers/fake-idb.cjs');
+
+const EXT = 'chrome-extension://x';
+const ULTRA = 'https://school.blackboard.com';
+const COURSE = `${ULTRA}/ultra/courses/_101_1/outline`;
+const ATTEMPT = `${ULTRA}/ultra/courses/_101_1/assessment/_7_1/attempt/create?courseId=_101_1`;
+const OTHER = `${ULTRA}/ultra/courses/_101_1/assessment/_8_1/attempt/create?courseId=_101_1`;
+
+// Every tabs.* and windows.* event the worker touches, counted: `live()` → { 'tabs.onRemoved': 1, ... } of listeners held now.
+const recording = () => {
+  const lists = {};
+  const event = (name) => {
+    const list = (lists[name] ||= []);
+    return { addListener: (f) => list.push(f), removeListener: (f) => { const i = list.indexOf(f); if (i >= 0) list.splice(i, 1); }, hasListener: (f) => list.includes(f) };
+  };
+  const wrap = (api, base) => new Proxy(base, { get: (o, k) => (typeof k === 'string' && /^on[A-Z]/.test(k) ? (o[k] ||= event(`${api}.${k}`)) : o[k]) });
+  const before = (context) => {
+    context.chrome.tabs = wrap('tabs', context.chrome.tabs);
+    context.chrome.windows = wrap('windows', {});
+  };
+  return { before, lists };
+};
+const listening = (w, lists = {}) => {
+  const out = {};
+  const add = (name, n) => { if (n) out[name] = (out[name] || 0) + n; };
+  add('tabs.onRemoved', w.removed.length); add('tabs.onUpdated', w.updated.length); add('tabs.onReplaced', w.replaced.length);
+  for (const [name, list] of Object.entries(lists)) if (list) add(name, list.length);
+  return out;
+};
+// `windows`: a chrome.windows of recorded events only (the cold start); every other run has none, as before.
+const env = ({ windows = false, ...more } = {}) => {
+  const r = recording();
+  const w = worker({ globals: fakeIDB(), ...more, before: (context) => { r.before(context); if (!windows) delete context.chrome.windows; } });
+  w.lists = r.lists;
+  return w;
+};
+
+test('a cold start listens to no tab or window event, in Chrome and in Safari, with or without state a previous worker left', async () => {
+  const left = { aiAttempts: { [`5|top-doc`]: { page: `${ULTRA}/ultra/courses/_101_1/assessment/_7_1/attempt/create?courseId=_101_1`, kind: 'assignment', frameId: 0, documentId: 'top-doc' } },
+    aiHosts: { '5|3': { frameId: 0, documentId: 'top-doc' } }, googlePick: { state: 's', tab: 41, sub: 'u', at: Date.now() },
+    'landed:5': 1, 'settingsFrame:5': { frameId: 2 }, 'papersFrame:5': { frameId: 4 }, 'settingsAction:6': { action: { kind: 'code', code: 'x' }, until: Date.now() + 60000 } };
+  for (const base of ['chrome-extension://x/', 'safari-web-extension://x/']) {
+    for (const session of [{}, left]) {
+      const w = env({ windows: true, base, store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: structuredClone(session) } });
+      await w.settle();
+      assert.deepEqual(listening(w, w.lists), {}, `${base} ${Object.keys(session).length ? 'after a previous worker' : 'fresh'}`);
+    }
+  }
+});
+
+// ---- restore, Settings' actions, landing, frames, Notes share panels ---------------------------------------------------
+const editor = { id: 'glaze', frameId: 0, url: `${EXT}/options.html`, origin: EXT, tab: { id: 2, url: `${EXT}/options.html` } };
+
+test('a restore under way listens for its tab closing only until it ends', async () => {
+  const w = env();
+  await w.send({ type: 'glaze:backup', restore: {} }, editor); // loads the backup library
+  let cleared = 0;
+  w.context.GZ_BACKUP.scratch = async () => ({ get: async () => undefined, put: async () => {}, clear: async () => { cleared++; }, close: () => {} });
+  const send = (r) => w.send({ type: 'glaze:backup', restore: r }, editor);
+  assert.deepEqual(listening(w), {});
+  const { token } = await send({ op: 'begin' });
+  assert.deepEqual(listening(w), { 'tabs.onRemoved': 1 });
+  assert.deepEqual(await send({ op: 'abort', token }), { ok: true });
+  assert.deepEqual(listening(w), {});
+  const again = await send({ op: 'begin' });
+  assert.ok(again.token);
+  for (const f of [...w.removed]) f(2);
+  await w.settle();
+  assert.deepEqual(listening(w), {}, 'its tab closed: the restore is dropped, and so is the listener');
+  assert.equal((await send({ op: 'stage', token: again.token, action: 'own', value: {} })).error, 'bad');
+  assert.ok(cleared >= 3);
+});
+
+test("Settings' one-time actions need no tab listener: an expired one goes when another is opened", async () => {
+  const w = env();
+  let next = 60;
+  Object.assign(w.context.chrome.tabs, { create: async () => ({ id: next++ }), update: async () => {}, remove: async () => {} });
+  w.store.session['settingsAction:7'] = { action: { kind: 'code', code: 'old' }, until: Date.now() - 1 };
+  w.store.session['settingsAction:8'] = { action: { kind: 'code', code: 'live' }, until: Date.now() + 60000 };
+  await vm.runInContext('openSettingsTab', w.context)({ id: 1, index: 0, windowId: 1 }, '#looks', { kind: 'code', code: 'new' });
+  await w.settle();
+  assert.deepEqual(listening(w, w.lists), {});
+  assert.deepEqual(Object.keys(w.store.session).filter((k) => k.startsWith('settingsAction:')).sort(), ['settingsAction:60', 'settingsAction:8']);
+});
+
+test("a claimed frame's and a landing's session keys need no tab listener: a closed tab's go on the next claim", async () => {
+  const w = env({ store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] },
+    session: { 'settingsFrame:5': { frameId: 2 }, 'papersFrame:6': { frameId: 4 }, 'landed:6': 1, 'landed:9': 1, 'ultraMine:x': 1 } } });
+  w.context.chrome.tabs.query = async () => [{ id: 5 }, { id: 9 }];
+  await w.settle();
+  const FRAMED = vm.runInContext('FRAMED', w.context);
+  assert.equal(FRAMED.papers.has(6), true, 'read back from the session as today');
+  await vm.runInContext('claimFrame', w.context)({ id: 'glaze', frameId: 3, documentId: 'd', url: `${EXT}/options.html`, tab: { id: 9 } });
+  await w.settle();
+  assert.deepEqual(listening(w, w.lists), {});
+  assert.deepEqual(Object.keys(w.store.session).sort(), ['landed:9', 'settingsFrame:5', 'settingsFrame:9', 'ultraMine:x']);
+  assert.equal(FRAMED.papers.has(6), false);
+  assert.equal(FRAMED.settings.has(5), true);
+  // A tab list without the claiming tab is not trusted to prune anything.
+  w.context.chrome.tabs.query = async () => [];
+  w.store.session['landed:1'] = 1;
+  await vm.runInContext('claimFrame', w.context)({ id: 'glaze', frameId: 3, documentId: 'e', url: `${EXT}/options.html`, tab: { id: 9 } });
+  await w.settle();
+  assert.equal(w.store.session['landed:1'], 1);
+  assert.equal(FRAMED.settings.has(5), true);
+});
+
+test("a Notes share panel's tickets and ports listen for their tab closing only while one is held", async () => {
+  const KEY = 'notesIdx:https://school.instructure.com/5';
+  const lms = { id: 'glaze', frameId: 0, url: 'https://school.instructure.com/courses/1', origin: 'https://school.instructure.com', tab: { id: 9, url: 'https://school.instructure.com/courses/1' } };
+  const panel = { id: 'glaze', frameId: 4, url: `${EXT}/sharing/quick.html`, origin: EXT, tab: { id: 9 } };
+  const w = env({ globals: { ...fakeIDB(), GZ_SESSIONS: { make: () => ({ handle: async () => ({ ok: true }), connect: () => () => {}, stop() {}, changed() {} }) } } });
+  const { ticket } = await w.send({ type: 'glaze:quick-ticket', key: KEY, note: '' }, lms);
+  assert.ok(ticket);
+  assert.deepEqual(listening(w), { 'tabs.onRemoved': 1 });
+  const { port, say, close } = w.connect('glaze:quick', panel);
+  say({ ticket });
+  await w.settle();
+  assert.equal(port.posted[0]?.ok, true);
+  assert.deepEqual(listening(w), { 'tabs.onRemoved': 1 }, 'the panel holds it now');
+  close();
+  assert.deepEqual(listening(w), {});
+  // A ticket never claimed: its tab closing.
+  await w.send({ type: 'glaze:quick-ticket', key: KEY, note: '' }, lms);
+  assert.deepEqual(listening(w), { 'tabs.onRemoved': 1 });
+  for (const f of [...w.removed]) f(9);
+  assert.deepEqual(listening(w), {}, 'its tab closed');
+});
+
+// ---- Safari's Google Picker, Download all's Allow --------------------------------------------------------------------
+test("Safari's pick under way listens for its tab closing only while it waits, and a worker woken later checks the tab itself", async () => {
+  const base = 'safari-web-extension://x/', closed = [];
+  let made;
+  const globals = { GZ_GOOGLE_CONFIG: {}, GZ_GOOGLE: { ON: true, flowOf: () => 'native', create: (e) => { made = e; return { picked: async () => ({ ok: false, why: 'pending' }), closed: async (tab) => { closed.push(tab); } }; } } };
+  const writer = { id: 'glaze', frameId: 0, url: `${base}writer.html`, tab: { id: 3 } };
+  const w = env({ base, globals });
+  await w.send({ type: 'glaze:google', op: 'picked', state: 's' }, writer);
+  assert.deepEqual(listening(w), {});
+  await made.hold.set({ state: 's', tab: 41, sub: 'u', at: Date.now() });
+  assert.deepEqual(listening(w), { 'tabs.onRemoved': 1 });
+  for (const f of [...w.removed]) f(40);
+  for (const f of [...w.removed]) f(41);
+  await w.settle();
+  assert.deepEqual(closed, [41]);
+  await made.hold.set({ state: 's', tab: 41, sub: 'u', at: Date.now(), done: true, files: [] });
+  assert.deepEqual(listening(w), {});
+  await made.hold.set(null);
+  assert.deepEqual(listening(w), {});
+  // Woken with a pick still under way: the first read listens again, and a tab that closed meanwhile is a cancel.
+  const store = structuredClone(w.store);
+  store.session.googlePick = { state: 's', tab: 42, sub: 'u', at: Date.now() };
+  const again = env({ base, globals, store });
+  again.context.chrome.tabs.get = async (id) => { throw new Error(`No tab with id: ${id}`); };
+  await again.send({ type: 'glaze:google', op: 'picked', state: 's' }, writer);
+  assert.deepEqual(listening(again), {});
+  await made.hold.get();
+  await again.settle();
+  assert.deepEqual(listening(again), { 'tabs.onRemoved': 1 });
+  assert.deepEqual(closed, [41, 42]);
+});
+
+test("Download all's Allow listens to its tabs only while an ask waits", async () => {
+  const CDN = 'files.cdn.example.net';
+  const w = env({ store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: { [`allow https://${CDN}/*`]: { until: Date.now() + 60000 } } } });
+  const sender = { id: 'glaze', url: 'https://school.instructure.com/courses/1/modules', origin: 'https://school.instructure.com', frameId: 0, tab: { id: 7 } };
+  const { port, say, close } = w.connect('canvas-zip', sender);
+  say({ type: 'file', url: `https://${CDN}/file.pdf` });
+  await w.settle();
+  assert.equal(port.posted.find((m) => m.type === 'ask')?.host, CDN);
+  assert.deepEqual(listening(w), { 'tabs.onRemoved': 1, 'tabs.onUpdated': 1, 'tabs.onReplaced': 1 });
+  close();
+  assert.deepEqual(listening(w), {});
+});
+
+// ---- AI's attempt evidence -------------------------------------------------------------------------------------------
+// The tab's page is w.page and its top document w.topDocument, read live (as test/ai/ai-worker.test.js does); a tab in
+// w.closed is gone.
+const live = (w) => {
+  w.closed = new Set();
+  w.context.chrome.tabs.get = async (id) => { if (w.closed.has(id)) throw new Error(`No tab with id: ${id}`); return { id, url: w.page }; };
+  w.context.chrome.scripting.executeScript = async ({ target }) => {
+    if (w.closed.has(target.tabId)) throw new Error('No tab');
+    const doc = w.topDocument || 'top-doc';
+    if (target.documentIds && target.documentIds[0] !== doc) throw new Error('No document');
+    if (target.frameIds && target.frameIds[0] !== 0) throw new Error('an extension frame is never scripted');
+    return [{ frameId: 0, documentId: doc, result: { href: w.page, origin: new URL(w.page).origin, ancestors: [] } }];
+  };
+  return w;
+};
+const store = () => ({ sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [], ai: { on: true, model: { use: 'main', model: 'gpt-x' }, features: { completion: true, writing: true } } }, session: {} });
+const ai = (s = store()) => { const w = live(env({ store: s })); w.page = ATTEMPT; return w; };
+const restart = (w) => { const again = live(env({ store: structuredClone(w.store) })); again.page = w.page; again.topDocument = w.topDocument; again.closed = new Set(w.closed); return again; };
+const frame = (extra = {}) => ({ id: 'glaze', frameId: 3, documentId: 'writer-doc', url: `${EXT}/writer.html`, origin: EXT, tab: { id: 5, url: ATTEMPT }, ...extra });
+const top = (url = ATTEMPT, extra = {}) => ({ id: 'glaze', frameId: 0, documentId: 'top-doc', url, origin: new URL(url).origin, tab: { id: 5, url }, ...extra });
+const seat = (w) => vm.runInContext('aiFrameHost', w.context)(frame(), top(w.page));
+const ask = async (w, sender = frame()) => {
+  const { port, say } = w.connect('glaze:ai', sender);
+  say({ id: 1, op: 'status', feature: 'completion' });
+  await w.settle();
+  return port.hungUp ? 'hung up' : port.posted[0]?.allowed === true ? 'allowed' : port.posted[0]?.why;
+};
+const report = (w, kind = 'assignment', sender = top(w.page)) => w.send({ type: 'glaze:attempt-kind', kind }, sender);
+const allowedOn = async (w) => { await seat(w); assert.deepEqual(await report(w), { ok: true }); assert.equal(await ask(w), 'allowed'); };
+const AI_EVENTS = { 'tabs.onRemoved': 1, 'tabs.onUpdated': 1, 'tabs.onReplaced': 1 };
+const revisions = (w) => vm.runInContext('aiRevisions.size', w.context);
+
+test("AI's tab listeners come with the first evidence and go with the last; revisions go with it", async () => {
+  const w = ai();
+  assert.deepEqual(listening(w), {});
+  await allowedOn(w);
+  assert.deepEqual(listening(w), AI_EVENTS);
+  for (const f of [...w.updated]) f(8, { url: 'https://example.com/' }); // another tab's navigation
+  for (const f of [...w.updated]) f(9, { url: 'https://example.org/' });
+  assert.equal(revisions(w), 0, 'a tab without evidence keeps no revision');
+  for (const f of [...w.removed]) f(5);
+  assert.deepEqual(listening(w), {});
+  assert.equal(revisions(w), 0);
+  assert.deepEqual([w.store.session.aiAttempts, w.store.session.aiHosts], [{}, {}]);
+});
+
+test('evidence is refused after a URL change, also when the tab comes back to the attempt', async () => {
+  const w = ai();
+  await allowedOn(w);
+  w.page = COURSE;
+  for (const f of [...w.updated]) f(5, { url: COURSE });
+  w.page = ATTEMPT;
+  assert.equal(await ask(w), 'attempt', 'it must be said again');
+  // Without the event (any browser that is late with it): the live page is not the attempt the evidence names.
+  await report(w);
+  w.page = OTHER;
+  assert.equal(await ask(w), 'attempt');
+});
+
+test('evidence is refused after a pushState URL change, and kept through a fragment change', async () => {
+  const w = ai();
+  await allowedOn(w);
+  for (const f of [...w.updated]) f(5, { url: `${ATTEMPT}#top`, status: 'loading' });
+  assert.equal(await ask(w), 'allowed', 'the same page');
+  const pushed = `${ULTRA}/ultra/courses/_101_1/assessment/_7_1/overview`;
+  w.page = pushed;
+  for (const f of [...w.updated]) f(5, { url: pushed, status: 'loading' });
+  assert.notEqual(await ask(w), 'allowed');
+  w.page = ATTEMPT;
+  for (const f of [...w.updated]) f(5, { url: ATTEMPT, status: 'loading' });
+  assert.equal(await ask(w), 'attempt');
+});
+
+test('evidence is refused after a reload at the same URL', async () => {
+  const w = ai();
+  await allowedOn(w);
+  w.topDocument = 'reloaded';
+  for (const f of [...w.updated]) f(5, { status: 'loading' });
+  assert.notEqual(await ask(w), 'allowed');
+  assert.deepEqual(await report(w, 'assignment', top(ATTEMPT, { documentId: 'reloaded' })), { ok: true });
+  assert.equal(await ask(w), 'hung up', "the writer's seat was the replaced document's");
+});
+
+test('evidence is refused after its tab closes or is replaced, and the listeners go', async () => {
+  for (const end of ['close', 'replace']) {
+    const w = ai();
+    await allowedOn(w);
+    w.closed.add(5);
+    if (end === 'close') for (const f of [...w.removed]) f(5);
+    else for (const f of [...w.replaced]) f(6, 5);
+    assert.deepEqual(listening(w), {}, end);
+    w.closed.delete(5); // even a tab that answers under that id again gets nothing
+    assert.equal(await ask(w), 'hung up', end);
+    assert.equal(await report(w).then(() => ask(w)), 'hung up', `${end}: no seat either`);
+  }
+});
+
+test('a worker that unloads and wakes refuses evidence the tab moved past meanwhile, and listens again for what is left', async () => {
+  // Unchanged: read back, allowed, listening again.
+  const w = ai();
+  await allowedOn(w);
+  const same = restart(w);
+  assert.deepEqual(listening(same), {}, 'cold start');
+  assert.equal(await ask(same), 'allowed');
+  assert.deepEqual(listening(same), AI_EVENTS);
+  // A URL change while unloaded: no event reached any worker.
+  const moved = restart(w);
+  moved.page = OTHER;
+  assert.equal(await ask(moved), 'attempt');
+  moved.page = ATTEMPT;
+  assert.equal(await ask(moved), 'attempt', "back on the attempt, the top page's evidence went with the URL it no longer had");
+  // A reload while unloaded.
+  const reloaded = restart(w);
+  reloaded.topDocument = 'reloaded';
+  assert.notEqual(await ask(reloaded), 'allowed');
+  // A tab closed (or replaced) while unloaded: nothing of it is read back, and nothing listens for it.
+  const gone = restart(w);
+  gone.closed.add(5);
+  assert.equal(await ask(gone), 'hung up');
+  await gone.settle();
+  assert.deepEqual(listening(gone), {});
+  assert.deepEqual([gone.store.session.aiAttempts, gone.store.session.aiHosts], [{}, {}]);
+});
+
+test('a report under way is fenced by a navigation, with listeners from its start', async () => {
+  const w = ai();
+  const get = w.context.chrome.storage.sync.get;
+  let release;
+  w.context.chrome.storage.sync.get = (key) => (key === 'enabled' ? new Promise((r) => { release = () => r({ enabled: true }); }) : get(key));
+  const pending = report(w);
+  await w.settle();
+  assert.deepEqual(listening(w), AI_EVENTS);
+  for (const f of [...w.updated]) f(5, { url: `${ULTRA}/ultra/courses/_101_1/assessment/_7_1/attempt/_9_1` });
+  release();
+  w.context.chrome.storage.sync.get = get;
+  assert.deepEqual(await pending, { ok: false });
+  await seat(w);
+  assert.equal(await ask(w), 'attempt');
+});
