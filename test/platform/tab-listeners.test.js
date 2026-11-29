@@ -505,3 +505,37 @@ test('a canceled Download All cannot publish an Allow wait after asynchronous se
     assert.deepEqual(listening(w), {}, end);
   }
 });
+
+test('a Picker close during the first hold write is delivered for the active picker only', async () => {
+  let hold, finish;
+  const closed = [], base = 'safari-web-extension://x/';
+  const w = env({ base, globals: { GZ_GOOGLE_CONFIG: {}, GZ_GOOGLE: { ON: true, flowOf: () => 'native',
+    create: (e) => { hold = e.hold; return { picked: async () => ({}), closed: async (tab) => { closed.push(tab); } }; } } } });
+  await w.send({ type: 'glaze:google', op: 'picked', state: 's' }, { id: 'glaze', url: base + 'writer.html' });
+  const set = w.context.chrome.storage.session.set;
+  w.context.chrome.storage.session.set = (v) => new Promise((r) => { finish = () => r(set(v)); });
+  const saving = hold.set({ state: 's', tab: 41, sub: 'u', at: Date.now() });
+  for (const id of [40, 41]) for (const f of [...w.removed]) f(id);
+  await w.settle();
+  finish();
+  await saving;
+  assert.deepEqual(closed, [41]);
+});
+
+test('a failed Picker hold write releases a new listener and preserves a previously saved hold', async () => {
+  const base = 'safari-web-extension://x/';
+  let hold;
+  const w = env({ base, globals: { GZ_GOOGLE_CONFIG: {}, GZ_GOOGLE: { ON: true, flowOf: () => 'native',
+    create: (e) => { hold = e.hold; return { picked: async () => ({}) }; } } } });
+  await w.send({ type: 'glaze:google', op: 'picked' }, { id: 'glaze', url: base + 'writer.html' });
+  const area = w.context.chrome.storage.session, set = area.set;
+  area.set = async () => { throw Error('unavailable'); };
+  const pick = { state: 's', tab: 41, sub: 'u', at: Date.now() };
+  await assert.rejects(hold.set(pick));
+  assert.deepEqual(listening(w), {});
+  area.set = set;
+  await hold.set(pick);
+  area.remove = async () => { throw Error('unavailable'); };
+  await assert.rejects(hold.set(null));
+  assert.deepEqual(listening(w), { 'tabs.onRemoved': 1 });
+});
