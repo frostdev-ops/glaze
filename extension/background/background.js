@@ -2014,7 +2014,7 @@ const glazeInto = async (kind, s, bar) => {
   if (kind === 'ultra' && !/^\/ultra(\/|$)/.test(new URL(s.url).pathname)) return;
   // An all-host /ultra entry may already be waiting in content.js after detecting another LMS's markup.
   const live = await chrome.scripting.executeScript({ target: pageOf(s), func: () => !!window.__gzGlaze }).then((r) => r?.[0]?.result, () => true);
-  if (live || !await glazeOn()) return;
+  if (live || !await glazeOn() || !await approved(kind, new URL(s.url))) return;
   const first = chrome.scripting.executeScript({ target: pageOf(s), files: (kind === 'ultra' ? ultraEntry().js : glaze(kind)).filter((f) => !bar || f !== 'core/i18n.js'), injectImmediately: true }).catch(console.warn);
   if (kind === 'canvas') serial(async () => { if (await switchOn('notes')) { await first; await notesHomeInto(notesHome([siteKey(kind, new URL(s.url))]), [s.tab]); } });
 };
@@ -2036,7 +2036,11 @@ chrome.runtime.onMessage.addListener((m, s) => {
   (async () => {
     if (!await glazeOn()) return;
     if (await approved(m, u)) {
-      if (m !== 'ultra' || !ultraEverywhere()) { approve(m, u); glazeInto(m, s, false); }
+      if (m !== 'ultra' || !ultraEverywhere()) {
+        if (GZ_BUILT_IN(m, u)) approve(m, u); // remember a built-in site for its optional hooks
+        else serial(ensure); // detection cannot grant consent again after Remove
+        await glazeInto(m, s, false);
+      }
       return;
     }
     if (!await glazeOn() || (await chrome.storage.local.get('askLater')).askLater?.[u.origin] > Date.now()) return;
