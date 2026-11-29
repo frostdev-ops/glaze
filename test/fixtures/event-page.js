@@ -107,24 +107,32 @@ const replay = async ({ stripped = false } = {}) => {
   const routes = stripped ? { ...R, messages: Object.fromEntries(Object.keys(R.messages).map((k) => [k, []])), rules: [], ports: Object.fromEntries(Object.keys(R.ports).map((k) => [k, []])),
     alarms: Object.fromEntries(Object.keys(R.alarms).map((k) => [k, []])), storage: [] } : undefined;
   const p = eventPage({ gated: true, ...stored(), ...(routes && { files: { 'background/lazy-routes.js': `var GZ_LAZY_ROUTES = ${JSON.stringify(routes)};` } }) });
-  const fire = p.fire;
-  p.fire = (...a) => { try { fire(...a); } catch { /* logged */ } };
+  // An unhandled message settles after all preceding gated dispatches. Individual operations may wait on stub I/O.
+  const drain = async () => { await p.send({ type: 'fixture:drain' }); await settle(); };
   await settle();
   if (stripped) p.eval('GZ_LAZY.need = async () => {};'); // the hooks load nothing either
   for (const type of [...Object.keys(R.messages), undefined]) for (const s of SENDERS) for (const op of OPS) {
-    const m = typeof type === 'string' && !type.startsWith('glaze:') ? type : { type, op, id: 1, on: true, args: [], files: ['mods/page/mods.js'], key: 'k', gallery: { code: 'x' } };
+    const m = typeof type === 'string' && !type.startsWith('glaze:') ? type : { type, op, id: 1, on: true, args: [], files: ['mods/page/mods.js'], key: 'k' };
     p.send(m, s).catch(() => {});
   }
-  for (const s of SENDERS) p.send({ galleryMod: { id: 'm' } }, s).catch(() => {});
-  await settle(60);
+  for (const s of SENDERS) {
+    p.send({ gallery: { code: 'x' } }, s).catch(() => {});
+    p.send({ galleryMod: { id: 'm' } }, s).catch(() => {});
+  }
+  await drain();
   for (const name of Object.keys(R.ports)) for (const s of SENDERS) { try { const c = p.connect(name, s); for (const op of OPS) c.post({ id: 1, op, ticket: 't' }); } catch { /* logged */ } }
   for (const prefix of Object.keys(R.alarms)) p.fire('alarms.onAlarm', { name: `${prefix}x` });
   for (const r of R.storage) for (const k of r.keys) p.fire('storage.onChanged', { [k]: { newValue: {}, oldValue: null } }, r.area);
   p.fire('storage.onChanged', { google: { newValue: { email: 'b@school.edu' }, oldValue: { email: 'a@school.edu' } }, 'writerPaper:k': { newValue: {} } }, 'local');
   for (const f of p.win.online || []) try { f(); } catch { /* logged */ }
-  await settle(60);
-  if (!stripped) { p.fire('runtime.onStartup'); p.fire('runtime.onInstalled', { reason: 'update' }); p.fire('permissions.onAdded', { origins: [] }); await settle(60); }
-  return [...new Set(p.logged.filter(([k, what]) => k === 'error' && what === 'Glaze: used before it loaded:').map(([, , f]) => f))];
+  await drain();
+  if (!stripped) { p.fire('runtime.onStartup'); p.fire('runtime.onInstalled', { reason: 'update' }); p.fire('permissions.onAdded', { origins: [] }); await drain(); }
+  const errors = new Set();
+  for (const [kind, what, detail] of p.logged) {
+    if (kind === 'load') errors.add(`${what}: ${detail}`);
+    else if (kind === 'error' && what === 'Glaze: used before it loaded:') errors.add(detail);
+  }
+  return [...errors];
 };
 
 module.exports = { eventPage, settle, read, source, replay, ROOT, BASE };
