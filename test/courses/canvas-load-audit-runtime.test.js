@@ -437,6 +437,23 @@ test('a page swapping its fragments keeps no removed element among the instructo
   assert.equal(held.filter((e) => !e.isConnected).length, 0, 'removed spans are let go');
 });
 
+test('a covered course frame releases removed instructor colours without waiting for a palette change', async () => {
+  const p = await boot({ frame: 'gz-ctab:27', patch: { 'content/content.js': (s) => s.replace(
+    'const relift =', 'globalThis.__colours = liftable; const relift =') } });
+  const host = new p.El(), span = new p.El('span');
+  host.matches = (s) => s === '.user_content';
+  span.childNodes = [{ nodeType: 3, textContent: 'ink' }];
+  host.append(span); p.body.append(host);
+  const style = p.c.getComputedStyle;
+  p.c.getComputedStyle = (el) => ({ ...style(el), color: 'rgb(20, 40, 120)' });
+  p.sweep().deliver([added(p, [host])]); await p.advance(150);
+  assert.ok(p.c.__colours.has(span));
+  p.html.setAttribute('data-gz-ctab-framed', '');
+  host.remove();
+  p.sweep().deliver([{ type: 'childList', target: p.body, addedNodes: [], removedNodes: [host] }]);
+  assert.equal(p.c.__colours.size, 0, 'a retained frame can stay covered indefinitely');
+});
+
 test('Canvas skips sticker storage when stickers, rotation and custom cursor are all off', async () => {
   const p = await boot();
   const reads = p.storage.filter((r) => r.area === 'local' && typeof r.keys === 'string' && r.keys.startsWith('stk:'));
