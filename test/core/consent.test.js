@@ -718,7 +718,7 @@ class Node {
   append(...n) { this.kids.push(...n); } appendChild(n) { this.kids.push(n); return n; } before() {} after() {} remove() { this.removed = true; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; } getClientRects() { return []; }
 }
-const ultraPage = ({ origin = 'https://evil.test', local = {}, sync = {}, frame = false, kind = 'ultra', localHeld = false, hint } = {}) => {
+const ultraPage = ({ origin = 'https://evil.test', local = {}, sync = {}, frame = false, kind = 'ultra', localHeld = false, hint, readApproval, readSettings } = {}) => {
   const sent = [], swept = [], fetched = [], writes = [], storeListeners = [], hints = new Map(hint === undefined ? [] : [['gz-ultra-hint', hint]]);
   const html = new Node('html'); html.lang = 'en';
   const selector = kind === 'ultra' ? 'base[href*="/ultra/"]' : kind === 'moodle' ? 'meta[name="keywords"][content^="moodle,"]' : 'link[rel~="stylesheet"][href*="/dist/brandable_css/"]';
@@ -745,8 +745,11 @@ const ultraPage = ({ origin = 'https://evil.test', local = {}, sync = {}, frame 
     chrome: {
       runtime: { id: ID, getURL: (p) => `chrome-extension://${ID}/${p}`, lastError: undefined, sendMessage: (m) => { sent.push(m); return Promise.resolve(m?.type === 'glaze:local' ? localHeld : { ok: false }); } },
       storage: {
-        sync: { get: (k, cb) => cb(structuredClone(sync)) },
-        local: { get: (k, cb) => (cb ? cb(structuredClone(local)) : Promise.resolve(structuredClone(local))), set: (o, cb) => { writes.push(o); cb?.(); return Promise.resolve(); }, remove: (k, cb) => { cb?.(); return Promise.resolve(); } },
+        sync: { get: (k, cb) => readSettings ? readSettings(cb) : cb(structuredClone(sync)) },
+        local: { get: (k, cb) => {
+          if (k === 'ultra' && readApproval) return readApproval(cb);
+          return cb ? cb(structuredClone(local)) : Promise.resolve(structuredClone(local));
+        }, set: (o, cb) => { writes.push(o); cb?.(); return Promise.resolve(); }, remove: (k, cb) => { cb?.(); return Promise.resolve(); } },
         onChanged: { addListener: (f) => storeListeners.push(f), removeListener: (f) => storeListeners.splice(storeListeners.indexOf(f), 1) },
       },
     },
@@ -758,8 +761,9 @@ const ultraPage = ({ origin = 'https://evil.test', local = {}, sync = {}, frame 
   c.GZ_SITE_ULTRA.sheets = [...early];
   vm.runInContext(read('content/content.js'), c, { filename: 'content/content.js' });
   const sheets = () => head.kids.map((l) => String(l.href || '').split('/').pop()).filter((f) => f.endsWith('.css'));
-  const approve = (list) => { for (const f of [...storeListeners]) f({ ultra: { newValue: list } }, 'local'); };
-  return { c, sent, swept, fetched, writes, sheets, early, approve, hints, hint: () => hints.get('gz-ultra-hint') ?? null };
+  const change = (edits, area) => { for (const f of [...storeListeners]) f(edits, area); };
+  const approve = (list) => { local.ultra = list; change({ ultra: { newValue: list } }, 'local'); };
+  return { c, sent, swept, fetched, writes, sheets, early, approve, change, hints, hint: () => hints.get('gz-ultra-hint') ?? null };
 };
 
 test('CORE-2: Ultra on a site the student hasn\'t approved stays out (no theme, sweep, API, records, report) and asks once, from its top frame', async () => {
@@ -857,6 +861,37 @@ test('a built-in Ultra host never modifies the page\'s hint key', async () => {
   assert.equal(p.hint(), hint);
   p.approve([]);
   assert.equal(p.hint(), hint);
+});
+
+test('revoking Ultra approval wins over later settings loads until the origin is approved again', async () => {
+  const origin = 'https://bb.school.edu', p = ultraPage({ origin, local: { ultra: [origin] } });
+  await settle();
+  p.approve([]);
+  p.change({ freshDefaults: { newValue: { fresh: true } } }, 'local');
+  await settle();
+  assert.equal(p.hint(), null, 'a settings refresh cannot restore the removed hint');
+  p.approve([origin]);
+  await settle();
+  assert.ok(p.hint(), 'the approved, enabled page can hint again');
+  p.change({ enabled: { newValue: false } }, 'sync');
+  await settle();
+  assert.equal(p.hint(), null);
+  p.approve([]);
+  p.approve([origin]);
+  assert.equal(p.hint(), null, 'approval alone cannot restore a disabled theme');
+});
+
+test('revocation during startup wins over pending approval and settings snapshots', async () => {
+  const origin = 'https://bb.school.edu';
+  for (const pending of ['readApproval', 'readSettings']) {
+    let resume;
+    const p = ultraPage({ origin, local: { ultra: [origin] }, hint: String(Date.now()), [pending]: (cb) => { resume = cb; } });
+    await settle();
+    p.approve([]);
+    resume(pending === 'readApproval' ? { ultra: [origin] } : { enabled: true });
+    await settle();
+    assert.equal(p.hint(), null, pending);
+  }
 });
 
 // A local Canvas or Moodle (http on localhost or 127.0.0.1) has content.js only where Glaze holds that host, and the worker
