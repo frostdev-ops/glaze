@@ -27,7 +27,7 @@ function reservation(framed = '12', site = 'canvas') {
     onScroll() {}, onLeave() {}, onCourseLink() {}, onPress() {}, onPop() {}, onHide() {}, onShow() {}, onResize() {}, onStore() {}, bar: { place() {} }, chrome: { runtime: {} },
   });
   const api = vm.runInContext(part('  const navRoom =', '  const start =') + '\n({ navRoom, listen });', context);
-  return { ...api, parentValues, ownValues, writes, observers, parentHtml };
+  return { ...api, parentValues, ownValues, writes, observers, parentHtml, parent };
 }
 
 test('course and page frames copy the parent room across placement and width changes', () => {
@@ -42,6 +42,18 @@ test('course and page frames copy the parent room across placement and width cha
       const count = h.writes.length; h.navRoom(); assert.equal(h.writes.length, count, 'same geometry causes no frame style mutation');
     }
   }
+});
+
+test('a frame reserves the provisional CSS navbar before its renderer publishes dimensions', () => {
+  const h = reservation();
+  h.parentHtml.getAttribute = (key) => key === 'data-gz-navbar' ? 'rail open float' : null;
+  h.parent.getComputedStyle = () => ({ getPropertyValue: (key) => key === '--gz-navbar-left' ? '272px' : '0px' });
+  h.navRoom();
+  assert.equal(h.ownValues.get('--gz-navbar-left'), '272px');
+  h.parentHtml.getAttribute = (key) => key === 'data-gz-navroom' ? '0 124' : 'top menu';
+  h.parent.getComputedStyle = () => assert.fail('the live navbar already published its room');
+  h.navRoom();
+  assert.equal(h.ownValues.get('--gz-navbar-top'), '124px');
 });
 
 test('clearing parent reservations clears frame overrides; top pages and other sites do not copy them', () => {
