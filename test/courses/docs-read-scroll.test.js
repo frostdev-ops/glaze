@@ -20,5 +20,8 @@ test("the reading bar is measured once a frame, not in each scroll event", () =>
   frames.shift()();
   assert.deepEqual(set, [['--gz-read', 0.2]]);
   onScroll(); assert.equal(frames.length, 1, 'the next scroll asks for the next frame');
+  c.focusAt.parentElement = null; // Ultra removed its document before the queued paint.
+  frames.shift()();
+  assert.equal(set.length, 1, 'the detached document has no scroller to measure');
   assert.match(source, /document\.addEventListener\('scroll', onScroll, \{ capture: true, passive: true \}\)/);
 });
