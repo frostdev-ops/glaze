@@ -335,7 +335,7 @@ test('a feature that moves gets core/motion.js ahead of it in the same injection
 });
 
 // What the worker adds ahead of a requested file (navigation's libraries, core/motion.js…) goes into a document once:
-// remembered by the document that holds it (its id, else content.js's docId the frame confirmed), never across documents.
+// remembered by the document the browser can target, never across documents.
 const NAV_LIBS = ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'];
 test('a document gets the libraries the worker adds once; another document gets its own', async () => {
   const w = worker();
@@ -345,8 +345,8 @@ test('a document gets the libraries the worker adds once; another document gets 
   assert.deepEqual(w.injected[1].files, ['navigation/page/nav.js'], 'already there');
   await w.send({ type: 'glaze:load', files: ['navigation/page/nav.js'] }, { ...tab(), documentId: 'B' });
   assert.deepEqual(w.injected[2].files, [...NAV_LIBS, 'navigation/page/nav.js'], 'a new document');
-  // Without a document id, by the docId the frame confirmed.
-  const p = worker();
+  // The sender may omit the browser's document id while the probe still supplies it.
+  const p = worker(async (o) => [{ result: true, documentId: o.args?.[0] || o.target.documentIds[0] }]);
   await p.send({ type: 'glaze:load', files: ['core/page/widgets.js'], doc: 'T1' }, tab());
   await p.send({ type: 'glaze:load', files: ['planner/page/todo.js'], doc: 'T1' }, tab());
   await p.send({ type: 'glaze:load', files: ['planner/page/todo.js'], doc: 'T2' }, tab());

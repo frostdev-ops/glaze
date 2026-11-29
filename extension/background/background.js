@@ -2640,7 +2640,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   return true; // the reply comes once the files have run
 });
 // What loadInto put in ahead of the files asked for (navigation's libraries, core/motion.js…), per document it ran in: by
-// the browser's document id, else the docId the frame confirmed (never across documents). content.js's `again` (a retry,
+// the browser's document id, from the sender or the probe. A frame-only target can still navigate. `again` (a retry,
 // as after Safari's unreported failure) puts them in again.
 const docLibs = new Map(); // document -> files that ran there
 const DOC_LIBS = 200;
@@ -2663,7 +2663,7 @@ const loadInto = (m, sender, files, reply) => {
   let doc = '', ran = [];
   same.then((yes) => {
     if (!yes) throw new Error('the frame holds another document now');
-    doc = target.documentIds ? `id ${target.documentIds[0]}` : `doc ${sender.tab.id} ${sender.frameId} ${m.doc}`;
+    doc = target.documentIds?.[0];
     const had = m.again === true ? null : docLibs.get(doc);
     ran = injected.filter((f) => files.includes(f) || !had?.has(f));
     return chrome.scripting.executeScript({ target, files: ran, injectImmediately: true });
@@ -2677,10 +2677,13 @@ const loadInto = (m, sender, files, reply) => {
     const r = results?.[0];
     if (r?.error) throw new Error(r.error.message || String(r.error));
     if (!SAFARI && r?.result == null) throw new Error('did not finish');
-    const had = docLibs.get(doc) || new Set();
-    docLibs.delete(doc);
-    docLibs.set(doc, new Set([...had, ...ran]));
-    if (docLibs.size > DOC_LIBS) docLibs.delete(docLibs.keys().next().value);
+    if (doc) {
+      if (r?.documentId && r.documentId !== doc) throw new Error('the frame holds another document now');
+      const had = docLibs.get(doc) || new Set();
+      docLibs.delete(doc);
+      docLibs.set(doc, new Set([...had, ...ran]));
+      if (docLibs.size > DOC_LIBS) docLibs.delete(docLibs.keys().next().value);
+    }
     reply({ ok: true });
   }).catch((e) => reply({ ok: false, error: String(e?.message || e) }));
 };
