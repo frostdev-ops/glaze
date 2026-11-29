@@ -2862,7 +2862,7 @@ const AI_ATTEMPT = /^\/ultra\/courses\/_\d+_\d+\/assessment\/_\d+_\d+\/attempt\/
 const AI_WRITER = ['completion', 'writing'];
 const AI_FRAMES = ['/writer.html', '/papers.html']; // Writer's frame, and Documents as a page of an LMS tab (glaze:papers)
 const aiAttempts = new Map(); // `${tab id}|${document id}` → { page, kind, frameId, documentId }
-const aiRevisions = new Map(); // tab navigation epochs also prevent stale session hydration and late reports
+const aiRevisions = new Map(); // tab id -> revision and count of readers that still depend on it
 const aiReports = new Map(); // per-document report order, independent of navigation and session hydration
 const aiHosts = new Map(); // `${tab id}|${writer frame id}` → { frameId, documentId?, writerDocumentId? } of its host and claimed writer
 const aiPage = (url) => { try { const u = new URL(url); return u.origin + u.pathname + u.search; } catch { return ''; } };
@@ -2902,6 +2902,7 @@ const aiTabEvents = [
   tabWatch('onUpdated', (id, change) => {
     if (change.url !== undefined) aiForget(id, change.url);
     else if (change.status === 'loading') aiInvalidate(id);
+    if (change.status === 'complete') aiPruneDocuments(id);
   }),
   tabWatch('onRemoved', (id) => aiForget(id)),
   tabWatch('onReplaced', (added, removed) => aiForget(removed)),
@@ -2980,6 +2981,28 @@ const aiFrameHost = async (frame, host) => {
     while (aiHosts.size > 64) aiHosts.delete(aiHosts.keys().next().value);
     await aiKeep();
   });
+};
+// A completed load can be a same-document transition. Probe only documents this tab was already watching.
+const aiPruneDocuments = (id) => {
+  const pins = new Map();
+  for (const records of [aiAttempts, aiHosts]) for (const [key, record] of records) {
+    if (!record.documentId || !key.startsWith(`${id}|`)) continue;
+    if (!pins.has(record.documentId)) pins.set(record.documentId, []);
+    pins.get(record.documentId).push({ records, key, record });
+  }
+  for (const [doc, entries] of pins) {
+    chrome.scripting.executeScript({ target: { tabId: id, documentIds: [doc] }, func: () => null })
+      .catch(() => []).then((frames) => {
+        if (frames.some((f) => f.documentId === doc)) return;
+        let retired = false;
+        for (const { records, key, record } of entries) if (records.get(key) === record) {
+          records.delete(key);
+          if (records === aiAttempts) aiReports.delete(key);
+          retired = true;
+        }
+        if (retired) aiKeep();
+      });
+  }
 };
 const aiInvalidate = (id) => {
   const state = aiRevisions.get(id);
