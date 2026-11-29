@@ -1199,6 +1199,10 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     f.slow = false;
     const step = () => {
       if (frames.get(cid) !== f || f.watch !== turn) return clean();
+      if (document.hidden) {
+        if (!away) { away = true; document.addEventListener('visibilitychange', back); }
+        return;
+      }
       let d = null; try { d = f.el.contentDocument; } catch { /* gone */ }
       const now = performance.now();
       if (d && d !== doc && d.body && (ctx.site === 'canvas' ? d.location.origin === location.origin : d.location.pathname.startsWith('/ultra/'))) {
@@ -1234,8 +1238,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
           else if (showing === cid) { if (waiting === cid) wait(''); slowFrame(cid, f); }
         }
       }
-      if (!document.hidden) timer = setTimeout(step, f.slow ? 1000 : 50);
-      else if (!away) { away = true; document.addEventListener('visibilitychange', back); }
+      timer = setTimeout(step, f.slow ? 1000 : 50);
     };
     step();
   };
