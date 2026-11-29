@@ -65,10 +65,10 @@ const localHeld = async (u) => {
 };
 // Each kind's list (storage.local canvas, moodle, ultra), read once and kept until it changes: its change event, and the
 // worker's own approve and forget as they write, drop it. A failed read isn't kept.
-const siteLists = new Map(); // kind -> current storage read
+let siteLists = new Map(); // kind -> current storage read; replacement invalidates pending decisions
 let siteWrite; // approve, forget and reset serialize their writes
 const writeSiteLists = async (write) => {
-  siteLists.clear();
+  siteLists = new Map();
   siteWrite = write;
   try { await write; } finally { siteWrite = null; }
 };
@@ -1719,7 +1719,7 @@ const PEARSON = [
 ];
 const GRADESCOPE = { id: 'gz-gradescope', matches: ['https://www.gradescope.com/*'], js: ['core/color.js', 'core/i18n.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'planner/gradescope.js', 'planner/page/gradescope.js'], runAt: 'document_idle', persistAcrossSessions: true };
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.canvas || changes.moodle || changes.ultra)) siteLists.clear();
+  if (area === 'local' && (changes.canvas || changes.moodle || changes.ultra)) siteLists = new Map();
   if ((area === 'sync' && (changes.enhance || changes.enabled)) || (area === 'local' && (changes.canvas || changes.moodle || changes.ultra))) serial(ensure);
 });
 // Gradescope's switch (or the last Pearson one) turned off (Settings, Reset everything, another device): its grant goes back, as no other part of Glaze
@@ -2633,8 +2633,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
         || (u.origin === 'https://tdx.acs.pearson.com' && /^\/(Player\/Player|assignment\/assignmentplayer)\.aspx$/i.test(u.pathname));
     } catch { return false; }
   };
-  Promise.resolve().then(async () => fromGlaze(sender) || !!await lmsPage(sender) || ((fromGradescope(sender) || pearsonWords()) && files.every((f) => f.startsWith('i18n/')))).then((ok) => {
-    if (ok) loadInto(m, sender, files, reply);
+  const lists = siteLists;
+  const allowed = async () => fromGlaze(sender) || !!await lmsPage(sender) || ((fromGradescope(sender) || pearsonWords()) && files.every((f) => f.startsWith('i18n/')));
+  allowed().then((ok) => {
+    if (ok) loadInto(m, sender, files, reply, lists, allowed);
     else reply({ ok: false, error: 'sender' });
   }, () => reply({ ok: false, error: 'sender' }));
   return true; // the reply comes once the files have run
@@ -2644,7 +2646,7 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
 // as after Safari's unreported failure) puts them in again.
 const docLibs = new Map(); // document -> files that ran there
 const DOC_LIBS = 200;
-const loadInto = (m, sender, files, reply) => {
+const loadInto = (m, sender, files, reply, lists, allowed) => {
   if (files.includes('mods/page/mods.js')) blocklistCheck(); // a page is about to run mods: the daily blocklist check, if due
   if (files.includes('mods/page/mods.js')) channelCheck().catch(() => {}); // and the daily check of followed mod channels
   const injected = [...new Set([...(files.includes('content/content-ultra.js') ? ['navigation/nav.js'] : []), ...(files.includes('navigation/page/nav.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'] : []), ...(files.includes('navigation/page/navbar-canvas.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'] : []), ...(files.includes('navigation/page/navbar-moodle.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'] : []), ...(files.includes('navigation/page/navbar.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js', 'navigation/navbar.js'] : []), ...(files.includes('navigation/navlayout.js') ? ['navigation/nav.js', 'navigation/nav-items.js'] : []), ...(files.includes('navigation/page/coursetabs.js') ? ['navigation/coursetabs.js'] : []), ...(files.includes('looks/page/lookparts.js') ? ['looks/lookx.js', 'looks/lookparts.js'] : []), ...(files.some((f) => MOVERS.includes(f)) ? ['core/motion.js'] : []), ...files])];
@@ -2661,11 +2663,15 @@ const loadInto = (m, sender, files, reply) => {
       return true;
     });
   let doc = '', ran = [];
-  same.then((yes) => {
+  same.then(async (yes) => {
     if (!yes) throw new Error('the frame holds another document now');
     doc = target.documentIds?.[0];
     const had = m.again === true ? null : docLibs.get(doc);
     ran = injected.filter((f) => files.includes(f) || !had?.has(f));
+    while (lists !== siteLists) {
+      lists = siteLists;
+      if (!await allowed()) throw new Error('sender');
+    }
     return chrome.scripting.executeScript({ target, files: ran, injectImmediately: true });
   }).catch((e) => {
     // Firefox's browser refusal is final; exceptions returned by the script below are still retryable.
