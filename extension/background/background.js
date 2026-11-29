@@ -2616,7 +2616,8 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:writerSubmit') return;
   // The pages on the assignment as a commit arrives, before it waits its turn: one opened after the submit went out is
   // the next attempt's. (A worker just woken reads them back from the session first.)
-  const present = m.op === 'commit' && aiKeptRead ? new Set(aiAttempts.keys()) : null;
+  const present = m.op === 'commit' ? new Set(aiAttempts.keys()) : null;
+  const restoring = present && !aiHydrated && s.id === chrome.runtime.id && s.tab && s.frameId === 0 ? aiKept() : null;
   const task = (brokerTurn ||= GZ_CARDS.queue())(async () => {
     const no = { ok: false };
     if (s.id !== chrome.runtime.id || !s.tab || s.frameId !== 0 || !['claim', 'commit', 'release', 'review', 'reopen'].includes(m.op) ||
@@ -2652,9 +2653,9 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     } else if (!mine) return no;
     else if (m.op === 'release') await keep({ run: null, sent });
     else {
-      await aiKept();
+      for (const key of await restoring || []) present.add(key);
       const here = `${u.origin}/ultra/courses/${course}/assessment/${content}/attempt/`;
-      const owners = [owner, ...[...aiAttempts].filter(([k, v]) => k !== owner && (!present || present.has(k)) && v.page?.startsWith(here)).map(([k]) => k)].slice(0, 32);
+      const owners = [owner, ...[...aiAttempts].filter(([k, v]) => k !== owner && present.has(k) && v.page?.startsWith(here)).map(([k]) => k)].slice(0, 32);
       await keep({ run: null, sent: [{ owners, attempts: [...new Set([run.attempt, attempt])].filter((x) => x !== 'create'), token: m.token }, ...sent].slice(0, 20) });
       if (typeof m.version === 'string' && /^[a-z0-9]{1,12}-[a-z0-9]{1,8}$/.test(m.version)) {
         try {
@@ -2876,10 +2877,11 @@ function aiWatch() {
   const on = !!aiRestoring || aiAttempts.size > 0 || aiHosts.size > 0 || aiRevisions.size > 0;
   for (const watch of aiTabEvents) watch(on);
 }
-const aiKept = () => aiKeptRead ||= aiRestore();
+const aiKept = () => aiHydrated ? undefined : (aiKeptRead ||= aiRestore());
 const aiRestore = async () => {
   aiRestoring = new Map();
   aiWatch();
+  const restored = [];
   let dropped = false;
   try {
     const r = await chrome.storage.session?.get(['aiAttempts', 'aiHosts']);
@@ -2894,8 +2896,11 @@ const aiRestore = async () => {
       const change = aiRestoring.get(id);
       const moved = tab === null || change?.closed || (v?.frameId === 0 &&
         ((change && change.page !== v.page) || (typeof tab?.url === 'string' && aiPage(tab.url) !== v.page)));
-      if (key === aiAttemptKey(id, v?.documentId) && !aiAttempts.has(key) && typeof v?.page === 'string' && Number.isInteger(v.frameId) && v.frameId >= 0
-        && ['assignment', 'test', 'unknown'].includes(v.kind) && !moved) aiAttempts.set(key, v);
+      if (key === aiAttemptKey(id, v?.documentId) && typeof v?.page === 'string' && Number.isInteger(v.frameId) && v.frameId >= 0
+        && ['assignment', 'test', 'unknown'].includes(v.kind) && !moved) {
+        restored.push(key);
+        if (!aiAttempts.has(key)) aiAttempts.set(key, v);
+      }
       else dropped ||= moved;
     }
     for (const [k, v] of Object.entries(r?.aiHosts || {})) {
@@ -2907,8 +2912,10 @@ const aiRestore = async () => {
   finally {
     aiHydrated = true;
     aiRestoring = null;
+    aiKeptRead = null;
     if (dropped) aiKeep(); else aiWatch();
   }
+  return restored;
 };
 const aiAttempt = async (tabId, documentId, page) => {
   await aiKept();
