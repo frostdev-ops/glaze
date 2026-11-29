@@ -264,18 +264,14 @@
   // Instructor colours met by the sweep: a new dark palette re-checks only these. Lifted under text's 4.5:1.
   const LIFT = 4.5, liftable = new Map();
   const relift = () => { for (const [e, c] of liftable) if (!e.isConnected) liftable.delete(e); else e.toggleAttribute('data-gz-lift', C.contrast(c, palette['--gz-surface']) < LIFT); };
-  // A bigger page (a long discussion) goes MAX_FULL at a time in document order, a pass's throttle apart. A newer full
-  // pass, Glaze turned off, or a course tab's frame hidden (its reveal sweeps it all) ends the rest.
-  let fullRun = 0;
-  const sweepAll = (all = [...document.body.querySelectorAll('*')], run = 0) => {
-    if (!run) { run = ++fullRun; tail = []; tailAt = 0; }
-    sweepEls(all.slice(0, MAX_FULL));
-    if (all.length > MAX_FULL) setTimeout(() => { if (run !== fullRun || !observer) return; if (hid()) full = true; else sweepAll(all.slice(MAX_FULL), run); }, 150);
+  // A new full sweep replaces the queue. Full-page chunks keep their 150 ms cadence.
+  const sweepAll = () => {
+    clearTimeout(tailTimer); tailTimer = 0;
+    tail = [...document.body.querySelectorAll('*')]; tailAt = 0; fullEnd = tail.length;
+    sweepChunk();
   };
-  // A big insertion goes in slices of at most MAX_FULL elements and about SLICE_MS of reads, each in a task of its own, till
-  // all of it is swept. A full pass, Glaze off or a hidden course tab's frame ends the rest; a hidden tab's waits.
   const SLICE_MS = 16;
-  let tail = [], tailAt = 0, tailTimer = 0;
+  let tail = [], tailAt = 0, tailTimer = 0, fullEnd = 0;
   const sweepSlice = (els, at = 0) => {
     const deadline = performance.now() + SLICE_MS, cap = Math.min(els.length, at + MAX_FULL);
     while (at < cap) {
@@ -284,13 +280,19 @@
     }
     return at;
   };
-  const tailLater = () => { if (!tailTimer && tailAt < tail.length) tailTimer = setTimeout(sweepTail); };
+  const tailLater = () => { if (!tailTimer && tailAt < tail.length) tailTimer = setTimeout(sweepTail, tailAt < fullEnd ? 150 : 0); };
   const sweepTail = () => {
     tailTimer = 0;
-    if (!observer || hid()) { tail = []; tailAt = 0; if (observer) full = true; return; }
-    if (document.hidden) return;
-    tailAt = sweepSlice(tail, tailAt);
-    if (tailAt >= tail.length) { tail = []; tailAt = 0; } else tailLater();
+    if (!observer || hid()) { tail = []; fullEnd = tailAt = 0; if (observer) full = true; return; }
+    if (!document.hidden) sweepChunk();
+  };
+  const sweepChunk = () => {
+    if (tailAt < fullEnd) {
+      const end = Math.min(tailAt + MAX_FULL, fullEnd);
+      sweepEls(tail.slice(tailAt, end));
+      tailAt = end;
+    } else tailAt = sweepSlice(tail, tailAt);
+    if (tailAt >= tail.length) { tail = []; fullEnd = tailAt = 0; } else tailLater();
   };
   const sweepRoots = (roots, alone = []) => {
     const els = [...alone];
@@ -646,7 +648,7 @@
     clearTimeout(timer);
     timer = 0;
     clearTimeout(tailTimer);
-    tailTimer = 0; tail = []; tailAt = 0;
+    tailTimer = 0; tail = []; fullEnd = tailAt = 0;
     dirty.clear();
     touched.clear();
     full = deferred = false;
