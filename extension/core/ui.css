@@ -2,6 +2,7 @@
    --gz-* tokens onto :root before first paint, and on the options page the Look's text size (--gz-scale). */
 :root { --gz-ease: cubic-bezier(0.22, 1, 0.36, 1); --r: calc(var(--gz-radius, 12px) * 5 / 6); }
 * { box-sizing: border-box; }
+html[data-i18n-pending] body { visibility: hidden; }
 body {
   margin: 0;
   font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
