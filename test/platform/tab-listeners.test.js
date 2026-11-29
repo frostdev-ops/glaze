@@ -619,7 +619,8 @@ test('a completed reload retires dead document pins and the listeners they were 
   for (const f of [...w.updated]) f(5, { status: 'complete' });
   await w.settle();
   assert.deepEqual(listening(w), {});
-  assert.deepEqual([w.store.session.aiAttempts, w.store.session.aiHosts], [{}, {}]);
+  assert.deepEqual(w.store.session.aiAttempts, {});
+  assert.notEqual(await ask(w), 'allowed', "the seat stays, refused while its document isn't the tab's");
 });
 
 test("a Writer seat alone keeps no tab listener: Ultra's page outlives every route, and its seat is read live at use", async () => {

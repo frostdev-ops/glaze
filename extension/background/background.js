@@ -2908,8 +2908,9 @@ const aiTabEvents = [
   tabWatch('onReplaced', (added, removed) => aiForget(removed)),
 ];
 let aiHydrated = false, aiRestoring = null, aiKeptRead = null;
+// Seats (aiHosts) listen for nothing: Ultra's page outlives every route, and each use reads the seat's document live.
 function aiWatch() {
-  const on = !!aiRestoring || aiAttempts.size > 0 || aiHosts.size > 0 || aiRevisions.size > 0;
+  const on = !!aiRestoring || aiAttempts.size > 0 || aiRevisions.size > 0;
   for (const watch of aiTabEvents) watch(on);
 }
 const aiKept = () => aiHydrated ? undefined : (aiKeptRead ||= aiRestore());
@@ -2982,10 +2983,11 @@ const aiFrameHost = async (frame, host) => {
     await aiKeep();
   });
 };
-// A completed load can be a same-document transition. Probe only documents this tab was already watching.
+// A completed load can be a same-document transition. Probe only documents this tab was already watching. Seats stay: a
+// document in the back-forward cache can't be probed and comes back with its Writer frame, and aiWriter reads it live.
 const aiPruneDocuments = (id) => {
   const pins = new Map();
-  for (const records of [aiAttempts, aiHosts]) for (const [key, record] of records) {
+  for (const records of [aiAttempts]) for (const [key, record] of records) {
     if (!record.documentId || !key.startsWith(`${id}|`)) continue;
     if (!pins.has(record.documentId)) pins.set(record.documentId, []);
     pins.get(record.documentId).push({ records, key, record });

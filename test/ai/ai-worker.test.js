@@ -430,9 +430,15 @@ test('the word goes when the tab goes anywhere else, is kept through a fragment 
   w.page = OTHER;
   assert.equal(await ask(w, frame(w.page)), 'attempt', 'a page change the worker hasn\'t heard of yet');
   w.page = ATTEMPT;
-  for (const f of w.removed) f(5);
+  for (const f of w.removed) f(5); // a seat alone listens for nothing (test/platform/tab-listeners.test.js): the close goes unheard
+  const closed = async () => { throw new Error('No tab with id: 5'); };
+  w.context.chrome.tabs.get = closed;
   assert.equal(await ask(w, frame(ATTEMPT)), 'hung up', 'a closed tab: neither the word nor the seat');
-  assert.deepEqual([w.store.session.aiAttempts, w.store.session.aiHosts], [{}, {}]);
+  assert.deepEqual(w.store.session.aiAttempts, {});
+  const woken = live2(worker({ globals: fakeIDB(), store: w.store }));
+  woken.context.chrome.tabs.get = closed;
+  await vm.runInContext('aiKept', woken.context)();
+  assert.deepEqual([w.store.session.aiAttempts, w.store.session.aiHosts], [{}, {}], 'the next worker drops the closed tab\'s seat');
 });
 
 // Documents as a page of an LMS tab (settings/page/settingspage.js): each document its frame loads claims a pass the tab's page
