@@ -483,3 +483,25 @@ test('a Notes ticket being authorized when its tab closes leaves nothing to clai
   assert.equal(vm.runInContext('quickTickets.size', w.context), 0);
   assert.deepEqual(listening(w), {});
 });
+
+test('a canceled Download All cannot publish an Allow wait after asynchronous setup', async () => {
+  const origin = 'https://school.instructure.com', host = 'files.cdn.example.net';
+  for (const end of ['disconnect', 'navigate', 'replace']) {
+    const w = env();
+    const sender = { id: 'glaze', url: origin + '/courses/1/modules', origin, frameId: 0, tab: { id: 7 } };
+    const { port, say, close } = w.connect('canvas-zip', sender);
+    let resume;
+    w.context.chrome.storage.session.set = () => new Promise((r) => { resume = r; });
+    say({ type: 'file', url: 'https://' + host + '/file.pdf' });
+    await w.settle();
+    assert.equal(typeof resume, 'function');
+    if (end === 'disconnect') close();
+    if (end === 'navigate') for (const f of [...w.updated]) f(7, { status: 'loading' });
+    if (end === 'replace') for (const f of [...w.replaced]) f(8, 7);
+    resume();
+    await w.settle();
+    assert.equal(port.posted.some((m) => m.type === 'ask'), false, end);
+    assert.equal(vm.runInContext('allowWaits.size', w.context), 0, end);
+    assert.deepEqual(listening(w), {}, end);
+  }
+});
