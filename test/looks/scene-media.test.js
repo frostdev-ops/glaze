@@ -748,6 +748,43 @@ test('a second still request waits for the same unfinished frame', async () => {
   r.scene.stop();
 });
 
+test('the preview reports a failed first frame and returns to the gradient', async () => {
+  let rejectFrame;
+  const bitmapWait = new Promise((_, reject) => { rejectFrame = reject; });
+  const r = rig({ preview: true, bitmapWait });
+  r.scene.update(o({ type: 'image', src: 'https://cdn.example.com/a.webp' }, { speed: 0 }));
+  await settle();
+  const beforeDecode = plain(r.e.posted);
+  rejectFrame(new Error('bitmap decode failed'));
+  await settle();
+  assert.deepEqual(r.fails, ['load']);
+  assert.deepEqual(beforeDecode, [], 'ready waits for a drawable frame');
+  assert.deepEqual(plain(r.e.posted), [[{ gzMediaState: { state: 'failed', why: 'load' } }, 'chrome-extension://glaze']]);
+  assert.equal(r.host.children.length, 0);
+  assert.deepEqual(r.e.revoked, ['blob:glaze/0']);
+});
+
+test('a failed still after playback resumes leaves the picture available for another still request', async () => {
+  let rejectFrame;
+  const bitmapWait = new Promise((_, reject) => { rejectFrame = reject; });
+  const r = rig({ preview: true, bitmapWait });
+  const spec = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  r.scene.update(o(spec));
+  rejectFrame(new Error('obsolete still'));
+  await settle();
+  assert.deepEqual(r.fails, []);
+  assert.equal(r.host.children[0].children[0].src, 'blob:glaze/0');
+  r.e.bitmapWait = null;
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  assert.equal(r.e.draws.length, 1);
+  assert.equal(r.host.children[0].children[0], r.e.draws[0][0]);
+  assert.deepEqual(plain(r.e.posted), [[{ gzMediaState: { state: 'ready' } }, 'chrome-extension://glaze']]);
+  r.scene.stop();
+});
+
 test('stopping before a media source resolves prevents a late network load', async () => {
   for (const type of ['video', 'image']) {
     const r = rig();

@@ -71,7 +71,7 @@ exports.env = ({ preview = false, storage = {}, ask = answer, decodeFails = fals
     document, Image: function Image() { return new El('img', env); }, Blob: blob, atob, btoa, console, Promise, JSON, Object, Array, Uint8Array, String, Number, Math, Error, crypto: { subtle },
     createImageBitmap: async (source) => {
       env.bitmapSource = source;
-      await bitmapWait;
+      await env.bitmapWait;
       return { width: 640, height: 360, close() { env.bitmapClosed = true; } };
     },
     chrome: {
@@ -89,6 +89,7 @@ exports.env = ({ preview = false, storage = {}, ask = answer, decodeFails = fals
   });
   ctx.window = ctx;
   ctx.globalThis = ctx;
+  env.bitmapWait = bitmapWait;
   env.start = vm.runInContext(`${source}\nstart`, ctx);
   env.document = document;
   // The timers the test asks to run now.
