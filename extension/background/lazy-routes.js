@@ -56,6 +56,60 @@ var GZ_LAZY_ROUTES = (() => {
     'mods/modbundle.js': ['looks/media.js'],
     'ai/agent/js.js': ['vendor/quickjs/quickjs.js'],
   };
-  return { groups, nested };
+  // Sets of groups that one helper in background.js reaches (sessions(), openPapers(), mcpCore(), mcpEnsure(), openDriveSync()).
+  const bundles = {
+    '@sessions': ['sessions', 'media'],
+    '@papers': ['papers', 'doc-files'],
+    '@mcp': ['mcp', 'papers', 'doc-files'],
+    '@link': ['agents', 'grants', 'mcp', 'papers', 'doc-files'],
+    '@rime': ['ai', 'memory-manager', 'mcp', 'papers', 'doc-files'],
+    '@drive-sync': ['google', 'drive', 'drive-sync', 'memory', 'drive-store', 'broker:backup', 'media', 'zip', 'papers', 'doc-files'],
+    '@channels': ['broker:mods', 'modchannel', 'sessions', 'media', 'blocklist'],
+  };
+  // runtime.onMessage by message type (or the message itself, for the plain strings), every type background.js answers: [] loads
+  // nothing. rules: what a type alone doesn't say.
+  const messages = {
+    // The storage broker (BROKER in background.js), 'glaze:<name>'.
+    'glaze:look': [], 'glaze:looks': [], 'glaze:courseName': [], 'glaze:widgetTimer': [], 'glaze:folders': [], 'glaze:pet': ['broker:pet'],
+    'glaze:petSprites': ['broker:petSprites'], 'glaze:gradescope': [], 'glaze:cards': [], 'glaze:nav': [], 'glaze:navbar': [], 'glaze:navbarItems': [],
+    'glaze:setup': [], 'glaze:todo': [], 'glaze:notes': [], 'glaze:seen': [], 'glaze:place': [], 'glaze:remind': [], 'glaze:drafts': ['broker:drafts'],
+    'glaze:classes': ['broker:classes'], 'glaze:stickers': [], 'glaze:rotate': [], 'glaze:syllabus': ['broker:syllabus'], 'glaze:gpa': ['broker:gpa'],
+    'glaze:whatif': ['broker:whatif'], 'glaze:gpaterms': ['broker:gpaterms'], 'glaze:insights': ['broker:insights'], 'glaze:widgetLayout': [],
+    'glaze:sidebar': [], 'glaze:notesapp': [], 'glaze:backup': ['broker:backup', 'doc-files', 'media'], 'glaze:mods': ['broker:mods'],
+    'glaze:media': ['broker:media'], 'glaze:sessions': ['@sessions'],
+    // The rest, by area.
+    'glaze:keptFile': ['media'], 'glaze:lottie': ['media', 'modbroker'], 'glaze:remoteMedia': ['media', 'modbroker'], 'glaze:history-checkpoint': ['media'],
+    'glaze:mod': ['modbroker', 'broker:modwidget'], 'glaze:modpage': ['modbroker', 'broker:modwidget'], 'glaze:blocklist': ['blocklist'],
+    'glaze:modchannel': ['@channels'], 'glaze:load': [],
+    'glaze:sites': ['mcp-assign', 'memory'],
+    'glaze:writer-lookup': ['writer-lookup'], 'glaze:writerPapers': ['@papers'], 'glaze:writerSubmit': ['@papers'], 'glaze:writer': [], 'glaze:reader': [], 'glaze:papers': [],
+    'glaze:bb-preview': ['bb-preview'],
+    'glaze:memory': ['memory', '@rime'], 'glaze:rime': ['@rime'], 'glaze:ai-config': ['ai'], 'glaze:mcp-config': ['mcp-assign', '@link'], 'glaze:mcp-ask': [],
+    'glaze:gcal': ['google'], 'glaze:google': ['google', 'drive'], 'glaze:drive': ['google', 'drive'], 'glaze:driveSync': ['@drive-sync'],
+    'glaze:quick-ticket': [], 'glaze:sessions-open': [], 'glaze:settings-ticket': [], 'glaze:settings-claim': [], 'glaze:settings-action': [], 'glaze:settings-tab': [],
+    'glaze:settings-at': [], 'glaze:landed': [], 'glaze:ultraMine': [], 'glaze:ultraCopy': [], 'glaze:consent': [], 'glaze:local': [], 'glaze:allow': [],
+    'glaze:allow-init': [], 'glaze:allow-tab': [], 'glaze:allow-answer': [], 'glaze:here': [], 'glaze:canvas-view': [], 'glaze:attempt-kind': [], 'glaze:snap': [],
+    'glaze:gradescope-page': [], 'glaze:pearson-math': [], 'glaze:pearson-embed': [],
+    options: [], papers: [], 'clear-history': [], canvas: [], moodle: [], ultra: [],
+  };
+  const rules = [
+    { type: 'glaze:load', includes: { files: 'mods/page/mods.js' }, groups: ['blocklist', '@channels'] }, // a page about to run mods
+    { has: 'gallery', groups: ['media'] }, { has: 'galleryMod', groups: ['broker:mods', 'blocklist'] }, // the Looks and mods galleries
+  ];
+  // runtime.onConnect by port name.
+  const ports = {
+    'glaze:docFiles': ['doc-files'], 'glaze:quick': ['@sessions'], 'glaze:sessions': ['@sessions'], 'glaze:ask': ['memory', '@rime'], 'glaze:ask-writer': [],
+    'glaze:local': ['ai'], 'glaze:ai': ['ai'], 'glaze:mcp-writer': ['mcp-writer'], 'glaze:drive': ['google', 'drive', '@papers'], 'canvas-zip': [],
+  };
+  // alarms.onAlarm by name prefix; storage.onChanged by area and key.
+  const alarms = { 'gz-models:': ['model-updates', 'ai'], 'gz-rime:': ['@rime'] };
+  const storage = [
+    { area: 'local', keys: ['lookHistory', 'lookFavorites'], groups: ['media'] },
+    { area: 'sync', keys: ['lookX', 'colors', 'preset', 'auto', 'look', 'bg', 'parts'], groups: ['media'] },
+    { area: 'local', keys: ['ai'], groups: ['@rime'] },
+    { area: 'local', keys: ['mcp'], groups: ['@link'] },
+    { area: 'sync', keys: ['enabled'], groups: ['@rime', '@link'] },
+  ];
+  return { groups, nested, bundles, messages, rules, ports, alarms, storage };
 })();
 if (typeof module !== 'undefined') module.exports = GZ_LAZY_ROUTES;

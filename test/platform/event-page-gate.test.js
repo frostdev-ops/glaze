@@ -107,7 +107,7 @@ test('the gate holds one real listener per event and passes a type nothing defer
     chrome.runtime.onMessage.addListener((m) => { seen.push(m.type); });`);
   for (const e of ['runtime.onMessage', 'runtime.onConnect', 'alarms.onAlarm', 'storage.onChanged', 'runtime.onStartup', 'runtime.onInstalled', 'permissions.onAdded', 'permissions.onRemoved']) assert.equal(p.events[e]?.length, 1, e);
   assert.equal(await p.send({ type: 'glaze:fast' }), 'now');
-  assert.deepEqual(p.ctx.seen, ['glaze:fast'], 'both listeners, in order, with nothing loaded');
+  assert.deepEqual([...p.ctx.seen], ['glaze:fast'], 'both listeners, in order, with nothing loaded');
   assert.equal(p.ctx.SLOW, undefined);
 });
 
@@ -115,7 +115,7 @@ test('a deferred message waits for its group, then each listener in order; one r
   const p = gatePage(`chrome.runtime.onMessage.addListener((m, s, reply) => { seen.push('a:' + globalThis.SLOW); if (m.op === 'sync') reply('sync'); });
     chrome.runtime.onMessage.addListener((m, s, reply) => { seen.push('b'); if (m.op === 'late') { setTimeout(() => reply('late'), 5); return true; } if (m.op === 'then') return Promise.resolve('then'); if (m.op === 'sync') reply('second'); });`);
   assert.equal(await p.send({ type: 'glaze:slow', op: 'sync' }), 'sync');
-  assert.deepEqual(p.ctx.seen, ['loaded', 'a:1', 'b'], 'the group ran first');
+  assert.deepEqual([...p.ctx.seen], ['loaded', 'a:1', 'b'], 'the group ran first');
   assert.equal(await p.send({ type: 'glaze:slow', op: 'late' }), 'late');
   assert.equal(await p.send({ type: 'glaze:slow', op: 'then' }), 'then');
   assert.equal(await p.send({ type: 'glaze:slow', op: 'none' }), undefined);
@@ -130,11 +130,11 @@ test('while a group loads, every later event waits its turn behind it', async ()
   const first = p.send({ type: 'glaze:slow' });
   p.fire('storage.onChanged', { other: { newValue: 1 } }, 'local');
   const fast = p.send({ type: 'glaze:fast' });
-  assert.deepEqual(p.ctx.seen, [], 'nothing jumps the queue');
+  assert.deepEqual([...p.ctx.seen], [], 'nothing jumps the queue');
   await first; await fast; await settle();
   p.fire('alarms.onAlarm', { name: 'a:1' });
   await settle();
-  assert.deepEqual(p.ctx.seen, ['loaded', 'glaze:slow', 'storage:other', 'glaze:fast', 'alarm:a:1:1']);
+  assert.deepEqual([...p.ctx.seen], ['loaded', 'glaze:slow', 'storage:other', 'glaze:fast', 'alarm:a:1:1']);
 });
 
 test('a deferred port is a stand-in: what the page posts and its disconnect arrive once the group has run', async () => {
@@ -146,19 +146,19 @@ test('a deferred port is a stand-in: what the page posts and its disconnect arri
   });`);
   const c = p.connect('slow');
   c.post(1); c.post(2); c.disconnect();
-  assert.deepEqual(p.ctx.seen, []);
+  assert.deepEqual([...p.ctx.seen], []);
   await settle();
-  assert.deepEqual(p.ctx.seen, ['loaded', 'connect:1:glaze', 'm:1', 'm:2', 'gone']);
+  assert.deepEqual([...p.ctx.seen], ['loaded', 'connect:1:glaze', 'm:1', 'm:2', 'gone']);
   assert.deepEqual(c.replies, ['echo:1', 'echo:2'], 'its posts reach the page');
   const d = p.connect('slow'); d.post(3);
-  assert.deepEqual(p.ctx.seen.slice(-2), ['connect:1:glaze', 'm:3'], 'a group already in: the real port, at once');
+  assert.deepEqual([...p.ctx.seen].slice(-2), ['connect:1:glaze', 'm:3'], 'a group already in: the real port, at once');
 });
 
 test('start-up and install wait for every group', async () => {
   const p = gatePage(`chrome.runtime.onStartup.addListener(() => { seen.push('startup:' + globalThis.SLOW); });`);
   p.fire('runtime.onStartup');
   await settle();
-  assert.deepEqual(p.ctx.seen, ['loaded', 'startup:1']);
+  assert.deepEqual([...p.ctx.seen], ['loaded', 'startup:1']);
 });
 
 test('with nothing routed left out of the list, the gate stays out of the way', () => {
@@ -234,56 +234,24 @@ test('the list is the head, the worker\'s eager imports and every group not yet 
   assert.deepEqual(new Set(E.scripts(source)), of(false));
   assert.deepEqual(new Set(E.scripts(source, { gated: true })), of(true));
   assert.equal(E.DEFER_GATED_GROUPS, false, 'stages 3–4 stay in the list until the Safari rig answers');
+  const p = eventPage();
+  assert.equal(p.eval('GZ_LAZY.gated'), false, 'so the gate stays off');
+  assert.ok(p.events['runtime.onMessage'].length > 40, 'and the browser holds the worker\'s own listeners');
   const order = E.imports(source).filter((f) => E.scripts(source).includes(f));
   assert.deepEqual(E.scripts(source).filter((f) => order.includes(f) && !E.HEAD.includes(f)), [...new Set(order)].filter((f) => !E.HEAD.includes(f)));
 });
 
-// Every route's event, from each kind of page that may send it, through the gate with stages 3–4 left out of the list:
-// nothing a listener reaches is used before it loads. stripped: the same with no route loading anything, to show the
-// replay reaches what the routes load.
-const ORIGIN = 'safari-web-extension://glaze';
-const SENDERS = [
-  ...['options.html', 'writer.html', 'papers.html', 'documents.html'].map((f, i) => ({ id: 'glaze', url: `${ORIGIN}/${f}`, origin: ORIGIN, frameId: 0, documentId: `d${i}`, tab: { id: 10 + i, url: `${ORIGIN}/${f}` } })),
-  { id: 'glaze', url: `${ORIGIN}/papers.html`, origin: ORIGIN, frameId: 3, documentId: 'df', tab: { id: 20, url: 'https://school.instructure.com/courses/1' } },
-  { id: 'glaze', url: 'https://school.instructure.com/courses/1', origin: 'https://school.instructure.com', frameId: 0, documentId: 'dc', tab: { id: 30, url: 'https://school.instructure.com/courses/1' } },
-  { id: 'glaze', url: 'https://bb.school.edu/ultra/course', origin: 'https://bb.school.edu', frameId: 0, documentId: 'du', tab: { id: 31, url: 'https://bb.school.edu/ultra/course' } },
-  { id: 'glaze', url: 'https://frostdev.io/glaze/gallery/', origin: 'https://frostdev.io', frameId: 0, documentId: 'dg', tab: { id: 32, url: 'https://frostdev.io/glaze/gallery/' } },
-];
-const OPS = [undefined, 'status', 'list', 'get', 'set', 'state', 'peek', 'connect', 'updates', 'read', 'open', 'widget', 'commit', 'apps', 'grant', 'forget', 'sync', 'here'];
-const stored = () => ({
-  local: { ai: { on: true, features: { ask: true, writer: true }, wakes: true, memory: true }, mcp: { on: true }, driveSync: { on: true, account: 'a@school.edu' },
-    google: { email: 'a@school.edu' }, canvas: ['school.instructure.com'], ultra: ['bb.school.edu'], lookHistory: [], lookFavorites: [] },
-  sync: { enabled: true, enhance: {} },
-});
-const replay = async ({ stripped = false } = {}) => {
-  const routes = stripped ? { ...R, messages: Object.fromEntries(Object.keys(R.messages).map((k) => [k, []])), rules: [], ports: Object.fromEntries(Object.keys(R.ports).map((k) => [k, []])),
-    alarms: Object.fromEntries(Object.keys(R.alarms).map((k) => [k, []])), storage: [] } : undefined;
-  const p = eventPage({ gated: true, ...stored(), ...(routes && { files: { 'background/lazy-routes.js': `var GZ_LAZY_ROUTES = ${JSON.stringify(routes)};` } }) });
-  const fire = p.fire;
-  p.fire = (...a) => { try { fire(...a); } catch { /* logged */ } };
-  await settle();
-  for (const type of [...Object.keys(R.messages), undefined]) for (const s of SENDERS) for (const op of OPS) {
-    const m = typeof type === 'string' && !type.startsWith('glaze:') ? type : { type, op, id: 1, on: true, files: ['mods/page/mods.js'], key: 'k', gallery: { code: 'x' } };
-    p.send(m, s).catch(() => {});
-  }
-  for (const s of SENDERS) p.send({ galleryMod: { id: 'm' } }, s).catch(() => {});
-  await settle(60);
-  for (const name of Object.keys(R.ports)) for (const s of SENDERS) { try { const c = p.connect(name, s); for (const op of OPS) c.post({ id: 1, op, ticket: 't' }); } catch { /* logged */ } }
-  for (const prefix of Object.keys(R.alarms)) p.fire('alarms.onAlarm', { name: `${prefix}x` });
-  for (const r of R.storage) for (const k of r.keys) p.fire('storage.onChanged', { [k]: { newValue: {}, oldValue: null } }, r.area);
-  p.fire('storage.onChanged', { google: { newValue: { email: 'b@school.edu' }, oldValue: { email: 'a@school.edu' } }, 'writerPaper:k': { newValue: {} } }, 'local');
-  for (const f of p.win.online || []) try { f(); } catch { /* logged */ }
-  await settle(60);
-  if (!stripped) { p.fire('runtime.onStartup'); p.fire('runtime.onInstalled', { reason: 'update' }); p.fire('permissions.onAdded', { origins: [] }); await settle(60); }
-  return [...new Set(p.logged.filter(([k, what]) => k === 'error' && what === 'Glaze: used before it loaded:').map(([, , f]) => f))];
-};
+const { replay } = require('../fixtures/event-page.js');
 
 test('replaying every route through the gate, nothing is used before it loads', async () => {
   assert.deepEqual(await replay(), []);
 });
 
-test('the replay reaches what the routes load', async () => {
-  const missed = await replay({ stripped: true });
-  for (const f of ['ai/broker.js', 'sharing/sessions.js', 'looks/media.js', 'background/google.js', 'documents/doc-files.js', 'writer/writer-papers.js', 'mods/blocklist.js'])
+test('the replay reaches what the routes load', () => {
+  // With nothing loaded, the worker's promise chains throw where the browser would log them: a process of its own.
+  const missed = JSON.parse(require('node:child_process').execFileSync(process.execPath, ['--unhandled-rejections=none', '-e',
+    `require(${JSON.stringify(require.resolve('../fixtures/event-page.js'))}).replay({ stripped: true }).then((r) => { console.log(JSON.stringify(r)); process.exit(0); })`], { encoding: 'utf8' }));
+  for (const f of ['ai/broker.js', 'ai/memory-manager.js', 'agents/writer.js', 'sharing/sessions.js', 'looks/media.js', 'mods/modbroker.js', 'background/google.js', 'documents/drive.js',
+    'documents/doc-files.js', 'writer/writer-papers.js', 'writer/writer-lookup.js', 'planner/classes.js', 'writer/drafts.js'])
     assert.ok(missed.some((x) => x.split(', ').includes(f)), `${f}: the replay never reaches it (${missed.join(' | ')})`);
 });

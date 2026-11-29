@@ -34,8 +34,10 @@ const eventPage = ({ lang = 'en-US', gated = false, local = {}, sync = {}, scrip
     'storage.local': areas.local, 'storage.sync': areas.sync, 'storage.session': areas.session,
   };
   // Every other API: an event where it has addListener, else a function answering undefined.
-  const api = (p) => new Proxy(function () {}, {
+  const made = new Map();
+  const api = (p) => made.get(p) || made.set(p, new Proxy(function () {}, {
     get(t, k) {
+      if (Object.hasOwn(t, k) && !['name', 'length', 'prototype'].includes(k)) return t[k];
       if (typeof k === 'symbol' || k === 'then') return undefined;
       if (k === 'addListener') return (f) => { (events[p] ||= []).push(f); };
       if (k === 'removeListener') return (f) => { const l = events[p] || [], i = l.indexOf(f); if (i >= 0) l.splice(i, 1); };
@@ -44,7 +46,7 @@ const eventPage = ({ lang = 'en-US', gated = false, local = {}, sync = {}, scrip
       return Object.hasOwn(known, q) ? known[q] : api(q);
     },
     apply: () => Promise.resolve(undefined),
-  });
+  })).get(p);
   const quiet = { ...console, log() {}, info() {}, debug() {}, warn: (...a) => logged.push(['warn', ...a.map(String)]), error: (...a) => logged.push(['error', ...a.map(String)]) };
   const win = {};
   ctx = vm.createContext({ console: quiet, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, crypto, atob, btoa, setTimeout, clearTimeout, setInterval, clearInterval,
@@ -61,7 +63,8 @@ const eventPage = ({ lang = 'en-US', gated = false, local = {}, sync = {}, scrip
     let done = false, open = false;
     const respond = (v) => { if (!done) { done = true; resolve(v); } };
     for (const f of events['runtime.onMessage'] || []) {
-      const r = f(m, s, respond);
+      let r;
+      try { r = f(m, s, respond); } catch (e) { logged.push(['threw', String(e)]); continue; }
       if (r === true) open = true;
       else if (r && typeof r.then === 'function') { open = true; r.then(respond, () => respond(undefined)); }
     }
@@ -72,11 +75,55 @@ const eventPage = ({ lang = 'en-US', gated = false, local = {}, sync = {}, scrip
     const on = { message: [], disconnect: [] }, replies = [];
     const port = { name, sender, onMessage: { addListener: (f) => on.message.push(f), removeListener() {} }, onDisconnect: { addListener: (f) => on.disconnect.push(f), removeListener() {} },
       postMessage: (m) => replies.push(m), disconnect: () => { port.closed = true; } };
-    for (const f of events['runtime.onConnect'] || []) f(port);
-    return { port, replies, post: (m) => { for (const f of [...on.message]) f(m, port); }, disconnect: () => { for (const f of [...on.disconnect]) f(port); } };
+    const each = (list, ...args) => { for (const f of [...list]) try { f(...args); } catch (e) { logged.push(['threw', String(e)]); } };
+    each(events['runtime.onConnect'] || [], port);
+    return { port, replies, post: (m) => each(on.message, m, port), disconnect: () => each(on.disconnect, port) };
   };
-  const fire = (event, ...args) => { for (const f of events[event] || []) f(...args); };
+  // Each listener on its own, as the browser calls them: one that throws doesn't stop the rest.
+  const fire = (event, ...args) => { for (const f of events[event] || []) try { f(...args); } catch (e) { logged.push(['threw', String(e)]); } };
   return { ctx, events, appended, ran, logged, areas, win, scripts, send, connect, fire, eval: (code) => vm.runInContext(code, ctx) };
 };
 
-module.exports = { eventPage, settle, read, source, ROOT, BASE };
+// Every route's event, from each kind of page that may send it, through the gate with stages 3–4 left out of the list:
+// what was used before it loaded. stripped: the same with no route or hook loading anything, to show the replay reaches
+// what the routes load.
+const R = require('../../extension/background/lazy-routes.js');
+const ORIGIN = 'safari-web-extension://glaze';
+const SENDERS = [
+  ...['options.html', 'writer.html', 'papers.html', 'documents.html'].map((f, i) => ({ id: 'glaze', url: `${ORIGIN}/${f}`, origin: ORIGIN, frameId: 0, documentId: `d${i}`, tab: { id: 10 + i, url: `${ORIGIN}/${f}` } })),
+  { id: 'glaze', url: `${ORIGIN}/papers.html`, origin: ORIGIN, frameId: 3, documentId: 'df', tab: { id: 20, url: 'https://school.instructure.com/courses/1' } },
+  { id: 'glaze', url: 'https://school.instructure.com/courses/1', origin: 'https://school.instructure.com', frameId: 0, documentId: 'dc', tab: { id: 30, url: 'https://school.instructure.com/courses/1' } },
+  { id: 'glaze', url: 'https://bb.school.edu/ultra/course', origin: 'https://bb.school.edu', frameId: 0, documentId: 'du', tab: { id: 31, url: 'https://bb.school.edu/ultra/course' } },
+  { id: 'glaze', url: 'https://frostdev.io/glaze/gallery/', origin: 'https://frostdev.io', frameId: 0, documentId: 'dg', tab: { id: 32, url: 'https://frostdev.io/glaze/gallery/' } },
+];
+const OPS = [undefined, 'status', 'list', 'get', 'set', 'state', 'peek', 'connect', 'updates', 'read', 'open', 'widget', 'commit', 'apps', 'grant', 'forget', 'sync', 'here', 'save', 'purge', 'remove', 'claim'];
+const stored = () => ({
+  local: { ai: { on: true, features: { ask: true, writer: true }, wakes: true, memory: true }, mcp: { on: true }, driveSync: { on: true, account: 'a@school.edu' },
+    google: { email: 'a@school.edu' }, canvas: ['school.instructure.com'], ultra: ['bb.school.edu'], lookHistory: [], lookFavorites: [] },
+  sync: { enabled: true, enhance: {} },
+});
+const replay = async ({ stripped = false } = {}) => {
+  const routes = stripped ? { ...R, messages: Object.fromEntries(Object.keys(R.messages).map((k) => [k, []])), rules: [], ports: Object.fromEntries(Object.keys(R.ports).map((k) => [k, []])),
+    alarms: Object.fromEntries(Object.keys(R.alarms).map((k) => [k, []])), storage: [] } : undefined;
+  const p = eventPage({ gated: true, ...stored(), ...(routes && { files: { 'background/lazy-routes.js': `var GZ_LAZY_ROUTES = ${JSON.stringify(routes)};` } }) });
+  const fire = p.fire;
+  p.fire = (...a) => { try { fire(...a); } catch { /* logged */ } };
+  await settle();
+  if (stripped) p.eval('GZ_LAZY.need = async () => {};'); // the hooks load nothing either
+  for (const type of [...Object.keys(R.messages), undefined]) for (const s of SENDERS) for (const op of OPS) {
+    const m = typeof type === 'string' && !type.startsWith('glaze:') ? type : { type, op, id: 1, on: true, args: [], files: ['mods/page/mods.js'], key: 'k', gallery: { code: 'x' } };
+    p.send(m, s).catch(() => {});
+  }
+  for (const s of SENDERS) p.send({ galleryMod: { id: 'm' } }, s).catch(() => {});
+  await settle(60);
+  for (const name of Object.keys(R.ports)) for (const s of SENDERS) { try { const c = p.connect(name, s); for (const op of OPS) c.post({ id: 1, op, ticket: 't' }); } catch { /* logged */ } }
+  for (const prefix of Object.keys(R.alarms)) p.fire('alarms.onAlarm', { name: `${prefix}x` });
+  for (const r of R.storage) for (const k of r.keys) p.fire('storage.onChanged', { [k]: { newValue: {}, oldValue: null } }, r.area);
+  p.fire('storage.onChanged', { google: { newValue: { email: 'b@school.edu' }, oldValue: { email: 'a@school.edu' } }, 'writerPaper:k': { newValue: {} } }, 'local');
+  for (const f of p.win.online || []) try { f(); } catch { /* logged */ }
+  await settle(60);
+  if (!stripped) { p.fire('runtime.onStartup'); p.fire('runtime.onInstalled', { reason: 'update' }); p.fire('permissions.onAdded', { origins: [] }); await settle(60); }
+  return [...new Set(p.logged.filter(([k, what]) => k === 'error' && what === 'Glaze: used before it loaded:').map(([, , f]) => f))];
+};
+
+module.exports = { eventPage, settle, read, source, replay, ROOT, BASE };
