@@ -34,14 +34,22 @@
     document.addEventListener('DOMContentLoaded', look);
     look();
   });
-  // The all-host Ultra entry can also encounter spoofed Canvas/Moodle markup. Gate the detected kind, not just Ultra.
+  // Gate the detected LMS even on an Ultra URL.
   const yes = (list) => Array.isArray(list) && list.includes(site === 'ultra' ? location.origin : `${location.origin}/*`);
   const known = GZ_BUILT_IN(site, location) || location.protocol === 'http:' && await chrome.runtime.sendMessage({ type: 'glaze:local', kind: site }).catch(() => false);
-  const hint = () => site === 'ultra' && !known && location.protocol === 'https:' ? globalThis.GZ_SITE_ULTRA?.hint : null;
+  let settings = GZ_DEFAULTS;
+  let settingsKnown = false;
+  let school = site === 'ultra' && !known && location.protocol === 'https:';
+  const hint = (on) => globalThis.GZ_SITE_ULTRA?.hint[on ? 'write' : 'clear']();
+  if (school) chrome.storage.onChanged.addListener((c, area) => {
+    if (area !== 'local' || !c.ultra) return;
+    school = yes(c.ultra.newValue);
+    if (!school || settingsKnown) hint(school && settings.enabled);
+  });
   if (site && !isPreview && !known
     && !await new Promise((res) => { try { chrome.storage.local.get(site, (r) => res(yes(r?.[site]))); } catch { res(false); } })) {
     globalThis.GZ_SITE_ULTRA?.sheets?.splice(0).forEach((l) => l.remove());
-    hint()?.clear();
+    if (school) hint(false);
     if (window.top === window) try { chrome.runtime.sendMessage(site).catch(() => {}); } catch { /* reloaded */ }
     await new Promise((res) => { try { chrome.storage.onChanged.addListener(function on(c, area) {
       if (area === 'local' && yes(c[site]?.newValue)) { chrome.storage.onChanged.removeListener?.(on); res(); }
@@ -62,8 +70,6 @@
   // Gradients mixed in OKLab keep their midpoints bright instead of going grey (Chrome 111, Firefox 127).
   const OKLAB = CSS.supports('background-image', 'linear-gradient(in oklab, red, blue)') ? 'oklab' : '';
   const calmMQ = matchMedia('(prefers-reduced-motion: reduce)');
-  let settings = GZ_DEFAULTS;
-  let settingsKnown = false;
   let links = [];
   let observer = null;
   let timer = 0;
@@ -1701,7 +1707,6 @@
       lookX = raw?.lookX;
       const s = GZ_SANITIZE(raw, fresh);
       try { sessionStorage.setItem(KEPT, JSON.stringify(firstPaint(s))); } catch { /* blocked or full */ }
-      hint()?.[s.enabled ? 'write' : 'clear']();
       // A course wearing a saved or gallery Look needs the catalogue (looks/looks.js), read only then.
       if (![...Object.values(s.courses.looks), ...Object.values(s.courseLooks)].some((v) => v.startsWith('c:'))) { looks = []; return s; }
       return new Promise((res) => { if (area === 'local' && changes.lookCatalog) res(changes.lookCatalog.newValue?.looks); else try { chrome.storage.local.get('lookCatalog', (r) => res(r?.lookCatalog?.looks)); } catch { res(); } })
@@ -1720,9 +1725,9 @@
   try { const kept = sessionStorage.getItem(KEPT); if (kept) settings = GZ_SANITIZE(JSON.parse(kept)); } catch { /* none */ }
   // Keep quizzes light: no Glaze on a quiz being taken or a tool's page (New Quizzes; seen once the body is in).
   const on = (s) => s.enabled && (ultra || !s.enhance.quizLight || !(/\/quizzes\/\d+\/(take|history)(\/|$)|\/external_tools\//.test(location.pathname) || document.getElementById('tool_content')));
-  // Theme on before storage answers: most people leave it on, and this way the first paint is
-  // already themed. If it turns out to be off, it comes straight back off.
+  // Confirm the provisional theme when storage answers.
   const ready = load().then((s) => {
+    if (school) hint(s.enabled);
     settingsKnown = true;
     settings = s;
     tidyDrafts();
@@ -1774,7 +1779,6 @@
     });
   }
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.ultra && !yes(changes.ultra.newValue)) hint()?.clear();
     if (changes.lookX && area === 'sync') lookX = changes.lookX.newValue;
     if (area === 'local' && Object.keys(changes).some((k) => /^mod(s$|:|Dev$|Order$|sBlocklist$|NavLayout:)/.test(k))) modsIn(true);
     else if (changes.lookX && (area !== 'sync' || !changes.enabled)) partsIn();
@@ -1793,6 +1797,7 @@
     if (isPreview || !(area === 'local' && (changes.freshDefaults || changes.lookCatalog)) && (area !== 'sync' || !Object.keys(changes).some((k) => SETTING_KEYS.includes(k) || k in GZ_SPEC))) return;
     const looksBefore = JSON.stringify(looks);
     load(changes, area).then((s) => {
+      if (school) hint(s.enabled);
       const was = settings.enabled && links.length > 0;
       // A write that leaves the settings as they were (this tab's own save, coming back) repaints nothing.
       const same = settingsKnown && JSON.stringify(s) === JSON.stringify(settings) && JSON.stringify(looks) === looksBefore;
