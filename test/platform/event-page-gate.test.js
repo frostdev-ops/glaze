@@ -49,6 +49,15 @@ test('Writer\'s feedback loads its paper\'s language before wording comments', (
   assert.match(orchestrate, /if \(globalThis\.GZ_LAZY\) await GZ_LAZY\.need\(`i18n:\$\{inp\.lang\}`\);/);
 });
 
+test('the page holds its listed scripts however getManifest() names them', async () => {
+  for (const listed of [(f) => `/${f}`, (f) => `safari-web-extension://glaze/${f}`]) {
+    const p = eventPage({ listed });
+    await settle();
+    assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), [], listed('x'));
+    assert.ok(p.events['runtime.onMessage'].length > 40, 'the worker ran to its end');
+  }
+});
+
 // ---- stage 2: the docx and sheets builders --------------------------------------------------------------------------
 
 const BUILDERS = ['vendor/pm.js', 'writer/writer-schema.js', 'writer/writer-color.js', 'writer/writer-docx.js', 'writer/writer-objects-docx.js', 'writer/writer-format.js',

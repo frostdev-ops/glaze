@@ -11,7 +11,8 @@ const settle = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise
 
 // A background page under a stub browser. events: what the browser holds per event (the real listeners).
 // files: sources standing in for (or added to) the extension's; routes: GZ_LAZY_ROUTES before any script runs.
-const eventPage = ({ lang = 'en-US', gated = false, local = {}, sync = {}, scripts = E.scripts(source, { gated }), files = {}, routes } = {}) => {
+// listed: how getManifest() names the scripts (Firefox's own form may differ from the manifest's).
+const eventPage = ({ lang = 'en-US', gated = false, local = {}, sync = {}, scripts = E.scripts(source, { gated }), files = {}, routes, listed = (f) => f } = {}) => {
   const events = {}, appended = [], ran = [], logged = [];
   let ctx;
   const run = (f) => { ran.push(f); vm.runInContext(Object.hasOwn(files, f) ? files[f] : read(f), ctx, { filename: f }); };
@@ -27,7 +28,7 @@ const eventPage = ({ lang = 'en-US', gated = false, local = {}, sync = {}, scrip
   const area = (data) => ({ get: async (k) => pick(data, k), set: async (o) => { Object.assign(data, structuredClone(o)); }, remove: async (k) => { for (const x of [k].flat()) delete data[x]; },
     clear: async () => { for (const x of Object.keys(data)) delete data[x]; }, getKeys: async () => Object.keys(data), getBytesInUse: async () => 0, setAccessLevel: async () => {} });
   const areas = { local: area(local), sync: area(sync), session: area({}) };
-  const manifest = { ...JSON.parse(read('manifest.json')), background: { scripts, persistent: false } };
+  const manifest = { ...JSON.parse(read('manifest.json')), background: { scripts: scripts.map(listed), persistent: false } };
   const known = {
     'runtime.getURL': (f = '') => BASE + String(f).replace(/^\//, ''), 'runtime.getManifest': () => manifest, 'runtime.id': 'glaze',
     'runtime.lastError': undefined, 'i18n.getUILanguage': () => lang, 'i18n.getMessage': () => '',
