@@ -338,17 +338,17 @@ test('adapter mutation tracking notices widget settings and ignores its own form
  f.scope.observer.fn([{target:f.label,addedNodes:[f.label.querySelector('.gz-pearson-render')],removedNodes:[]}]);assert.equal([...f.timers.values()].some(t=>t.ms===100),false);f.api.update(false);
 });
 
-const frameFixture=async(initial='x',normalize=v=>v,{referrer,loaded=[]}={})=>{
+const frameFixture=async(initial='x',normalize=v=>v,{referrer,loaded=[],topLevel=false}={})=>{
  const f=uiFixture();for(const id of ['editor','field','title','cancel','apply','symbols','status']){const el=new Element();el.id=id;f.body.append(el)}f.document.getElementById('apply').disabled=true;
  const port={posts:[],postMessage(m){this.posts.push(m)},start(){},close(){this.closed=true}};
  const parent={postMessage(){}};
- f.scope.parent=parent;f.scope.window={};f.scope.GZ_FONTS={load(){}};f.scope.ResizeObserver=class{observe(){}disconnect(){}};
+ f.scope.parent=parent;f.scope.window=topLevel?parent:{};f.scope.GZ_FONTS={load(){}};f.scope.ResizeObserver=class{observe(){}disconnect(){}};
  f.scope.MathfieldElement=class extends Element{constructor(){super('math-field');this.value=''}setValue(v){this.value=normalize(v)}getValue(){return this.value}insert(v){this.value+=v}};
  f.scope.render=()=>new Element('span');f.scope.signature=v=>typeof v==='string'&&!v.includes('invalid')?v:null;
  if(referrer!==undefined)f.document.referrer=referrer;
  // The module's dynamic imports are answered by the scope's own MathfieldElement, render and signature, and counted in `loaded`.
  f.scope.__load=name=>{loaded.push(name);return Promise.resolve(f.scope)};
- let source=fs.readFileSync(path.join(__dirname,'../../extension/pearson/frame.mjs'),'utf8').replace(/^import .*;$/gm,'').replace(/import\(('[^']+')\)/g,'__load($1)').replace('import.meta.url',"'https://extension.test/pearson/frame.mjs'");
+ const source=fs.readFileSync(path.join(__dirname,'../../extension/pearson/frame.mjs'),'utf8').replace(/import\(('[^']+')\)/g,'__load($1)').replace('import.meta.url',"'https://extension.test/pearson/frame.mjs'");
  await vm.runInNewContext(`(async()=>{${source}\n})()`,f.scope);f.dispatch('message',{source:parent,origin:'https://tdx.acs.pearson.com',data:{type:'glaze:pearson-math:init',latex:initial},ports:[port]});
  return {...f,port,mf:f.document.getElementById('field').children[0],receive:m=>port.onmessage({data:m}),el:id=>f.document.getElementById(id)};
 };
@@ -364,8 +364,10 @@ test('Use equation cannot apply a stage for a different visible expression',asyn
 });
 
 const assertInertFrame = async (opening, loaded) => {
- await opening.catch(()=>{});
+ const frame = await opening;
  assert.deepEqual(loaded, []);
+ assert.equal(frame.mf, undefined);
+ assert.equal(frame.port.onmessage, undefined);
 };
 test('an exception during frame startup is distinguishable from an inert frame',async()=>{
  const failure = new Error('frame startup failed');
@@ -381,6 +383,8 @@ test('the equation frame loads MathLive and its renderer only for its Pearson pa
  for(const referrer of ['','https://evil.example/page','https://tdx.acs.pearson.com.evil.example/']){
   const none=[];await assertInertFrame(frameFixture('x',v=>v,{referrer,loaded:none}),none);
  }
+ const top=[];
+ await assertInertFrame(frameFixture('x',v=>v,{referrer:'https://tdx.acs.pearson.com/',topLevel:true,loaded:top}),top);
 });
 // The renderer uses a DOMParser in the browser. This XML-only test double parses the small MathML fixtures below.
 class MathParser {
