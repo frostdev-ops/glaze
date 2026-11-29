@@ -215,7 +215,7 @@ var GZ_AI_RIME_WAKES = globalThis.GZ_AI_RIME_WAKES || (() => {
   // ---- the tools -------------------------------------------------------------------------------------------------------
   const spec = (name) => AT().SPECS.find((t) => t.name === name);
   // In an event page (background/event-page.js) the student's catalogue loads first: tr() can't wait for it.
-  const worded = (f) => (globalThis.GZ_LAZY ? async (args, ctx) => { await GZ_LAZY.need(`i18n:${localeOf(ctx)}`); return f(args, ctx); } : f);
+  const worded = (f) => (globalThis.GZ_LAZY ? async (args, ctx) => { await GZ_LAZY.need(`i18n:${localeOf(ctx)}`).catch(() => {}); return f(args, ctx); } : f);
   const def = (name, more) => ({ name, kind: spec(name).kind, description: spec(name).description, parameters: spec(name).parameters, ...more,
     ...(more.summarize && { summarize: worded(more.summarize) }), ...(more.run && { run: worded(more.run) }) });
   const zoneOf = (ctx) => (typeof ctx?.zone === 'string' ? ctx.zone : Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -228,7 +228,7 @@ var GZ_AI_RIME_WAKES = globalThis.GZ_AI_RIME_WAKES || (() => {
   const tr = (key, vars, locale) => {
     // The worker cached every catalogue at install (background/background.js); node's i18n.js loads them all.
     if (typeof GZ_I18N === 'undefined' && typeof importScripts === 'function') importScripts('../core/i18n.js');
-    if (locale !== 'en' && !globalThis.GZ_LANGS?.[locale] && typeof importScripts === 'function') try { importScripts(`../i18n/${locale}.js`); } catch { /* English */ }
+    if (!globalThis.GZ_LAZY && locale !== 'en' && !globalThis.GZ_LANGS?.[locale] && typeof importScripts === 'function') try { importScripts(`../i18n/${locale}.js`); } catch { /* English */ }
     return I18N().t(key, vars, locale);
   };
   const said = (ms, zone, locale) => new Date(ms).toLocaleString(locale === 'en' ? 'en-US' : locale, { timeZone: zone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
