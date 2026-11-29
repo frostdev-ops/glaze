@@ -4169,12 +4169,14 @@ const openDriveSync = () => {
       const kind = rec.kind || 'paper', K = driveLib() && GZ_DOC_KINDS.KINDS;
       if (kind === 'paper') {
         if (!rec.doc) return null;
+        if (globalThis.GZ_LAZY) await GZ_LAZY.need('docx');
         driveSyncDocx();
         const f = GZ_WRITER_STYLES.get(rec.format), surname = GZ_WRITER_FORMAT.surname(rec.doc, f), out = GZ_WRITER_DOCX.exportDocx(rec.doc, { format: f, surname, title: rec.title });
         return { name: GZ_WRITER_SUBMIT_LIB.fileName({ surname, title: rec.title, fallback: 'Paper' }), mime: out.type, bytes: out.bytes };
       }
       if (kind === 'sheet') {
         if (!rec.book) return null;
+        if (globalThis.GZ_LAZY) await GZ_LAZY.need('sheets');
         driveSyncSheets();
         const wb = GZ_SHEET_DATA.join(rec.book, driveSyncRows(parts)), xlsm = GZ_SHEET_XLSX.extension?.(wb) === 'xlsm';
         return { name: `${safeTitle(rec.title) || 'Spreadsheet'}${xlsm ? '.xlsm' : '.xlsx'}`, mime: xlsm ? 'application/vnd.ms-excel.sheet.macroEnabled.12' : K.sheet.mime, bytes: await GZ_SHEET_XLSX.write(wb) };
@@ -4185,7 +4187,7 @@ const openDriveSync = () => {
       const ext = kind === 'slides' ? (rec.ext === '.ppsx' ? '.ppsx' : '.pptx') : '.pdf';
       return { name: `${safeTitle(rec.title) || (kind === 'pdf' ? 'PDF' : 'Slides')}${ext}`, mime: rec.file.type || K[kind].mime, bytes };
     },
-    pack: async (rec, parts) => { driveSyncSheets(); return GZ_SHEET_DATA.pack(GZ_SHEET_DATA.join(rec.book, driveSyncRows(parts))); },
+    pack: async (rec, parts) => { if (globalThis.GZ_LAZY) await GZ_LAZY.need('sheets'); driveSyncSheets(); return GZ_SHEET_DATA.pack(GZ_SHEET_DATA.join(rec.book, driveSyncRows(parts))); },
     hash: async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join(''),
     more: driveStore,
     // A file past one request goes in chunks over as many runs as it takes (documents/drive-sync.js transfers).

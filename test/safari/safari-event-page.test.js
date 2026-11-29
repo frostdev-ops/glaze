@@ -33,7 +33,7 @@ test('Safari\'s background is a non-persistent event page of the shim, every imp
   assert.equal(background.scripts.at(-1), 'background/background.js');
   assert.deepEqual(background.scripts, E.scripts(source));
   assert.equal(new Set(background.scripts).size, background.scripts.length, 'each script once');
-  const top = E.imports(source), later = E.deferred();
+  const top = E.imports(source), later = E.deferred(source);
   assert.ok(top.length > 20 && top.every((f) => background.scripts.includes(f) !== later.has(f)), 'every script the worker imports but a deferred group\'s');
   for (const f of ['courses/download.js', 'pearson/embed.js', 'writer/drafts.js', 'documents/doc-files.js']) assert.ok(background.scripts.includes(f), f);
   for (const f of ['i18n/pt-BR.js', 'i18n/de.js']) assert.ok(!background.scripts.includes(f), f);

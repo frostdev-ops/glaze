@@ -19,15 +19,17 @@ const DEFER_GATED_GROUPS = false;
 // The scripts the worker names in its importScripts calls, as paths from the package root.
 const imports = (source) => [...String(source).matchAll(/importScripts\(([^)]*)\)/g)]
   .flatMap(([, args]) => [...args.matchAll(/'([^']+)'/g)].map(([, f]) => path.posix.join('background', f)));
-// What only deferred groups name: a file in any group the page still loads stays.
-const deferred = ({ gated = DEFER_GATED_GROUPS } = {}) => {
+// The worker's own top-level imports: what Chrome loads at every start, too.
+const eager = (source) => imports(String(source).split('\n').filter((l) => l.startsWith('importScripts(')).join('\n'));
+// What only deferred groups name: a file the worker imports at its top or in any group the page still loads stays.
+const deferred = (source, { gated = DEFER_GATED_GROUPS } = {}) => {
   const filesOf = (g) => g.files.flatMap((f) => [f, ...(ROUTES.nested[f] || [])]);
-  const out = (g) => g.stage <= 1 || gated;
-  const kept = new Set(Object.values(ROUTES.groups).filter((g) => !out(g)).flatMap(filesOf));
-  return new Set(Object.values(ROUTES.groups).filter(out).flatMap(filesOf).filter((f) => !kept.has(f) && !HEAD.includes(f)));
+  const out = (g) => g.stage <= 2 || gated;
+  const kept = new Set([...HEAD, ...eager(source), ...Object.values(ROUTES.groups).filter((g) => !out(g)).flatMap(filesOf)]);
+  return new Set(Object.values(ROUTES.groups).filter(out).flatMap(filesOf).filter((f) => !kept.has(f)));
 };
 const scripts = (source, o) => {
-  const later = deferred(o);
+  const later = deferred(source, o);
   return [...new Set([...HEAD, ...imports(source).filter((f) => f !== WORKER && !later.has(f))]), WORKER];
 };
 const background = (source, { persistent, gated } = {}) => ({ scripts: scripts(source, { gated }), ...(persistent === false && { persistent: false }) });
@@ -43,4 +45,4 @@ if (require.main === module) {
   fs.writeFileSync(file, `${JSON.stringify(m, null, 2)}\n`);
 }
 
-module.exports = { SHIM, WORKER, HEAD, DEFER_GATED_GROUPS, imports, deferred, scripts, background };
+module.exports = { SHIM, WORKER, HEAD, DEFER_GATED_GROUPS, imports, eager, deferred, scripts, background };

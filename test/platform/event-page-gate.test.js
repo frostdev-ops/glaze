@@ -50,7 +50,7 @@ const eventPage = ({ lang = 'en-US', gated = false, local = {}, sync = {}, scrip
   const quiet = { ...console, log() {}, info() {}, debug() {}, warn: (...a) => logged.push(['warn', ...a.map(String)]), error: (...a) => logged.push(['error', ...a.map(String)]) };
   const win = {};
   ctx = vm.createContext({ console: quiet, URL, URLSearchParams, TextEncoder, TextDecoder, structuredClone, crypto, atob, btoa, setTimeout, clearTimeout, setInterval, clearInterval,
-    queueMicrotask, Blob, AbortController, Intl, performance, fetch: () => new Promise(() => {}), navigator: { language: lang, languages: [lang], onLine: true, userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/27.0 Safari/605.1.15', vendor: 'Apple Computer, Inc.', platform: 'MacIntel', maxTouchPoints: 0 }, document, chrome: api(''),
+    queueMicrotask, Blob, AbortController, Intl, performance, CompressionStream, DecompressionStream, Response, ReadableStream, WritableStream, TransformStream, fetch: () => new Promise(() => {}), navigator: { language: lang, languages: [lang], onLine: true, userAgent: 'Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Version/27.0 Safari/605.1.15', vendor: 'Apple Computer, Inc.', platform: 'MacIntel', maxTouchPoints: 0 }, document, chrome: api(''),
     addEventListener: (t, f) => { (win[t] ||= []).push(f); }, removeEventListener() {} });
   vm.runInContext('globalThis.self = globalThis; globalThis.window = globalThis;', ctx);
   for (const f of scripts) run(f);
@@ -117,7 +117,7 @@ test('the event page lists none of the docx and sheets builders', () => {
 test('Drive builds a paper\'s .docx and a sheet\'s .xlsx in a page that loaded neither builder', async () => {
   const p = eventPage();
   await settle();
-  p.eval('GZ_DRIVE_SYNC.make = (e) => { globalThis.driveEnv = e; return {}; }; openDriveSync();');
+  p.eval('GZ_DRIVE_SYNC.create = (e) => { globalThis.driveEnv = e; return {}; }; openDriveSync();');
   const env = p.ctx.driveEnv;
   assert.deepEqual(BUILDERS.filter((f) => p.ran.includes(f)), [], 'nothing built yet');
   const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Body' }] }] };
@@ -130,13 +130,17 @@ test('Drive builds a paper\'s .docx and a sheet\'s .xlsx in a page that loaded n
   const sheet = await env.exportOf('s', { kind: 'sheet', book, title: 'Grades' }, parts);
   assert.match(sheet.name, /^Grades\.xlsx$/);
   assert.ok(sheet.bytes.length > 1000);
-  assert.ok(typeof (await env.pack({ book }, parts)) === 'object');
+  assert.ok(await env.pack({ book }, parts), 'a sheet packs for its sidecar');
   assert.deepEqual(BUILDERS.filter((f) => !p.ran.includes(f)), [], 'each builder loaded on its push');
   assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), []);
 });
 
 test('a backup restores papers in a page that loaded no Writer schema', async () => {
-  const src = read('background/backup.js');
-  const at = src.indexOf('const paperLibraries = async () => {');
-  assert.match(src.slice(at, at + 600), /if \(globalThis\.GZ_LAZY\) await GZ_LAZY\.need\('backup-papers'\);/);
+  const p = eventPage();
+  await settle();
+  assert.ok(!p.ran.includes('vendor/pm.js'));
+  p.ctx.io = { local: p.areas.local, sync: p.areas.sync, files: { has: async () => false, put: async () => {} } };
+  await p.eval('GZ_BACKUP.apply({ papers: {} }, io)').catch(() => {});
+  assert.ok(p.ran.includes('vendor/pm.js') && p.ran.includes('writer/writer-schema.js'), 'the schema loaded before the papers were read');
+  assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), []);
 });
