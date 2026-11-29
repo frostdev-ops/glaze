@@ -1075,3 +1075,30 @@ test('a worker removal closes a warm approval while the storage write acknowledg
   assert.deepEqual(await pending, denied);
   assert.deepEqual(await removing, { ok: true });
 });
+
+test('an already approved detection finishing across Remove cannot restore consent or start the page', async () => {
+  const origin = 'https://school.test', w = worker({ local: { canvas: [origin + '/*'] } });
+  const storage = w.chrome.storage.local, scripting = w.chrome.scripting;
+  const { get } = storage, { executeScript } = scripting;
+  let resumeRemoval, resumeProbe;
+  storage.get = async (keys) => {
+    const values = await get(keys);
+    if (Array.isArray(keys) && keys.includes('seenCourses') && keys.includes('canvas')) {
+      await new Promise((resolve) => { resumeRemoval = resolve; });
+    }
+    return values;
+  };
+  scripting.executeScript = async (o) => {
+    if (String(o.func).includes('window.__gzGlaze')) await new Promise((resolve) => { resumeProbe = resolve; });
+    return executeScript(o);
+  };
+  const removing = w.send({ type: 'glaze:sites', op: 'remove', origin }, editor);
+  await settle();
+  await w.send('canvas', page(origin));
+  resumeRemoval();
+  assert.deepEqual(await removing, { ok: true });
+  await settle();
+  resumeProbe();
+  await settle();
+  assert.deepEqual([w.store.local.canvas, w.files()], [[], []]);
+});
