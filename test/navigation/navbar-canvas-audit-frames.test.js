@@ -16,8 +16,11 @@ function reservation(framed = '12', site = 'canvas') {
   const html = { style: { getPropertyValue: (k) => ownValues.get(k) || '',
     setProperty: (k, v) => { ownValues.set(k, v); writes.push([k, v]); },
     removeProperty: (k) => { ownValues.delete(k); writes.push([k, null]); } } };
-  const parentHtml = {}, parent = { document: { documentElement: parentHtml },
-    getComputedStyle: (el) => { assert.equal(el, parentHtml); return { getPropertyValue: (k) => parentValues.get(k) || '' }; } };
+  // The page publishes its bar's room on <html data-gz-navroom> (navbar.js room()): reading its computed style made the
+  // page restyle mid-route from every tab's frame.
+  const room = () => (parentValues.size ? ['--gz-navbar-left', '--gz-navbar-top'].map((k) => parseFloat(parentValues.get(k)) || 0).join(' ') : null);
+  const parentHtml = { getAttribute: (k) => (k === 'data-gz-navroom' ? room() : null) }, parent = { document: { documentElement: parentHtml },
+    getComputedStyle: () => { throw new Error('a frame read the page\'s computed style'); } };
   const context = vm.createContext({ framed, ctx: { site }, html, parent, navWatch: null,
     MutationObserver: class { constructor(fn) { this.fn = fn; observers.push(this); } observe(node, options) { this.node = node; this.options = options; this.active = true; } disconnect() { this.active = false; } },
     document: { addEventListener() {}, removeEventListener() {} }, addEventListener() {}, removeEventListener() {},
@@ -54,14 +57,30 @@ test('clearing parent reservations clears frame overrides; top pages and other s
   ultra.parentValues.clear(); ultra.navRoom(); assert.equal(ultra.ownValues.has('--gz-float-start'), false);
 });
 
-test('frame room observes parent style and navbar words and disconnects on disable', () => {
+test('frame room observes the published room and navbar words, never the page\'s style, and disconnects on disable', () => {
   const h = reservation('page'); h.parentValues.set('--gz-navbar-left', '96px'); h.listen(true);
   const observer = h.observers[0];
   assert.equal(observer.node, h.parentHtml);
-  assert.deepEqual(Array.from(observer.options.attributeFilter), ['data-gz-navbar', 'style']);
+  assert.deepEqual(Array.from(observer.options.attributeFilter), ['data-gz-navbar', 'data-gz-navroom']);
   h.parentValues.set('--gz-navbar-left', '0px'); h.parentValues.set('--gz-navbar-top', '124px'); observer.fn();
   assert.equal(h.ownValues.get('--gz-navbar-left'), '0px'); assert.equal(h.ownValues.get('--gz-navbar-top'), '124px');
   h.listen(false); assert.equal(observer.active, false);
+});
+
+test("the page's bar publishes its room for the tabs' frames, and takes it away with the bar", () => {
+  const nav = fs.readFileSync(require.resolve('../../extension/navigation/page/navbar.js'), 'utf8');
+  const cut = (a, b) => { const i = nav.indexOf(a), j = nav.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return nav.slice(i, j); };
+  const attrs = new Map(), vars = new Map(), writes = [];
+  const html = { setAttribute: (k, v) => { attrs.set(k, v); writes.push(k); }, getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null) };
+  const c = vm.createContext({ html, X: { setVar: (k, v) => vars.set(k, v) }, words: '', lay: null, tabsApi: () => null,
+    attr: (e, k, v) => { if (e.getAttribute(k) !== v) e.setAttribute(k, v); } });
+  const room = vm.runInContext(`${cut('  const room = () => {', '  const geometry =')}\nroom;`, c);
+  c.lay = { left: 272, top: 0, words: 'rail open float' }; room();
+  assert.equal(attrs.get('data-gz-navroom'), '272 0');
+  const n = writes.length; room(); assert.equal(writes.length, n, 'the same room is not written again');
+  c.lay = { left: 0, top: 80, words: 'top float' }; room();
+  assert.equal(attrs.get('data-gz-navroom'), '0 80');
+  assert.match(cut('  const stop = () => {', '  const sync = () => {'), /html\.removeAttribute\('data-gz-navroom'\)/);
 });
 
 function navigation({ showing = '12', here = '5', count = 1, framed = '' } = {}) {
@@ -144,4 +163,24 @@ test('same-document course-frame navigation refreshes the navbar course menu', (
   assert.equal(h.counts().watched, 0);
   h.send('moved'); assert.equal(h.counts().kept, 1, 'the owned frame notification was handled');
   assert.equal(h.counts().synced, 1, 'the visible course menu must follow the frame route');
+});
+
+test("a course frame's readiness poll stops while the tab is hidden and goes on when it is shown", () => {
+  const timers = [], heard = new Map();
+  const doc = { hidden: false, addEventListener: (t, f) => heard.set(t, f), removeEventListener: (t, f) => { if (heard.get(t) === f) heard.delete(t); } };
+  let now = 0;
+  const frame = { el: { contentDocument: null } };
+  const watch = vm.runInNewContext(part('  const watch = (cid, f)', '  const open = (cid, url)') + '\nwatch;', {
+    L, PAGE: 'page', frames: new Map([['12', frame]]), location: { origin }, ctx: { site: 'canvas' }, document: doc, performance: { now: () => now },
+    MutationObserver: class { observe() {} disconnect() {} }, clearTimeout: (id) => { timers[id - 1] = null; }, setTimeout: (fn, ms) => timers.push({ fn, ms }),
+    showing: '', waiting: '', loading: () => false, canvasContent: () => false, hoist() {}, slowFrame() {},
+  });
+  watch('12', frame);
+  const pending = () => timers.filter(Boolean);
+  assert.equal(pending().length, 1, 'it polls while the frame loads');
+  doc.hidden = true; now += 50; pending()[0].fn(); timers.length = 0;
+  assert.equal(pending().length, 0, 'no poll while hidden');
+  doc.hidden = false; now += 60000; heard.get('visibilitychange')();
+  assert.equal(pending().length, 1, 'shown again: it polls again');
+  assert.equal(heard.has('visibilitychange'), false, 'and stops listening');
 });

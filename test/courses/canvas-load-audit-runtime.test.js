@@ -17,7 +17,7 @@ const quiet = () => D.GZ_SANITIZE({
 });
 
 const page = ({ frame = '', body = false, marker = true, wrapper = true, cached = quiet(), raw = quiet(),
-  session = new Map(), local = {}, getKeys = true, pathname = '/courses/27/pages/intro' } = {}) => {
+  session = new Map(), local = {}, getKeys = true, pathname = '/courses/27/pages/intro', patch = {} } = {}) => {
   const events = [], queries = [], requests = [], sent = [], storage = [], changes = [], observers = [];
   const timeouts = new Map(), intervals = [], rafs = new Map();
   let clock = 0, serial = 0, pendingSync, hasMarker = marker;
@@ -150,7 +150,7 @@ const page = ({ frame = '', body = false, marker = true, wrapper = true, cached 
   c.open = () => {}; c.postMessage = () => {};
   if (cached !== null) session.set('gz-settings', JSON.stringify(cached));
   let done;
-  for (const file of files) done = vm.runInContext(read(file), c, { filename: file });
+  for (const file of files) done = vm.runInContext((patch[file] || String)(read(file)), c, { filename: file });
   const addBody = () => { if (!doc.body) { doc.body = bodyEl; html.append(bodyEl); } };
   const loaded = async () => { addBody(); doc.readyState = 'interactive'; fire(doc, 'DOMContentLoaded'); await settle(); };
   const answer = async () => { assert.equal(typeof pendingSync, 'function', 'settings read has started'); const f = pendingSync; pendingSync = null; f(); await settle(); };
@@ -377,6 +377,53 @@ test('Canvas applies the 20000-element sweep cap to an added subtree', async () 
   assert.ok(styles <= 20000 && geometry <= 20000, `added subtree bypassed MAX_FULL: ${styles} style reads and ${geometry} geometry reads`);
 });
 
+// Reads cost time here (READ_MS each), so a slice's reads can be told apart: one slice is the reads of one task.
+const timed = async (p, READ_MS) => {
+  let extra = 0, slice = null;
+  const slices = [], base = p.c.performance.now, gcs = p.c.getComputedStyle;
+  p.c.performance.now = () => base() + extra;
+  p.c.getComputedStyle = (el) => { extra += READ_MS; if (slice) slice.ms += READ_MS; return gcs(el); };
+  const st = p.c.setTimeout;
+  p.c.setTimeout = (f, d) => st(() => { slice = { ms: 0 }; slices.push(slice); try { f(); } finally { slice = null; } }, d);
+  return slices;
+};
+
+test('an insertion of 21,001 elements is swept whole, a slice at a time, none over the read budget', async () => {
+  // Codex (2026-11-29): one 21,001-element insertion left 201 of 4,200 text elements unadjusted; the rest past MAX_FULL was dropped.
+  const p = await boot(), root = new p.El(); p.body.append(root);
+  for (let i = 0; i < 21000; i++) root.append(new p.El());
+  const slices = await timed(p, 0.01);
+  p.events.length = 0; p.sweep().deliver([added(p, [root])]); await p.advance(5000);
+  const read = new Set(p.events.filter(([kind]) => kind === 'style').map(([, el]) => el));
+  const missed = [root, ...root.children].filter((e) => !read.has(e)).length;
+  assert.equal(missed, 0, `${missed} of 21,001 inserted elements never swept`);
+  const swept = slices.filter((s) => s.ms > 0);
+  assert.ok(swept.length > 1, 'more than one slice');
+  const worst = Math.max(...swept.map((s) => s.ms));
+  assert.ok(worst <= 16.5, `a slice read for ${worst.toFixed(1)} ms`);
+});
+
+test('a page swapping its fragments keeps no removed element among the instructor colours to re-check', async () => {
+  // Codex (2026-11-29): replacing a 150-span fragment 12 times kept 1,800 removed spans until a palette change.
+  const p = await boot({ patch: { 'content/content.js': (s) => s.replace('LIFT = 4.5, liftable = new Map();', 'LIFT = 4.5, liftable = new Map(); globalThis.__liftable = liftable;') } });
+  const host = new p.El(); host.className = 'user_content'; host.matches = (s) => s === '.user_content'; p.body.append(host);
+  const gcs = p.c.getComputedStyle;
+  p.c.getComputedStyle = (el) => ({ ...gcs(el), ...(el.tagName === 'SPAN' && { color: 'rgb(20, 40, 120)' }) });
+  const fragment = () => Array.from({ length: 150 }, () => { const e = new p.El('span'); e.childNodes = [{ nodeType: 3, textContent: 'navy words' }]; return e; });
+  let old = [];
+  for (let i = 0; i < 12; i++) {
+    const next = fragment();
+    for (const e of old) e.remove();
+    host.append(...next);
+    p.sweep().deliver([{ type: 'childList', target: host, addedNodes: next, removedNodes: old }]);
+    await p.advance(150);
+    old = next;
+  }
+  const held = [...p.c.__liftable.keys()];
+  assert.equal(held.filter((e) => e.tagName === 'SPAN').length, 150, 'the spans on the page are kept to re-check');
+  assert.equal(held.filter((e) => !e.isConnected).length, 0, 'removed spans are let go');
+});
+
 test('Canvas skips sticker storage when stickers, rotation and custom cursor are all off', async () => {
   const p = await boot();
   const reads = p.storage.filter((r) => r.area === 'local' && typeof r.keys === 'string' && r.keys.startsWith('stk:'));
@@ -407,6 +454,18 @@ test('a Glaze sheet that loads after the sweep began brings one full pass, which
   assert.equal(p.events.filter(([kind, node]) => kind === 'style' && node === el).length, 1);
   await p.advance(1000);
   assert.equal(p.events.filter(([kind, node]) => kind === 'style' && node === el).length, 1);
+});
+
+test('Glaze sheets that come in one by one after the sweep began bring one full pass, after the last', async () => {
+  const p = page(), el = new p.El(); p.body.append(el); await settle(); await p.answer(); await p.loaded();
+  p.events.length = 0;
+  const reads = () => p.events.filter(([kind, node]) => kind === 'style' && node === el).length;
+  const sheets = p.sheets();
+  assert.ok(sheets.length > 1);
+  for (const l of sheets.slice(0, -1)) { p.fireOn(l, 'load'); await p.advance(400); }
+  assert.equal(reads(), 0, 'no pass while sheets are still coming in');
+  p.fireOn(sheets.at(-1), 'load'); await p.advance(1000);
+  assert.equal(reads(), 1, 'one pass with all of them in');
 });
 
 test('the sweep writes nothing into the editor\'s frame; Canvas\'s takes the palette from its own page feature, Moodle\'s stays white', async () => {
