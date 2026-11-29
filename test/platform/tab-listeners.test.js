@@ -421,3 +421,30 @@ test('a rejected first report releases the last AI listener and revision', async
   assert.deepEqual(listening(w), {});
   assert.equal(revisions(w), 0);
 });
+
+test('a commit arriving during hydration fences the other attempt pages already open at dispatch', async () => {
+  const first = ai(), msg = { type: 'glaze:writerSubmit', token: crypto.randomUUID(), user: '_900_1' };
+  const sibling = top(ATTEMPT, { tab: { id: 6, url: ATTEMPT } });
+  await allowedOn(first);
+  assert.deepEqual(await report(first, 'assignment', sibling), { ok: true });
+  assert.deepEqual(await first.send({ ...msg, op: 'claim' }, top()), { ok: true });
+
+  const w = restart(first), get = w.context.chrome.tabs.get;
+  let resume;
+  w.context.chrome.tabs.get = async (id) => {
+    if (id === 6) await new Promise((r) => { resume = r; });
+    return get(id);
+  };
+  const loading = vm.runInContext('aiKept', w.context)();
+  await w.settle();
+  const commit = w.send({ ...msg, op: 'commit' }, top());
+  const later = top(ATTEMPT, { tab: { id: 7, url: ATTEMPT } });
+  const fresh = report(w, 'assignment', later);
+  resume();
+  await loading;
+  assert.deepEqual(await commit, { ok: true });
+  assert.deepEqual(await fresh, { ok: true });
+  const claim = { ...msg, token: crypto.randomUUID(), op: 'claim' };
+  assert.deepEqual(await w.send(claim, sibling), { ok: false });
+  assert.deepEqual(await w.send(claim, later), { ok: true });
+});
