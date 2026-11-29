@@ -16,6 +16,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const DAY = 864e5, KEY = 'gz-ultra-hint';
 const load = ({ origin = 'https://bb.school.edu', hint, body = false, storage = true, pathname = '/ultra/grades', session, now } = {}) => {
   const links = [], store = new Map(hint === undefined ? [] : [[KEY, hint]]);
+  let reads = 0;
   const html = { appendChild: (l) => links.push(l) };
   const c = vm.createContext({
     URL, Date: now === undefined ? Date : { now: () => now }, Number, location: new URL(origin + pathname),
@@ -25,14 +26,14 @@ const load = ({ origin = 'https://bb.school.edu', hint, body = false, storage = 
     setTimeout: () => 0,
   });
   const refuse = () => { if (!storage) throw new Error('SecurityError'); };
-  Object.defineProperty(c, 'localStorage', { get: () => { refuse(); return { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }; } });
+  Object.defineProperty(c, 'localStorage', { get: () => { refuse(); return { getItem: (k) => { reads++; return store.get(k) ?? null; }, setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }; } });
   // The per-tab copy content.js used to arm from: it no longer decides anything.
   Object.defineProperty(c, 'sessionStorage', { get: () => (session === undefined ? {} : { 'gz-settings': session }) });
   c.globalThis = c; c.window = c; c.top = c;
   // defaults.js's built-in host test, as the scripts before content-ultra.js leave it.
   vm.runInContext(read('content/defaults.js').match(/^const GZ_BUILT_IN = .*$/m)[0].replace('const', 'var'), c);
   vm.runInContext(read('content/content-ultra.js'), c);
-  return { c, links, store, sheets: () => links.map((l) => [l.href.split('/').pop(), l.attrs.get('blocking')]) };
+  return { c, links, store, reads: () => reads, sheets: () => links.map((l) => [l.href.split('/').pop(), l.attrs.get('blocking')]) };
 };
 const arm = (o) => load(o).sheets();
 const ago = (ms) => String(Date.now() - ms);
@@ -62,6 +63,21 @@ test('the two-week hint window starts at its timestamp and excludes its expiry',
   assert.deepEqual(atAge(0), SHEETS);
   assert.deepEqual(atAge(14 * DAY - 1), SHEETS);
   assert.deepEqual(atAge(14 * DAY), []);
+});
+
+test('only an eligible first paint reads the origin hint, and renewal samples it once', () => {
+  const hint = ago(1000);
+  for (const options of [{ pathname: '/webapps/portal' }, { body: true }, { origin: 'http://bb.school.edu' }]) {
+    const page = load({ hint, ...options });
+    assert.equal(page.reads(), 0, JSON.stringify(options));
+    assert.deepEqual(page.sheets(), []);
+  }
+  const page = load({ hint });
+  assert.equal(page.reads(), 1);
+  vm.runInContext(read('content/content-ultra.js'), page.c);
+  assert.equal(page.reads(), 1, 'the first injection already armed the sheets');
+  page.c.GZ_SITE_ULTRA.hint.write();
+  assert.equal(page.reads(), 2, 'one read decides whether renewal is due');
 });
 
 test('the hint is written with the first paint, kept fresh once a day, and never on Blackboard\'s own hosts', () => {
