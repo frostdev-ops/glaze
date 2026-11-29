@@ -63,12 +63,24 @@ const localHeld = async (u) => {
   }
   return false;
 };
+// Each kind's list (storage.local canvas, moodle, ultra), read once and kept until it changes: its change event, and the
+// worker's own approve and forget as they write, drop it (dropSiteLists). A failed read isn't kept.
+const siteLists = new Map(); // kind -> Promise<list | null>
+const siteList = (kind) => {
+  if (!siteLists.has(kind)) {
+    const read = chrome.storage.local.get(kind).then((r) => r[kind], () => null);
+    siteLists.set(kind, read);
+    read.then((list) => { if (list === null && siteLists.get(kind) === read) siteLists.delete(kind); });
+  }
+  return siteLists.get(kind);
+};
+const dropSiteLists = () => siteLists.clear();
 const approved = async (kind, u) => {
   if (!/^https?:$/.test(u.protocol)) return false;
   if (GZ_LOCAL_DEV(kind, u)) return localHeld(u);
   if (u.protocol !== 'https:') return false;
   if (GZ_BUILT_IN(kind, u)) return true;
-  const list = await chrome.storage.local.get(kind).then((r) => r[kind], () => null);
+  const list = await siteList(kind);
   return Array.isArray(list) && list.includes(siteKey(kind, u));
 };
 const canvasSite = (u) => approved('canvas', u);
@@ -1699,7 +1711,10 @@ const PEARSON = [
     runAt: 'document_start', allFrames: true, persistAcrossSessions: true },
 ];
 const GRADESCOPE = { id: 'gz-gradescope', matches: ['https://www.gradescope.com/*'], js: ['core/color.js', 'core/i18n.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'planner/gradescope.js', 'planner/page/gradescope.js'], runAt: 'document_idle', persistAcrossSessions: true };
-chrome.storage.onChanged.addListener((changes, area) => { if ((area === 'sync' && (changes.enhance || changes.enabled)) || (area === 'local' && (changes.canvas || changes.moodle || changes.ultra))) serial(ensure); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.canvas || changes.moodle || changes.ultra)) dropSiteLists();
+  if ((area === 'sync' && (changes.enhance || changes.enabled)) || (area === 'local' && (changes.canvas || changes.moodle || changes.ultra))) serial(ensure);
+});
 // Gradescope's switch (or the last Pearson one) turned off (Settings, Reset everything, another device): its grant goes back, as no other part of Glaze
 // reaches it and it isn't a required host. Glaze off as a whole keeps it, for when Glaze is on again.
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -1981,7 +1996,7 @@ const reaches = (u) => chrome.runtime.getManifest().host_permissions?.includes('
 const approve = (kind, u) => serial(async () => {
   const { [kind]: list = [], askLater = {} } = await chrome.storage.local.get([kind, 'askLater']);
   if (!await glazeOn() || !await reaches(u)) return;
-  if (!list.includes(siteKey(kind, u))) await chrome.storage.local.set({ [kind]: [...list, siteKey(kind, u)] });
+  if (!list.includes(siteKey(kind, u))) { await chrome.storage.local.set({ [kind]: [...list, siteKey(kind, u)] }); dropSiteLists(); }
   if (Object.hasOwn(askLater, u.origin)) await chrome.storage.local.set({ askLater: Object.fromEntries(Object.entries(askLater).filter(([o]) => o !== u.origin)) });
   await ensure();
 });
@@ -2068,7 +2083,7 @@ const forget = async (origin) => {
   const drop = keys.filter((k) => k === `dueWeek:${origin}` || k === `seenCoursesAt ${origin}` || k.startsWith(`seenCoursesAt moodle:${origin}/`)
     || k === `ultraMe:${origin}` || k.startsWith(`ultraBooks:${origin}/`) || k.startsWith(`ultraCopy:${origin}/`));
   if (typeof got.todoCache?.key === 'string' && got.todoCache.key.startsWith(`todo:${origin}/`)) drop.push('todoCache');
-  if (Object.keys(patch).length) await chrome.storage.local.set(patch);
+  if (Object.keys(patch).length) { await chrome.storage.local.set(patch); dropSiteLists(); }
   if (drop.length) await chrome.storage.local.remove(drop);
   await (brokerTurn ||= GZ_CARDS.queue())(() => purgeUltra(origin, true, used));
   await Promise.resolve(chrome.storage.session?.remove(`ultraMine:${origin}`)).catch(() => {});
@@ -2092,6 +2107,7 @@ const forgetAll = async () => {
   for (const origin of origins) await forget(origin);
   await (brokerTurn ||= GZ_CARDS.queue())(() => purgeUltra(undefined, true, used));
   await chrome.storage.local.remove([...LMS, 'askLater']);
+  dropSiteLists();
   await ensure();
   return true;
 };
@@ -2613,6 +2629,11 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
   }, () => reply({ ok: false, error: 'sender' }));
   return true; // the reply comes once the files have run
 });
+// What loadInto put in ahead of the files asked for (navigation's libraries, core/motion.js…), per document it ran in: by
+// the browser's document id, else the docId the frame confirmed (never across documents). content.js's `again` (a retry,
+// as after Safari's unreported failure) puts them in again.
+const docLibs = new Map(); // document -> files that ran there
+const DOC_LIBS = 200;
 const loadInto = (m, sender, files, reply) => {
   if (files.includes('mods/page/mods.js')) blocklistCheck(); // a page is about to run mods: the daily blocklist check, if due
   if (files.includes('mods/page/mods.js')) channelCheck().catch(() => {}); // and the daily check of followed mod channels
@@ -2629,9 +2650,13 @@ const loadInto = (m, sender, files, reply) => {
       if (r[0].documentId) target = { tabId: sender.tab.id, documentIds: [r[0].documentId] };
       return true;
     });
+  let doc = '', ran = [];
   same.then((yes) => {
     if (!yes) throw new Error('the frame holds another document now');
-    return chrome.scripting.executeScript({ target, files: injected, injectImmediately: true });
+    doc = target.documentIds ? `id ${target.documentIds[0]}` : `doc ${sender.tab.id} ${sender.frameId} ${m.doc}`;
+    const had = m.again === true ? null : docLibs.get(doc);
+    ran = injected.filter((f) => files.includes(f) || !had?.has(f));
+    return chrome.scripting.executeScript({ target, files: ran, injectImmediately: true });
   }).catch((e) => {
     // Firefox's browser refusal is final; exceptions returned by the script below are still retryable.
     if (String(e?.message || e) === 'Missing host permission for the tab or frames') throw new Error('sender');
@@ -2642,6 +2667,10 @@ const loadInto = (m, sender, files, reply) => {
     const r = results?.[0];
     if (r?.error) throw new Error(r.error.message || String(r.error));
     if (!SAFARI && r?.result == null) throw new Error('did not finish');
+    const had = docLibs.get(doc) || new Set();
+    docLibs.delete(doc);
+    docLibs.set(doc, new Set([...had, ...ran]));
+    if (docLibs.size > DOC_LIBS) docLibs.delete(docLibs.keys().next().value);
     reply({ ok: true });
   }).catch((e) => reply({ ok: false, error: String(e?.message || e) }));
 };
