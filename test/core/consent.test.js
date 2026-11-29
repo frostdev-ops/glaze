@@ -831,6 +831,34 @@ test('CORE-2: Ultra on Blackboard\'s own host, or on a site approved before, sta
   }
 });
 
+test('Canvas and Moodle detected by the Ultra entry leave the origin\'s Ultra hint alone', async () => {
+  const origin = 'https://lms.school.edu', hint = String(Date.now() - 3600e3);
+  for (const kind of ['canvas', 'moodle']) {
+    const local = { [kind]: [origin + '/*'], ultra: [origin] };
+    const enabled = ultraPage({ origin, kind, local });
+    await settle();
+    assert.equal(enabled.hint(), null, kind + ' settings must not create an Ultra hint');
+
+    const shared = ultraPage({ origin, kind, local, hint });
+    await settle();
+    shared.approve([origin, 'https://other.edu']);
+    assert.equal(shared.hint(), hint, kind + ' must not interpret Ultra approval as a URL pattern');
+
+    const waiting = ultraPage({ origin, kind, local: { ultra: [origin] }, hint });
+    await settle();
+    assert.equal(waiting.hint(), hint, kind + ' needs its own approval on this origin');
+  }
+});
+
+test('a built-in Ultra host never modifies the page\'s hint key', async () => {
+  const hint = 'page-owned', origin = 'https://school.blackboard.com';
+  const p = ultraPage({ origin, hint, sync: { enabled: false } });
+  await settle();
+  assert.equal(p.hint(), hint);
+  p.approve([]);
+  assert.equal(p.hint(), hint);
+});
+
 // A local Canvas or Moodle (http on localhost or 127.0.0.1) has content.js only where Glaze holds that host, and the worker
 // lets it through on that grant alone (background/background.js approved): no list entry, as on the LMSs' own hosts. One rule,
 // the worker's held-grant policy, for both.
