@@ -621,3 +621,36 @@ test('a completed reload retires dead document pins and the listeners they were 
   assert.deepEqual(listening(w), {});
   assert.deepEqual([w.store.session.aiAttempts, w.store.session.aiHosts], [{}, {}]);
 });
+
+test("a Writer seat alone keeps no tab listener: Ultra's page outlives every route, and its seat is read live at use", async () => {
+  const w = ai();
+  w.page = COURSE;
+  await vm.runInContext('aiFrameHost', w.context)(frame({ tab: { id: 5, url: COURSE } }), top(COURSE));
+  await w.settle();
+  assert.deepEqual(listening(w), {}, 'a seat on a course page');
+  assert.equal(await ask(w, frame({ tab: { id: 5, url: COURSE } })), 'allowed');
+  w.page = ATTEMPT;
+  assert.deepEqual(await report(w), { ok: true });
+  assert.deepEqual(listening(w), AI_EVENTS, 'attempt evidence');
+  w.page = COURSE;
+  for (const f of [...w.updated]) f(5, { url: COURSE });
+  await w.settle();
+  assert.deepEqual(listening(w), {}, 'the attempt left, the seat stays');
+  assert.equal(await ask(w, frame({ tab: { id: 5, url: COURSE } })), 'allowed');
+});
+
+test("a load completing elsewhere doesn't retire a seat whose document may come back from the back-forward cache", async () => {
+  const w = ai();
+  await allowedOn(w);
+  w.page = COURSE;
+  for (const f of [...w.updated]) f(5, { url: COURSE });
+  w.topDocument = 'course-doc'; // the attempt's document waits in the cache, where no script reaches it
+  for (const f of [...w.updated]) f(5, { status: 'complete' });
+  await w.settle();
+  w.page = ATTEMPT;
+  w.topDocument = 'top-doc'; // Back
+  for (const f of [...w.updated]) f(5, { url: ATTEMPT });
+  assert.equal(await ask(w), 'attempt', 'the attempt must be said again');
+  assert.deepEqual(await report(w), { ok: true });
+  assert.equal(await ask(w), 'allowed', "Writer's frame came back with its page");
+});
