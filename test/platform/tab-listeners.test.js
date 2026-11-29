@@ -582,3 +582,24 @@ test('the Safari worker bundled by Xcode also starts without tab listeners', asy
   await w.settle();
   assert.deepEqual(listening(w, w.lists), {});
 });
+
+test('an acknowledged downgrade survives an older session write and a worker restart', async () => {
+  const w = ai();
+  await seat(w);
+  const area = w.context.chrome.storage.session, set = area.set;
+  let resume;
+  area.set = (snapshot) => {
+    if (snapshot.aiAttempts?.['5|top-doc']?.kind !== 'assignment') return set(snapshot);
+    return new Promise((r) => { resume = () => r(set(snapshot)); });
+  };
+  const assignment = report(w);
+  await w.settle();
+  assert.equal(typeof resume, 'function');
+  const downgrade = report(w, 'unknown');
+  await w.settle();
+  assert.equal(await ask(w), 'attempt');
+  resume();
+  await assignment;
+  assert.deepEqual(await downgrade, { ok: true });
+  assert.equal(await ask(restart(w)), 'attempt');
+});
