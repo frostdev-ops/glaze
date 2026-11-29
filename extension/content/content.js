@@ -523,7 +523,7 @@
   let touched = new Set(); // elements with only a class or style change since the last pass
   let reshaped = false; // nodes added or removed, or a review circle changed, since the last pass
   let passPath = ''; // location.pathname at the last pass
-  let full = false;
+  let full = false, deferred = false;
   const hid = () => tabFrame && html.hasAttribute('data-gz-ctab-framed');
   // The Look's LMS rules (looks/page/rules.js), once it has any: each pass puts them back on what the page redrew.
   const syncRules = () => { if (globalThis.GZ_RULES) GZ_RULES.sync(); else if (GZ_CTX.parts()?.rules?.length) need('looks/page/rules.js', () => globalThis.GZ_RULES).then(() => GZ_RULES.sync(), () => {}); };
@@ -534,7 +534,8 @@
     timer = 0;
     // A course tab's hidden frame: one full pass as it is shown. A hidden tab: what changed waits till it is shown.
     if (hid()) { dirty.clear(); touched.clear(); full = true; return; }
-    if (document.hidden) return;
+    if (document.hidden) { deferred = true; return; }
+    deferred = false;
     const roots = full ? [] : outermost(dirty), alone = full ? [] : attributeRoots(touched, dirty);
     dirty.clear();
     touched.clear();
@@ -643,7 +644,7 @@
     tailTimer = 0; tail = []; tailAt = 0;
     dirty.clear();
     touched.clear();
-    full = false;
+    full = deferred = false;
     X.stop();
     globalThis.GZ_MOODLE_PAGE?.paint();
     clearTags(ultra ? TAGS : [...TAGS, 'data-gz-course-color']);
@@ -654,7 +655,7 @@
   // What a hidden tab put off, as it is shown.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || !observer || hid()) return;
-    if ((full || dirty.size || touched.size || reshaped) && !timer) timer = setTimeout(flush);
+    if ((deferred || full) && !timer) timer = setTimeout(flush);
     tailLater();
   });
 
