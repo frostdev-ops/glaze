@@ -366,6 +366,15 @@ test('the list is the head, the worker\'s eager imports and every group not yet 
 
 const { replay } = require('../fixtures/event-page.js');
 
+test('active Drive sync skips route resolution when the manifest already holds its groups', async () => {
+  const p = eventPage({ local: { driveSync: { on: true } } });
+  const calls = [];
+  const need = p.ctx.GZ_LAZY.need;
+  p.ctx.GZ_LAZY.need = (...names) => { calls.push(...names); return need(...names); };
+  assert.equal(await p.eval('driveSyncOn()'), p.ctx.GZ_GOOGLE.ON);
+  assert.deepEqual(calls, []);
+});
+
 test('a Google account change leaves Drive asleep when automatic sync was turned off', async () => {
   const p = eventPage({ gated: true, local: { driveSync: { off: true } } });
   p.fire('storage.onChanged', { google: { newValue: { email: 'student@example.edu' } } }, 'local');
