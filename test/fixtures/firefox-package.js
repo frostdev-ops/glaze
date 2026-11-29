@@ -17,8 +17,14 @@ const firefoxFixture = (branch, check) => {
     // The packager refuses a tree with changes (tools/release/clean-source.sh).
     fs.mkdirSync(path.join(dir, 'tools/release'));
     fs.copyFileSync(path.join(__dirname, '../../tools/release/clean-source.sh'), path.join(dir, 'tools/release/clean-source.sh'));
-    // What its Google step reads (tools/build/oauth-manifest.js and the Drive config it judges).
-    for (const f of ['../tools/build/oauth-manifest.js', 'background/google.js', 'background/google-config.js', 'background/oauth.js']) {
+    // Inputs for the manifest generator and the listed scripts in its staged Chrome package.
+    fs.copyFileSync(path.join(root, '../tools/build/event-page.js'), path.join(scripts, 'event-page.js'));
+    for (const f of require('../../tools/build/event-page.js').HEAD) {
+      fs.mkdirSync(path.dirname(path.join(seed, f)), { recursive: true });
+      fs.copyFileSync(path.join(root, f), path.join(seed, f));
+    }
+    // The build reads the route table from the checkout alongside its Google configuration.
+    for (const f of ['background/lazy-routes.js', '../tools/build/oauth-manifest.js', 'background/google.js', 'background/google-config.js', 'background/oauth.js']) {
       const to = path.join(dir, f.startsWith('../') ? f.slice(3) : `extension/${f}`);
       fs.mkdirSync(path.dirname(to), { recursive: true }); fs.copyFileSync(path.join(root, f), to);
     }
