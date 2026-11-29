@@ -66,6 +66,22 @@ test('provisional load/error settling before core reuse releases blocking withou
   timers.forEach((t) => t.fn()); assert.ok(sheets.every((l) => !l.attrs.blocking));
 });
 
+test('a provisional sheet that already failed cannot hold the final colour pass open', () => {
+  const links = [], timers = [];
+  const document = { contentType: 'text/html', head: { appendChild(l) { l.isConnected = true; links.push(l); } },
+    createElement: () => ({ setAttribute() {}, removeAttribute() {}, addEventListener(type, fn) { this[type] = fn; } }) };
+  const c = vm.createContext({ document, location: { protocol: 'https:', hostname: 'school.blackboard.com', pathname: '/ultra/course' },
+    GZ_BUILT_IN: require('../../extension/content/defaults.js').GZ_BUILT_IN, chrome: { runtime: { getURL: (f) => f } },
+    setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout() {}, notUltra: false, links: [], ultra: true, SHEETS: [1, 2, 3, 4],
+    observer: {}, timer: 0, full: false, flush() {}, tintKey() {}, tinted: undefined });
+  vm.runInContext(source('content/content-ultra.js'), c);
+  links[0].onerror();
+  const src = source('content/content.js'), a = src.indexOf('  // A sweep run before'), b = src.indexOf('    applySettings();', a);
+  vm.runInContext(src.slice(a, b) + '\n}; enable();', c);
+  for (const link of links.slice(1)) { link.sheet = {}; link.onload(); link.load(); }
+  assert.ok(c.full, 'sweep again with the three sheets that loaded');
+});
+
 const dashboardFixture = () => {
   const src = source('content/content-ultra.js'), a = Math.max(src.indexOf('  const navRoots ='), src.indexOf('  const renamed =')), b = src.indexOf('  const paintNav =', a);
   const attrs = new Map(), classes = new Set(), text = { nodeType: 3, data: 'Institution page' }, wrapper = { text };

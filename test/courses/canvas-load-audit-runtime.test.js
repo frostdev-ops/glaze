@@ -498,6 +498,18 @@ test('Glaze sheets that come in one by one after the sweep began bring one full 
   assert.equal(reads(), 1, 'one pass with all of them in');
 });
 
+test('a stalled sheet cannot indefinitely suppress repainting with the sheets already loaded', async () => {
+  const p = await boot(), el = new p.El();
+  p.body.append(el); p.events.length = 0;
+  const links = p.sheets();
+  for (const l of links.slice(0, -1)) p.fireOn(l, 'load');
+  await p.advance(5000);
+  const reads = () => p.events.filter(([kind, node]) => kind === 'style' && node === el).length;
+  assert.equal(reads(), 1, 'apply the available sheets after the load stalls');
+  p.fireOn(links.at(-1), 'load'); await p.advance(5000);
+  assert.equal(reads(), 2, 'a late recovery still repaints');
+});
+
 test('the sweep writes nothing into the editor\'s frame; Canvas\'s takes the palette from its own page feature, Moodle\'s stays white', async () => {
   // The owner chose to theme Canvas's typing area (2026-11-09): courses/page/rce-ink.js does it, with an author's dark colours
   // lifted and highlights kept readable (test/courses/rce-ink.test.js). The sweep itself still leaves the frame alone.
