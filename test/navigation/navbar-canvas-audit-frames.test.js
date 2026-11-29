@@ -178,24 +178,28 @@ test('same-document course-frame navigation refreshes the navbar course menu', (
   assert.equal(h.counts().synced, 1, 'the visible course menu must follow the frame route');
 });
 
-test("a course frame's readiness poll stops while the tab is hidden and goes on when it is shown", () => {
-  const timers = [], heard = new Map();
-  const doc = { hidden: false, addEventListener: (t, f) => heard.set(t, f), removeEventListener: (t, f) => { if (heard.get(t) === f) heard.delete(t); } };
-  let now = 0;
-  let polls = 0;
+test("a hidden frame resumes through the tab controller's listener and releases it on teardown", () => {
+  const timers = [], listeners = new Set();
+  const doc = { hidden: false, get visibilityState() { return this.hidden ? 'hidden' : 'visible'; },
+    addEventListener(type, fn) { if (type === 'visibilitychange') listeners.add(fn); },
+    removeEventListener(type, fn) { if (type === 'visibilitychange') listeners.delete(fn); } };
+  let now = 0, polls = 0;
   const frame = { el: { get contentDocument() { polls++; return null; } } };
-  const watch = vm.runInNewContext(part('  const watch = (cid, f)', '  const open = (cid, url)') + '\nwatch;', {
-    L, PAGE: 'page', frames: new Map([['12', frame]]), location: { origin }, ctx: { site: 'canvas' }, document: doc, performance: { now: () => now },
-    MutationObserver: class { observe() {} disconnect() {} }, clearTimeout: (id) => { timers[id - 1] = null; }, setTimeout: (fn, ms) => timers.push({ fn, ms }),
-    showing: '', waiting: '', loading: () => false, canvasContent: () => false, hoist() {}, slowFrame() {},
+  const frames = new Map([['12', frame]]);
+  const source = part('  const watch = (cid, f)', '  const open = (cid, url)') + part('  const onVisibility =', '  const start =');
+  const api = vm.runInNewContext(source + '\n({watch, listen});', {
+    L, PAGE: 'page', frames, location: { origin }, ctx: { site: 'canvas' }, document: doc, performance: { now: () => now },
+    clearTimeout() {}, setTimeout: (fn) => timers.push(fn), showing: '', waiting: '', framed: '', preview: false,
+    onScroll() {}, onLeave() {}, onCourseLink() {}, onPress() {}, onPop() {}, onHide() {}, onShow() {}, onResize() {},
+    addEventListener() {}, removeEventListener() {}, nudge() {}, navWatch: null, chrome: { runtime: {} },
   });
-  watch('12', frame);
-  const pending = () => timers.filter(Boolean);
-  assert.equal(pending().length, 1, 'it polls while the frame loads');
-  doc.hidden = true; now += 50; pending()[0].fn(); timers.length = 0;
-  assert.equal(polls, 1, 'a timeout queued before hiding must suspend before inspecting the frame');
-  assert.equal(pending().length, 0, 'no poll while hidden');
-  doc.hidden = false; now += 60000; heard.get('visibilitychange')();
-  assert.equal(pending().length, 1, 'shown again: it polls again');
-  assert.equal(heard.has('visibilitychange'), false, 'and stops listening');
+  api.listen(true); api.watch('12', frame);
+  doc.hidden = true; now += 50; timers.shift()();
+  assert.equal(polls, 1, 'the suspended timeout skips the frame');
+  assert.equal(timers.length, 0);
+  doc.hidden = false; now += 60000; for (const fn of [...listeners]) fn();
+  assert.equal(timers.length, 1, 'shown again: it polls again');
+  doc.hidden = true; timers.shift()();
+  api.listen(false); frames.clear(); // teardown while the readiness check is suspended
+  assert.equal(listeners.size, 0, 'no hidden frame retained by the page');
 });
