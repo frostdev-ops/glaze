@@ -50,10 +50,17 @@ test('a cold start listens to no tab or window event, in Chrome and in Safari, w
     'landed:5': 1, 'settingsFrame:5': { frameId: 2 }, 'papersFrame:5': { frameId: 4 }, 'settingsAction:6': { action: { kind: 'code', code: 'x' }, until: Date.now() + 60000 } };
   for (const base of ['chrome-extension://x/', 'safari-web-extension://x/']) {
     for (const session of [{}, left]) {
-      const w = env({ windows: true, base, store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: structuredClone(session) } });
+      const why = `${base} ${Object.keys(session).length ? 'after a previous worker' : 'fresh'}`;
+      const w = env({ windows: true, base, open: new Set([1]), store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: structuredClone(session) } });
+      assert.deepEqual(listening(w, w.lists), {}, why);
       await w.settle();
-      assert.deepEqual(listening(w, w.lists), {}, `${base} ${Object.keys(session).length ? 'after a previous worker' : 'fresh'}`);
+      assert.deepEqual(listening(w, w.lists), {}, `${why}, its tabs closed`);
     }
+    // A Settings or Documents frame still claimed in an open tab: its tab's closing is listened for once the session is read.
+    const w = env({ windows: true, base, open: new Set([5]), store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: structuredClone(left) } });
+    assert.deepEqual(listening(w, w.lists), {});
+    await w.settle();
+    assert.deepEqual(listening(w, w.lists), { 'tabs.onRemoved': 1 }, base);
   }
 });
 
@@ -92,26 +99,29 @@ test("Settings' one-time actions need no tab listener: an expired one goes when 
   assert.deepEqual(Object.keys(w.store.session).filter((k) => k.startsWith('settingsAction:')).sort(), ['settingsAction:60', 'settingsAction:8']);
 });
 
-test("a claimed frame's and a landing's session keys need no tab listener: a closed tab's go on the next claim", async () => {
-  const w = env({ store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] },
+test("a claimed frame listens for its tab closing only while one is held; one closed unheard goes at the next read of the tabs", async () => {
+  const open = new Set([5, 9]);
+  const w = env({ open, store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] },
     session: { 'settingsFrame:5': { frameId: 2 }, 'papersFrame:6': { frameId: 4 }, 'landed:6': 1, 'landed:9': 1, 'ultraMine:x': 1 } } });
-  w.context.chrome.tabs.query = async () => [{ id: 5 }, { id: 9 }];
   await w.settle();
   const FRAMED = vm.runInContext('FRAMED', w.context);
-  assert.equal(FRAMED.papers.has(6), true, 'read back from the session as today');
+  assert.equal(FRAMED.settings.has(5), true, 'read back from the session');
+  assert.equal(FRAMED.papers.has(6), false, 'tab 6 closed while no worker listened');
+  assert.equal('papersFrame:6' in w.store.session, false);
+  assert.deepEqual(listening(w, w.lists), { 'tabs.onRemoved': 1 }, 'a claim is held');
   await vm.runInContext('claimFrame', w.context)({ id: 'glaze', frameId: 3, documentId: 'd', url: `${EXT}/options.html`, tab: { id: 9 } });
   await w.settle();
-  assert.deepEqual(listening(w, w.lists), {});
-  assert.deepEqual(Object.keys(w.store.session).sort(), ['landed:9', 'settingsFrame:5', 'settingsFrame:9', 'ultraMine:x']);
-  assert.equal(FRAMED.papers.has(6), false);
-  assert.equal(FRAMED.settings.has(5), true);
+  assert.deepEqual(Object.keys(w.store.session).sort(), ['landed:9', 'settingsFrame:5', 'settingsFrame:9', 'ultraMine:x'], "a landing's marker of a closed tab goes at the next claim");
+  for (const id of [5, 9]) { open.delete(id); for (const f of [...w.removed]) f(id); }
+  await w.settle();
+  assert.equal(FRAMED.settings.size + FRAMED.papers.size, 0);
+  assert.deepEqual(listening(w, w.lists), {}, 'no claim left');
+  assert.deepEqual(Object.keys(w.store.session), ['ultraMine:x']);
   // A tab list without the claiming tab is not trusted to prune anything.
-  w.context.chrome.tabs.query = async () => [];
   w.store.session['landed:1'] = 1;
   await vm.runInContext('claimFrame', w.context)({ id: 'glaze', frameId: 3, documentId: 'e', url: `${EXT}/options.html`, tab: { id: 9 } });
   await w.settle();
   assert.equal(w.store.session['landed:1'], 1);
-  assert.equal(FRAMED.settings.has(5), true);
 });
 
 test("a Notes share panel's tickets and ports listen for their tab closing only while one is held", async () => {

@@ -3,7 +3,7 @@
 // all of sync. Pass a previous run's `store` to restart the worker over the same storage, and `globals` for more of the
 // worker's own (indexedDB). chrome.permissions answers as
 // the browser would for the manifest's hosts plus `grants` (a Set the test may change); `revoked` takes required hosts
-// away, as Firefox lets a student do. `perms` records what was requested and removed; `registered`, the content scripts.
+// away, as Firefox lets a student do. `open`: the ids of the tabs the browser lists (a Set the test may change). `perms` records what was requested and removed; `registered`, the content scripts.
 // `base` is the extension's own address (safari-web-extension://x/ runs it as Safari's). Tab events add and remove listeners as
 // the browser's do; `before(context)` may change the context before the worker runs.
 const fs = require('node:fs');
@@ -21,7 +21,7 @@ const covers = (p, want) => {
   const host = a[2] === '*' || a[2] === b[2] || (a[2].startsWith('*.') && (b[2] === a[2].slice(2) || b[2].endsWith(a[2].slice(1))));
   return (a[1] === '*' ? /^https?$/.test(b[1]) : a[1] === b[1]) && host && (!a[3] || a[3] === b[3]);
 };
-module.exports = ({ store = { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: {} }, session = true, sessionArea, fetch, grants = new Set(), revoked = [], manifest: edit, globals = {}, background = read('background/background.js'), base = 'chrome-extension://x/', before } = {}) => {
+module.exports = ({ store = { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: {} }, session = true, sessionArea, fetch, grants = new Set(), revoked = [], manifest: edit, globals = {}, background = read('background/background.js'), base = 'chrome-extension://x/', before, open = new Set() } = {}) => {
   const manifest = JSON.parse(read('manifest.json'));
   if (edit) edit(manifest);
   const perms = { requested: [], removed: [], added: [], gone: [] };
@@ -57,7 +57,7 @@ module.exports = ({ store = { sync: { version: 2, enabled: true, enhance: {} }, 
       runtime: { id: 'glaze', getURL: (f = '') => `${base}${f}`, getManifest: () => manifest,
         onMessage: { addListener: (f) => listeners.push(f) }, onInstalled: { addListener: (f) => installed.push(f) }, onStartup: { addListener: (f) => startup.push(f) },
         onConnect: { addListener: (f) => connects.push(f) } },
-      tabs: { onRemoved: event(removed), onUpdated: event(updated), onReplaced: event(replaced), query: async () => [] },
+      tabs: { onRemoved: event(removed), onUpdated: event(updated), onReplaced: event(replaced), query: async () => [...open].map((id) => ({ id })) },
       storage: { ...(session && { session: sessionArea || area(store.session, 'session') }), local: area(store.local, 'local'), sync: area(store.sync, 'sync'), onChanged: { addListener: (f) => changed.push(f) } },
       permissions,
       scripting: { getRegisteredContentScripts: async () => [...registered.values()], registerContentScripts: async (l) => { for (const x of l) registered.set(x.id, x); },
