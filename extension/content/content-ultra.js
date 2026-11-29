@@ -798,16 +798,22 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
 // drops it where Glaze is off or the site isn't approved. A day-old one is renewed; a fortnight-old or future one isn't believed.
 GZ_SITE_ULTRA.hint = (() => {
   const KEY = 'gz-ultra-hint', DAY = 864e5;
-  const age = () => { try { const at = Number(localStorage.getItem(KEY)); return at > 0 ? Date.now() - at : NaN; } catch { return NaN; } };
+  const fresh = (limit = 14 * DAY) => {
+    try {
+      const at = Number(localStorage.getItem(KEY)), age = Date.now() - at;
+      return at > 0 && age >= 0 && age < limit;
+    } catch { return false; }
+  };
   return {
-    fresh: () => { const a = age(); return a >= 0 && a < 14 * DAY; },
-    write: () => { try { if (window.top === window && location.protocol === 'https:' && !GZ_BUILT_IN('ultra', location) && !(age() >= 0 && age() < DAY)) localStorage.setItem(KEY, Date.now()); } catch { /* refused */ } },
+    fresh,
+    write: () => { try { if (window.top === window && location.protocol === 'https:' && !GZ_BUILT_IN('ultra', location) && !fresh(DAY)) localStorage.setItem(KEY, Date.now()); } catch { /* refused */ } },
     clear: () => { try { localStorage.removeItem(KEY); } catch { /* refused */ } },
   };
 })();
 
 // Known Ultra entry (or a school's own host themed before): arm before asynchronous head detection lets the parser reach <body>.
-if (/html/.test(document.contentType) && !document.body && (GZ_BUILT_IN('ultra', location) || GZ_SITE_ULTRA.hint.fresh()) && /^\/ultra(?:\/|$)/.test(location.pathname) && !GZ_SITE_ULTRA.sheets) {
+if (/html/.test(document.contentType) && !document.body && !GZ_SITE_ULTRA.sheets && location.protocol === 'https:'
+  && /^\/ultra(?:\/|$)/.test(location.pathname) && (GZ_BUILT_IN('ultra', location) || GZ_SITE_ULTRA.hint.fresh())) {
   GZ_SITE_ULTRA.sheets = ['content/theme.css', 'content/motion.css', 'content/extras.css', 'core/page/apps.css'].map((f) => {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = chrome.runtime.getURL(f);
     l.setAttribute('blocking', 'render');
