@@ -84,9 +84,9 @@ test("out wandering, the pet stops looking for open panels while the tab is hidd
   W.mount(stage, { key: 'pet:https://x.test/1', data: P.view({ wander: true, earned: { 'work:assignment:1': 20 } }), t: (k) => k, save: async () => ({ ok: true }) });
   run(1000);
   assert.ok(asked > 0, 'it looks while shown');
+  const before = asked;
   doc.hidden = true; doc.visibilityState = 'hidden';
   for (const [type, f] of heard) if (type === 'visibilitychange') f({ type });
-  run(500); const before = asked;
   run(60000);
   assert.equal(asked, before, 'no look while hidden');
   doc.hidden = false; doc.visibilityState = 'visible';
