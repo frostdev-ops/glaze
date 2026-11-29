@@ -109,6 +109,9 @@ $('#news-close').addEventListener('click', () => { $('#news').hidden = true; fin
 
 GZ_UI.load().then((s) => {
   const frame = $('#preview'), backdrop = $('#backdrop');
+  // Both previews are whole pages, most of this one's requests: they start once the first panel has painted (data-src is the page each loads).
+  let previewsOn = false;
+  const startPreviews = () => { previewsOn = true; for (const f of [frame, backdrop]) f.src = f.dataset.src; };
   let navItems = GZ_NAV.clean(), navbarEditor = null;
   // A pasted theme code shows in the preview until it is used or cancelled.
   let offer = null;
@@ -155,7 +158,7 @@ GZ_UI.load().then((s) => {
     $('#preview-site').value = site; $('#preview-page').value = page;
     for (const option of $('#preview-page').options) option.disabled = !supportedPages[site].includes(option.value);
     $('#nav-preview-control').hidden = site !== 'ultra';
-    if (reload) frame.contentWindow.location.replace(chrome.runtime.getURL(`preview.html?site=${site}`));
+    if (reload) { const url = chrome.runtime.getURL(`preview.html?site=${site}`); if (previewsOn) frame.contentWindow?.location.replace(url); else frame.dataset.src = url; }
     frame.title = t('Live preview: {site}, {page}', { site: $('#preview-site').selectedOptions[0].textContent, page: $('#preview-page').selectedOptions[0].textContent });
     preview();
   };
@@ -1873,4 +1876,5 @@ GZ_UI.load().then((s) => {
   $('#report-link').href = GZ_WIDGETS.feedback({ version: chrome.runtime.getManifest().version, ua: navigator.userAgent, lang: navigator.language });
 
   fill();
+  requestAnimationFrame(() => setTimeout(startPreviews));
 });
