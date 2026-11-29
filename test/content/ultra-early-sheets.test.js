@@ -14,11 +14,11 @@ const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 
 // hint: what the origin's localStorage holds under the hint's key (undefined: nothing); storage: false = localStorage refuses.
 const DAY = 864e5, KEY = 'gz-ultra-hint';
-const load = ({ origin = 'https://bb.school.edu', hint, body = false, storage = true, pathname = '/ultra/grades', session } = {}) => {
+const load = ({ origin = 'https://bb.school.edu', hint, body = false, storage = true, pathname = '/ultra/grades', session, now } = {}) => {
   const links = [], store = new Map(hint === undefined ? [] : [[KEY, hint]]);
   const html = { appendChild: (l) => links.push(l) };
   const c = vm.createContext({
-    URL, Date, Number, location: new URL(origin + pathname),
+    URL, Date: now === undefined ? Date : { now: () => now }, Number, location: new URL(origin + pathname),
     document: { contentType: 'text/html', body: body ? {} : null, head: null, documentElement: html,
       createElement: () => { const a = new Map(); return { setAttribute: (k, v) => a.set(k, v), removeAttribute: (k) => a.delete(k), attrs: a }; } },
     chrome: { runtime: { getURL: (f) => `chrome-extension://glaze/${f}` } },
@@ -53,6 +53,15 @@ test('a school\'s own host arms them when Glaze themed it there before, in any t
   assert.deepEqual(arm({ hint: ago(1000), body: true }), [], 'the body already in: too late to block the first paint');
   assert.deepEqual(arm({ hint: ago(1000), pathname: '/webapps/portal' }), [], 'not an Ultra page');
   assert.deepEqual(arm({ session: JSON.stringify({ enabled: true }) }), [], 'this tab\'s kept copy no longer arms on its own');
+});
+
+test('the two-week hint window starts at its timestamp and excludes its expiry', () => {
+  const now = Date.UTC(2026, 10, 29);
+  const atAge = (age) => arm({ now, hint: String(now - age) });
+  assert.deepEqual(atAge(-1), []);
+  assert.deepEqual(atAge(0), SHEETS);
+  assert.deepEqual(atAge(14 * DAY - 1), SHEETS);
+  assert.deepEqual(atAge(14 * DAY), []);
 });
 
 test('the hint is written with the first paint, kept fresh once a day, and never on Blackboard\'s own hosts', () => {
