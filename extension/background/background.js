@@ -4135,7 +4135,7 @@ const openGoogle = () => {
         shut: (tab) => chrome.tabs.remove(tab),
         back: () => chrome.runtime.getURL(PICKED_PAGE),
         hold: chrome.storage.session
-          ? { get: async () => pickWatched((await chrome.storage.session.get('googlePick')).googlePick || null, true), set: (v) => { pickWatched(v); return v ? chrome.storage.session.set({ googlePick: v }) : chrome.storage.session.remove('googlePick'); } }
+          ? { get: async () => pickWatched((await chrome.storage.session.get('googlePick')).googlePick || null, true), set: savePick }
           : undefined,
       }),
       // Calendar sync signs in with Chrome's own client: a Drive connection through it shares Chrome's cache and identity
@@ -4174,16 +4174,29 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   return true;
 });
 // Only while a pick is under way. A worker woken later listens again at its first read, and a tab that closed meanwhile is a cancel.
+let pickTab = null;
 const pickWatch = tabWatch('onRemoved', (tab) => {
-  if (!chrome.storage.session) return;
-  chrome.storage.session.get('googlePick').then((r) => { if (r.googlePick?.tab === tab) return openGoogle().closed(tab); }).catch(() => {});
+  if (tab === pickTab) openGoogle().closed(tab).catch(() => {});
 });
-let pickWatching = false;
 const pickWatched = (p, read = false) => {
-  const want = !!p && !p.done && Number.isInteger(p.tab);
-  if (read && want && !pickWatching) Promise.resolve().then(() => chrome.tabs.get(p.tab)).catch(() => openGoogle().closed(p.tab)).catch(() => {});
-  pickWatching = want; pickWatch(want);
+  const tab = p && !p.done && Number.isInteger(p.tab) ? p.tab : null;
+  if (read && tab !== null && tab !== pickTab) chrome.tabs.get(tab).catch(() => openGoogle().closed(tab)).catch(() => {});
+  pickTab = tab;
+  pickWatch(tab !== null);
   return p;
+};
+const savePick = async (p) => {
+  const previous = pickTab;
+  // closed() runs on the same Picker queue, after the hold write. Capture the event as soon as the tab is known.
+  if (p && !p.done) pickWatched(p);
+  try {
+    if (p) await chrome.storage.session.set({ googlePick: p });
+    else await chrome.storage.session.remove('googlePick');
+  } catch (e) {
+    pickWatched({ tab: previous });
+    throw e;
+  }
+  pickWatched(p);
 };
 // Google Drive's files (documents/drive.js): From Google Drive and Save to Google Drive on Documents and Writer, with the token
 // above. The pages the paper store answers ask (glaze:writerPapers): writer.html, and papers.html, framed once its document
