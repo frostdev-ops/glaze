@@ -944,6 +944,20 @@ test('a provisional Ultra page that rejects its theme also loses the hint', asyn
   assert.equal(p.hint(), null, 'the settings read must respect the rejected theme');
 });
 
+test('a late body check clears an already confirmed first-paint hint', async () => {
+  const origin = 'https://bb.school.edu', p = ultraPage({ origin, local: { ultra: [origin] } });
+  const doc = p.c.document, body = doc.body, listeners = [];
+  doc.body = null;
+  doc.addEventListener = (event, fn) => { if (event === 'DOMContentLoaded') listeners.push(fn); };
+  await settle();
+  assert.ok(p.hint());
+  doc.head.querySelector = () => null;
+  doc.body = body;
+  for (const fn of listeners) await fn();
+  assert.ok(p.early.every((sheet) => sheet.removed));
+  assert.equal(p.hint(), null);
+});
+
 // A local Canvas or Moodle (http on localhost or 127.0.0.1) has content.js only where Glaze holds that host, and the worker
 // lets it through on that grant alone (background/background.js approved): no list entry, as on the LMSs' own hosts. One rule,
 // the worker's held-grant policy, for both.
