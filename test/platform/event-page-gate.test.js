@@ -124,6 +124,25 @@ test('Drive builds a paper\'s .docx and a sheet\'s .xlsx in a page that loaded n
   assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), []);
 });
 
+test('a builder retries from the first missing prerequisite without running dependent scripts early', async () => {
+  const p = eventPage();
+  const head = p.ctx.document.head, append = head.append;
+  head.append = (el) => {
+    if (el.src.endsWith('/vendor/pm.js')) setImmediate(() => el.onerror());
+    else append(el);
+  };
+  const need = (...groups) => p.ctx.GZ_LAZY.need(...groups);
+  const failed = await Promise.allSettled([need('docx'), need('backup-papers')]);
+  assert.ok(failed.every((r) => r.status === 'rejected' && /vendor\/pm.js/.test(r.reason.message)));
+  await settle();
+  assert.ok(!p.ran.includes('writer/writer-schema.js'), 'the schema must not execute without ProseMirror');
+  head.append = append;
+  await Promise.all([need('docx'), need('backup-papers')]);
+  assert.equal(p.ran.filter((f) => f === 'writer/writer-schema.js').length, 1);
+  assert.ok(p.ctx.GZ_WRITER_SCHEMA.paper);
+  assert.deepEqual(p.logged.filter(([k]) => k === 'load'), []);
+});
+
 test('a backup restores papers in a page that loaded no Writer schema', async () => {
   const p = eventPage();
   await settle();
