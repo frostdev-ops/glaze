@@ -3362,7 +3362,7 @@ const mcpEnsure = async () => {
     for (const c of [...mcpConns.keys()]) mcpClose(c, 'stopped');
     return mcpLink ? mcpLink.stop() : null;
   }
-  if (globalThis.GZ_LAZY) await GZ_LAZY.need('@link');
+  if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@link');
   if (!mcpLink) {
     if (typeof GZ_AGENT_LINK === 'undefined') agentFiles();
     mcpLink = (() => {
@@ -3437,7 +3437,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
 });
 // At worker start: everything while it is on (the approval sweep and the kept connections run then), and the link.
 Promise.resolve().then(async () => {
-  if (await mcpOn() && await glazeOn()) { if (globalThis.GZ_LAZY) await GZ_LAZY.need('@mcp'); mcpCore(); }
+  if (await mcpOn() && await glazeOn()) { if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@mcp'); mcpCore(); }
   return mcpEnsure();
 }).catch(() => {});
 
@@ -4000,7 +4000,7 @@ if (SAFARI) {
   // Only a pick under way in that tab loads anything: nothing runs for someone who never picks.
   chrome.tabs?.onRemoved?.addListener((tab) => {
     if (!chrome.storage.session) return;
-    chrome.storage.session.get('googlePick').then(async (r) => { if (r.googlePick?.tab !== tab) return; if (globalThis.GZ_LAZY) await GZ_LAZY.need('google', 'drive'); return openGoogle().closed(tab); }).catch(() => {});
+    chrome.storage.session.get('googlePick').then(async (r) => { if (r.googlePick?.tab !== tab) return; if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('google', 'drive'); return openGoogle().closed(tab); }).catch(() => {});
   });
 }
 // Google Drive's files (documents/drive.js): From Google Drive and Save to Google Drive on Documents and Writer, with the token
@@ -4214,7 +4214,7 @@ const openDriveSync = () => {
 // Whether Sync is on, read as each trigger fires: nothing of it loads for someone who never turned it on.
 const driveSyncOn = async () => {
   if ((await chrome.storage.local.get('driveSync')).driveSync?.on !== true) return false;
-  if (globalThis.GZ_LAZY) await GZ_LAZY.need('@drive-sync');
+  if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@drive-sync');
   return googleLib().ON;
 };
 const driveSyncPoke = () => { driveSyncOn().then((on) => on && openDriveSync().poke()).catch((e) => console.warn('Sync to Google Drive:', e)); };
@@ -4237,7 +4237,7 @@ chrome.storage.onChanged.addListener((c, area) => {
   // is weighed by when it was made, not lost to an earlier one from another device.
   chrome.storage.local.get('driveSync').then(async ({ driveSync: st }) => {
     const on = st?.on === true;
-    if ((on || typeof st?.account === 'string') && globalThis.GZ_LAZY) await GZ_LAZY.need('@drive-sync');
+    if ((on || typeof st?.account === 'string') && globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@drive-sync');
     if (!(on || typeof st?.account === 'string') || !googleLib().ON) return; // nothing loads for someone never connected
     const sync = openDriveSync();
     if (on) for (const k of keys) await sync.touched(k.slice(12));
@@ -4252,7 +4252,7 @@ chrome.storage.onChanged.addListener((c, area) => {
   chrome.storage.local.get('driveSync').then(async ({ driveSync: st }) => {
     if (globalThis.GZ_LAZY) {
       if (st?.off === true) return;
-      await GZ_LAZY.need('@drive-sync');
+      if (GZ_LAZY.gated) await GZ_LAZY.need('@drive-sync');
     }
     if (!googleLib().ON || st?.off === true) return;
     // Reconnecting a different account must go through the existing binding check, never the explicit enable action.
