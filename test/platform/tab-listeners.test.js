@@ -655,3 +655,121 @@ test("a load completing elsewhere doesn't retire a seat whose document may come 
   assert.deepEqual(await report(w), { ok: true });
   assert.equal(await ask(w), 'allowed', "Writer's frame came back with its page");
 });
+
+// ---- the event page (Safari, Firefox) --------------------------------------------------------------------------------
+// WebKit keeps every listener type the page held when it unloaded, for good (a torn-down page never removes one), so an
+// event page adds no tabs.* or windows.* listener at any moment: what those listeners cleaned is checked at use instead.
+// `adds`: every tabs.* listener the page ever added, including one removed since.
+const eventPage = (more = {}) => {
+  const w = env({ ...more, globals: { ...fakeIDB(), document: {}, ...more.globals } });
+  w.adds = [];
+  for (const name of ['onRemoved', 'onUpdated', 'onReplaced']) {
+    const e = w.context.chrome.tabs[name], add = e.addListener;
+    e.addListener = (f) => { w.adds.push(name); add(f); };
+  }
+  return w;
+};
+const pageAi = (s = store()) => { const w = live(eventPage({ store: s })); w.page = ATTEMPT; return w; };
+const pageRestart = (w) => { const again = live(eventPage({ store: structuredClone(w.store) })); again.page = w.page; again.topDocument = w.topDocument; again.closed = new Set(w.closed); return again; };
+const until = async (fn, what, ms = 4000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+
+test('an event page never adds a tab or window listener: AI evidence, a Writer seat, a claimed frame, a restore, a Notes ticket, a pick, an Allow wait', async () => {
+  const KEY = 'notesIdx:https://school.instructure.com/5';
+  const canvas = 'https://school.instructure.com';
+  const lms = { id: 'glaze', frameId: 0, url: `${canvas}/courses/1`, origin: canvas, tab: { id: 9, url: `${canvas}/courses/1` } };
+  let made;
+  const globals = { GZ_SESSIONS: { make: () => ({ handle: async () => ({ ok: true }), connect: () => () => {}, stop() {}, changed() {} }) },
+    GZ_GOOGLE_CONFIG: {}, GZ_GOOGLE: { ON: true, flowOf: () => 'native', create: (e) => { made = e; return { picked: async () => ({ ok: false, why: 'pending' }), closed: async () => {} }; } } };
+  for (const base of ['chrome-extension://x/', 'safari-web-extension://x/']) {
+    const w = live(eventPage({ base, open: new Set([2, 5, 7, 9]), globals, store: { ...store(), session: { [`allow https://files.cdn.example.net/*`]: { until: Date.now() + 60000 } } } }));
+    w.page = ATTEMPT;
+    const none = (why) => { assert.deepEqual(listening(w, w.lists), {}, `${base} ${why}`); assert.deepEqual(w.adds, [], `${base} ${why}: never added`); };
+    await allowedOn(w); none('assignment evidence and a seat');
+    assert.deepEqual(await report(w, 'test'), { ok: true }); none('test evidence');
+    await vm.runInContext('claimFrame', w.context)({ id: 'glaze', frameId: 3, documentId: 'd', url: `${EXT}/options.html`, tab: { id: 9 } });
+    await w.settle(); none('a claimed frame');
+    await w.send({ type: 'glaze:backup', restore: {} }, editor);
+    w.context.GZ_BACKUP.scratch = async () => ({ get: async () => undefined, put: async () => {}, clear: async () => {}, close: () => {} });
+    assert.ok((await w.send({ type: 'glaze:backup', restore: { op: 'begin' } }, editor)).token); none('a restore');
+    const { ticket } = await w.send({ type: 'glaze:quick-ticket', key: KEY, note: '' }, lms);
+    assert.ok(ticket); none('a Notes ticket');
+    const { say } = w.connect('glaze:quick', { id: 'glaze', frameId: 4, url: `${EXT}/sharing/quick.html`, origin: EXT, tab: { id: 9 } });
+    say({ ticket }); await w.settle(); none('a Notes panel');
+    if (base.startsWith('safari')) {
+      await w.send({ type: 'glaze:google', op: 'picked', state: 's' }, { id: 'glaze', frameId: 0, url: `${base}writer.html`, tab: { id: 3 } });
+      await made.hold.set({ state: 's', tab: 41, sub: 'u', at: Date.now() }); none('a pick');
+    }
+    const zip = w.connect('canvas-zip', { id: 'glaze', url: `${canvas}/courses/1/modules`, origin: canvas, frameId: 0, tab: { id: 7 } });
+    zip.say({ type: 'file', url: 'https://files.cdn.example.net/file.pdf' });
+    await w.settle();
+    assert.equal(zip.port.posted.find((m) => m.type === 'ask')?.host, 'files.cdn.example.net');
+    none('an Allow wait');
+    zip.close();
+  }
+});
+
+test('on an event page, AI evidence is still refused after a URL change, a reload, a closed tab and an unload, with no tab event heard', async () => {
+  const w = pageAi();
+  await allowedOn(w);
+  w.page = OTHER;
+  assert.equal(await ask(w), 'attempt', 'another attempt in the same document');
+  w.page = ATTEMPT;
+  assert.equal(await ask(w), 'attempt', 'back on the attempt: it must be said again');
+  assert.deepEqual(await report(w), { ok: true });
+  w.page = ATTEMPT;
+  w.topDocument = 'reloaded';
+  assert.notEqual(await ask(w), 'allowed', 'a reload');
+  assert.deepEqual(await report(w, 'assignment', top(ATTEMPT, { documentId: 'reloaded' })), { ok: true });
+  assert.equal(await ask(w), 'hung up', "the writer's seat was the replaced document's");
+  const v = pageAi();
+  await allowedOn(v);
+  v.closed.add(5);
+  assert.equal(await ask(v), 'hung up', 'a closed or replaced tab');
+  const woken = pageRestart(v);
+  assert.equal(await ask(woken), 'hung up', 'woken after its tab closed');
+  assert.deepEqual([woken.store.session.aiAttempts, woken.store.session.aiHosts], [{}, {}]);
+  assert.deepEqual([...w.adds, ...v.adds, ...woken.adds], []);
+});
+
+test('on an event page, a restore whose tab closed unheard is ended by the next one that begins', async () => {
+  const w = eventPage();
+  w.context.chrome.tabs.get = async (id) => { if (id === 2) throw new Error(`No tab with id: ${id}`); return { id }; };
+  await w.send({ type: 'glaze:backup', restore: {} }, editor);
+  let cleared = 0, closed = 0;
+  w.context.GZ_BACKUP.scratch = async () => ({ get: async () => undefined, put: async () => {}, clear: async () => { cleared++; }, close: () => { closed++; } });
+  w.context.chrome.tabs.get = async (id) => ({ id });
+  const first = await w.send({ type: 'glaze:backup', restore: { op: 'begin' } }, editor);
+  assert.ok(first.token);
+  w.context.chrome.tabs.get = async (id) => { if (id === 2) throw new Error(`No tab with id: ${id}`); return { id }; };
+  const other = { ...editor, tab: { id: 12, url: `${EXT}/options.html` } };
+  const next = await w.send({ type: 'glaze:backup', restore: { op: 'begin' } }, other);
+  assert.ok(next.token, 'not busy: the closed tab\'s restore ended');
+  assert.ok(closed >= 1 && cleared >= 3);
+  assert.deepEqual(w.adds, []);
+});
+
+test("on an event page, Safari's pick whose tab closed is a cancel at the page's next read", async () => {
+  const base = 'safari-web-extension://x/', closed = [];
+  let made;
+  const globals = { GZ_GOOGLE_CONFIG: {}, GZ_GOOGLE: { ON: true, flowOf: () => 'native', create: (e) => { made = e; return { picked: async () => ({ ok: false, why: 'pending' }), closed: async (tab) => { closed.push(tab); } }; } } };
+  const w = eventPage({ base, globals });
+  w.context.chrome.tabs.get = async (id) => ({ id });
+  await w.send({ type: 'glaze:google', op: 'picked', state: 's' }, { id: 'glaze', frameId: 0, url: `${base}writer.html`, tab: { id: 3 } });
+  await made.hold.set({ state: 's', tab: 41, sub: 'u', at: Date.now() });
+  await made.hold.get();
+  await w.settle();
+  assert.deepEqual(closed, [], 'its tab is open');
+  w.context.chrome.tabs.get = async (id) => { throw new Error(`No tab with id: ${id}`); };
+  await made.hold.get();
+  await w.settle();
+  assert.deepEqual(closed, [41]);
+  assert.deepEqual(w.adds, []);
+});

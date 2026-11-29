@@ -97,8 +97,10 @@ test('Allow in its own tab: the same button, focused; its click asks the browser
 
 // ---- the worker ----------------------------------------------------------------------------------------------------------
 // `held`: the hosts the browser holds (a Set the test changes); `session`: storage.session as the worker left it.
-const worker = ({ held = new Set(), session = {} } = {}) => {
-  const listeners = [], connects = [], updated = [], replaced = [], removedListeners = [], created = [], removed = [], store = { local: {}, sync: {}, session: structuredClone(session) };
+// `page`: the background as an event page (Safari, Firefox), which listens to no tab event; a tab closed or removed is gone
+// from tabs.get either way.
+const worker = ({ held = new Set(), session = {}, page = false } = {}) => {
+  const listeners = [], connects = [], updated = [], replaced = [], removedListeners = [], created = [], removed = [], gone = new Set(), store = { local: {}, sync: {}, session: structuredClone(session) };
   let nextTab = 50;
   const area = (name) => ({
     get: async (k) => structuredClone(k == null ? store[name] : Object.fromEntries([].concat(k).filter((x) => x in store[name]).map((x) => [x, store[name][x]]))),
@@ -108,6 +110,7 @@ const worker = ({ held = new Set(), session = {} } = {}) => {
   const manifest = require('../../extension/manifest.json');
   const context = vm.createContext({
     URL, AbortController, console, setTimeout, clearTimeout, TextEncoder, TextDecoder, structuredClone, crypto: globalThis.crypto, atob, btoa, navigator: {},
+    ...(page && { document: {} }),
     importScripts: (...files) => { for (const f of files) vm.runInContext(read(path.join('background', f)), context, { filename: f }); },
     chrome: {
       runtime: {
@@ -117,10 +120,10 @@ const worker = ({ held = new Set(), session = {} } = {}) => {
       },
       permissions: { contains: async ({ origins }) => origins.every((o) => held.has(o)), onAdded: { addListener() {} }, onRemoved: { addListener() {} } },
       tabs: {
-        query: async () => [{ id: 7 }], get: async () => ({}),
+        query: async () => [{ id: 7 }], get: async (id) => { if (gone.has(id)) throw new Error(`No tab with id: ${id}`); return created.find((t) => t.id === id) || {}; },
         create: async (o) => { const tab = { id: nextTab++, ...plain(o) }; created.push(tab); return tab; },
         update: async (id, o) => Object.assign(created.find((t) => t.id === id), plain(o)),
-        remove: async (id) => { removed.push(id); for (const f of removedListeners) f(id, {}); },
+        remove: async (id) => { removed.push(id); gone.add(id); for (const f of removedListeners) f(id, {}); },
         onRemoved: { addListener: (f) => removedListeners.push(f) },
         onUpdated: { addListener: (f) => updated.push(f) }, onReplaced: { addListener: (f) => replaced.push(f) },
       },
@@ -141,7 +144,7 @@ const worker = ({ held = new Set(), session = {} } = {}) => {
     p.replied = () => (done ? got : 'pending');
     return p;
   };
-  const closeTab = (id) => { for (const f of removedListeners) f(id, {}); };
+  const closeTab = (id) => { gone.add(id); for (const f of removedListeners) f(id, {}); };
   const download = async (tab = 7, host = CDN) => {
     const incoming = [], gone = [], posted = [];
     const p = { name: 'canvas-zip', sender: { id: ID, url: 'https://school.instructure.com/courses/1/modules', frameId: 0, tab: { id: tab } },
@@ -151,7 +154,7 @@ const worker = ({ held = new Set(), session = {} } = {}) => {
     await settle();
     return { ticket: posted.find((m) => m.type === 'ask')?.ticket, close: () => gone.forEach((f) => f()), posted };
   };
-  return { send, created, removed, closeTab, store, held, download, updated, replaced };
+  return { send, created, removed, closeTab, store, held, download, updated, replaced, listening: () => removedListeners.length + updated.length + replaced.length };
 };
 // The Allow frame in tab 7's school page, and the tab the worker opens (id 50).
 const frameSender = (more = {}) => ({ id: ID, url: ALLOW, origin: EXT, frameId: 3, tab: { id: 7, index: 2, url: 'https://school.instructure.com/courses/1/modules' }, ...more });
@@ -459,4 +462,41 @@ test('review: two Download alls answer only their own waits, including on the sa
   assert.equal(first.replied(), 'pending');
   w.closeTab(50);
   assert.deepEqual(await first, { ok: false });
+});
+
+// An event page (Safari, Firefox) adds no tab listener (test/platform/tab-listeners.test.js): the worker looks at the Allow tab
+// itself while the frame waits.
+const until = async (fn, what, ms = 4000) => {
+  const end = Date.now() + ms;
+  for (;;) {
+    const v = await fn();
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise((r) => setTimeout(r, 10));
+  }
+};
+test('event page: the Allow tab closed, sent elsewhere or reloaded without an answer is a no, with no tab listener', async () => {
+  for (const end of ['close', 'navigate', 'reload']) {
+    const w = worker({ session: askedByDownload(), page: true });
+    const r = w.send(await startAsk(w), frameSender());
+    await settle();
+    assert.equal((await initTab(w)).ok, true);
+    if (end === 'close') w.closeTab(50);
+    else if (end === 'navigate') w.created.find((t) => t.id === 50).url = 'https://example.com/';
+    else assert.equal((await w.send({ type: 'glaze:allow-init', host: CDN }, tabSender({ documentId: 'reloaded' }))).ok, false);
+    await until(() => r.replied() !== 'pending', `the frame's answer after a ${end}`);
+    assert.deepEqual(await r, { ok: false }, end);
+    assert.equal(w.listening(), 0, end);
+  }
+  // Open and showing the page, the tab keeps the frame waiting; its answer still goes through.
+  const w = worker({ session: askedByDownload(), page: true });
+  const r = w.send(await startAsk(w), frameSender());
+  await settle();
+  await initTab(w);
+  await new Promise((ok) => setTimeout(ok, 1200));
+  assert.equal(r.replied(), 'pending');
+  w.held.add(PATTERN);
+  assert.deepEqual(await w.send(answer, tabSender()), { ok: true });
+  assert.deepEqual(await r, { ok: true });
+  assert.equal(w.listening(), 0);
 });
