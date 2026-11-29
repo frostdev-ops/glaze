@@ -131,6 +131,18 @@ test('each card shows its pointer: a set\'s arrow and hand, the system\'s drawn,
   assert.equal(bare.ids['pointer-anim-look'].textContent, 'This Look has no pointer animation.');
 });
 
+test('a set\'s pictures load when its card is on screen, not when Settings opens', async () => {
+  const e = editor(settings());
+  await tick();
+  let sets = 0;
+  for (const c of e.cards()) {
+    const stage = c.children.find((x) => x.className === 'pt-stage');
+    for (const img of stage.children.filter((x) => x.tagName === 'IMG' && !x.src.startsWith('data:'))) { sets++; assert.equal(img.loading, 'lazy', img.src); }
+  }
+  assert.ok(sets >= 2 * Object.keys(L.CURSORS).length, 'every set\'s arrow and hand');
+  assert.match(read('settings/editor-pointer.js'), /el\('img', \{ loading: 'lazy', src, alt: ''/, 'loading is set before src, which starts the fetch');
+});
+
 test('choosing a card saves the student\'s setting alone and shows it in the preview; the Look stays as it was', async () => {
   const s = settings(), look = structuredClone(s.parts);
   const e = editor(s);
