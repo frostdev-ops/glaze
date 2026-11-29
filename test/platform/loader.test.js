@@ -396,3 +396,31 @@ test('a result naming a different document cannot seed the requested document’
   assert.equal((await w.send(load, sender)).ok, true);
   assert.deepEqual(w.injected[1].files, [...NAV_LIBS, 'navigation/page/nav.js']);
 });
+
+test('concurrent feature loads share an added library in one document and leave unrelated loads free', async () => {
+  let release;
+  const w = worker(async (o) => {
+    if (o.files.includes('core/page/widgets.js')) await new Promise((resolve) => { release = resolve; });
+    return [{ result: true }];
+  });
+  const load = (file, documentId = 'A') => w.send({ type: 'glaze:load', files: [file] }, { ...tab(), documentId });
+  await load('core/page/widgets.js');
+  await load('planner/page/todo.js');
+  await load('core/zip.js');
+  await load('planner/page/reminders.js', 'B');
+  const early = w.injected.map((call) => call.files);
+  release();
+  await settle();
+  assert.deepEqual(early, [
+    ['core/motion.js', 'core/page/widgets.js'], ['core/zip.js'], ['core/motion.js', 'planner/page/reminders.js'],
+  ]);
+  assert.deepEqual(w.injected.at(-1).files, ['planner/page/todo.js']);
+});
+
+test('a Safari reply without a result leaves libraries available for the next feature to request', async () => {
+  const w = worker(async () => [], 'safari-web-extension:');
+  const send = (file) => w.send({ type: 'glaze:load', files: [file] }, { ...tab(), documentId: 'A' });
+  assert.equal((await send('core/page/widgets.js')).ok, true);
+  assert.equal((await send('planner/page/todo.js')).ok, true);
+  assert.deepEqual(w.injected.at(-1).files, ['core/motion.js', 'planner/page/todo.js']);
+});
