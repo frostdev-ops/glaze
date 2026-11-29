@@ -236,13 +236,21 @@ test('E1 Ultra preview carries the chosen course color and nickname without savi
   const preview = source.slice(source.indexOf('  const preview = () => {') + '  const preview = '.length, source.indexOf('\n  const contextPreview =')).replace(/;\s*$/, '');
   const state = D.GZ_SANITIZE({ courses: { tint: true, tinted: ['_1_1'], names: { '_1_1': 'My course' }, colors: { '_1_1': '#c03050' } } });
   const offer = D.GZ_SANITIZE({ ...state, courses: { ...state.courses, colors: { '_1_1': '#20a080' } } });
-  const name = {}, section = { style: {}, querySelector: () => name }, messages = [];
+  const name = {}, section = { style: {}, querySelector: () => name }, messages = [], panel = [];
   const context = vm.createContext({ s: state, offer: null, courses: { '_1_1': { name: 'Original course', slot: '2' }, '_2_1': { name: 'Other course', slot: '2' } },
     frame: { contentDocument: { querySelector: () => section }, contentWindow: { postMessage: (m) => messages.push(m) } },
     $: (selector) => ({ value: selector === '#preview-size' ? 'desktop' : 'current' }), location: { origin: 'chrome-extension://fixture' },
-    previewSite: 'ultra', previewPage: 'outline', previewCourse: '', renderNav() {}, renderContrast() {}, sizePreview() {}, paintBackdrop() {}, previewItems: () => ({}),
+    previewsOn: false, previewSite: 'ultra', previewPage: 'outline', previewCourse: '',
+    renderNav: () => panel.push('nav'), renderContrast: () => panel.push('contrast'), sizePreview: () => panel.push('size'),
+    paintBackdrop: () => panel.push('backdrop'), previewItems: () => ({}),
     GZ_COURSE_VARS: D.GZ_COURSE_VARS, GZ_COURSE_COLORS: D.GZ_COURSE_COLORS, GZ_COURSE_LOOK: D.GZ_COURSE_LOOK, GZ_COURSE_LOOK_ID: D.GZ_COURSE_LOOK_ID, GZ_COURSE_TINTED: D.GZ_COURSE_TINTED, GZ_LOOK_PARTS: require('../../extension/looks/lookset.js'), catalog: require('../../extension/looks/looks.js').list(),
   });
+  vm.runInContext(`(${preview})()`, context);
+  const navUpdate = source.slice(source.indexOf('  const showNavPreview = '), source.indexOf('  const writeNavItems = '));
+  vm.runInContext(`${navUpdate}\nshowNavPreview()`, context);
+  assert.equal(messages.length, 0, 'no settings or navigation data should be cloned into a blank frame');
+  assert.deepEqual(panel.sort(), ['contrast', 'nav', 'size'], 'the Settings panel is drawn before the frames start');
+  context.previewsOn = true;
   vm.runInContext(`(${preview})()`, context);
   assert.equal(section.className, 'course course-color-2'); assert.equal(name.textContent, 'My course');
   assert.ok(section.style.cssText.includes('#c03050'));
