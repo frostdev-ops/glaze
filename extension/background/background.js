@@ -867,11 +867,19 @@ BROKER.backup = (() => {
       if (pending && Date.now() - pending.at > 10 * 60e3) await close();
       if (r.op === 'begin') {
         if (pending) return { ok: false, error: 'busy' };
-        const disk = await GZ_BACKUP.scratch();
-        await disk.clear();
-        pending = { disk, owner, tab: sender.tab?.id, token: crypto.randomUUID(), at: Date.now(), count: 0, size: 0 };
+        const tab = sender.tab?.id;
         watch(true);
-        return { ok: true, token: pending.token };
+        let disk;
+        try {
+          // The request may have waited in the broker queue while the tab closed.
+          if (Number.isInteger(tab) && chrome.tabs?.get) await chrome.tabs.get(tab);
+          disk = await GZ_BACKUP.scratch();
+          await disk.clear();
+          pending = { disk, owner, tab, token: crypto.randomUUID(), at: Date.now(), count: 0, size: 0 };
+          return { ok: true, token: pending.token };
+        } finally {
+          if (!pending) { watch(false); disk?.close(); }
+        }
       }
       if (!pending || r.token !== pending.token || owner !== pending.owner) return { ok: false, error: 'bad' };
       const p = pending;
