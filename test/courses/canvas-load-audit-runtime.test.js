@@ -368,25 +368,26 @@ test('an unrelated Canvas mutation does not rescan every dashboard card and plan
   assert.equal(scans.length, 0, `${scans.length} whole-document color scans for a Glaze widget style mutation`);
 });
 
-test('Canvas applies the 20000-element sweep cap to an added subtree', async () => {
-  const p = await boot(), root = new p.El(); p.body.append(root);
-  for (let i = 0; i < 20001; i++) root.append(new p.El());
-  p.events.length = 0; p.sweep().deliver([added(p, [root])]); await p.advance(150);
-  const styles = p.events.filter(([kind]) => kind === 'style').length;
-  const geometry = p.events.filter(([kind]) => kind === 'layout').length;
-  assert.ok(styles <= 20000 && geometry <= 20000, `added subtree bypassed MAX_FULL: ${styles} style reads and ${geometry} geometry reads`);
-});
-
 // Reads cost time here (READ_MS each), so a slice's reads can be told apart: one slice is the reads of one task.
 const timed = async (p, READ_MS) => {
   let extra = 0, slice = null;
   const slices = [], base = p.c.performance.now, gcs = p.c.getComputedStyle;
   p.c.performance.now = () => base() + extra;
-  p.c.getComputedStyle = (el) => { extra += READ_MS; if (slice) slice.ms += READ_MS; return gcs(el); };
+  p.c.getComputedStyle = (el) => { extra += READ_MS; if (slice) { slice.ms += READ_MS; slice.reads++; } return gcs(el); };
   const st = p.c.setTimeout;
-  p.c.setTimeout = (f, d) => st(() => { slice = { ms: 0 }; slices.push(slice); try { f(); } finally { slice = null; } }, d);
+  p.c.setTimeout = (f, d) => st(() => { slice = { ms: 0, reads: 0 }; slices.push(slice); try { f(); } finally { slice = null; } }, d);
   return slices;
 };
+
+test('Canvas applies the 20000-element sweep cap to each slice of an added subtree', async () => {
+  const p = await boot(), root = new p.El(); p.body.append(root);
+  for (let i = 0; i < 20001; i++) root.append(new p.El());
+  const slices = await timed(p, 0);
+  p.events.length = 0; p.sweep().deliver([added(p, [root])]); await p.advance(150);
+  const most = Math.max(...slices.map((s) => s.reads));
+  assert.ok(most <= 20000, `added subtree bypassed MAX_FULL: ${most} style reads in one task`);
+  assert.equal(p.events.filter(([kind]) => kind === 'style').length, 20002, 'and the rest follows');
+});
 
 test('an insertion of 21,001 elements is swept whole, a slice at a time, none over the read budget', async () => {
   // Codex (2026-11-29): one 21,001-element insertion left 201 of 4,200 text elements unadjusted; the rest past MAX_FULL was dropped.

@@ -256,22 +256,46 @@
   // A bigger page (a long discussion) goes MAX_FULL at a time in document order, a pass's throttle apart. A newer full
   // pass, Glaze turned off, or a course tab's frame hidden (its reveal sweeps it all) ends the rest.
   let fullRun = 0;
-  const sweepAll = (all = [...document.body.querySelectorAll('*')], run = ++fullRun) => {
+  const sweepAll = (all = [...document.body.querySelectorAll('*')], run = 0) => {
+    if (!run) { run = ++fullRun; tail = []; tailAt = 0; }
     sweepEls(all.slice(0, MAX_FULL));
     if (all.length > MAX_FULL) setTimeout(() => { if (run !== fullRun || !observer) return; if (hid()) full = true; else sweepAll(all.slice(MAX_FULL), run); }, 150);
   };
-  const sweepRoots = (roots, alone = []) => {
-    const els = alone.slice(0, MAX_FULL);
-    for (const r of roots) {
-      if (els.length >= MAX_FULL) break;
-      els.push(r);
-      for (const d of r.querySelectorAll('*')) {
-        if (els.length >= MAX_FULL) break;
-        els.push(d);
-      }
-      if (els.length >= MAX_FULL) break;
+  // A big insertion goes in slices of at most MAX_FULL elements and about SLICE_MS of reads, each in a task of its own, till
+  // all of it is swept. A full pass, Glaze off or a hidden course tab's frame ends the rest; a hidden tab's waits.
+  const SLICE_MS = 16;
+  let tail = [], tailAt = 0, tailTimer = 0;
+  const sweepSlice = (els, at = 0) => {
+    const t0 = performance.now(), cap = Math.min(els.length, at + MAX_FULL);
+    let n = 256;
+    while (at < cap) {
+      const t = performance.now(), to = Math.min(cap, at + n);
+      sweepEls(els.slice(at, to));
+      const now = performance.now(), per = (now - t) / (to - at), left = SLICE_MS - (now - t0);
+      at = to;
+      if (left <= 0) break;
+      n = per > 0 ? Math.floor(left / per) : n * 2;
+      if (n < 1) break;
     }
-    sweepEls(els);
+    return at;
+  };
+  const tailLater = () => { if (!tailTimer && tailAt < tail.length) tailTimer = setTimeout(sweepTail); };
+  const sweepTail = () => {
+    tailTimer = 0;
+    if (!observer || hid()) { tail = []; tailAt = 0; if (observer) full = true; return; }
+    if (document.hidden) return;
+    tailAt = sweepSlice(tail, tailAt);
+    if (tailAt >= tail.length) { tail = []; tailAt = 0; } else tailLater();
+  };
+  const sweepRoots = (roots, alone = []) => {
+    const els = [...alone];
+    for (const r of roots) {
+      els.push(r);
+      for (const d of r.querySelectorAll('*')) els.push(d);
+    }
+    if (tailAt < tail.length) { tail = tail.concat(els); tailLater(); return; }
+    const at = sweepSlice(els);
+    if (at < els.length) { tail = els; tailAt = at; tailLater(); }
   };
   // A root inside another dirty root is already covered by that root's subtree.
   const outermost = (set) => [...set].filter((r) => {
@@ -508,8 +532,9 @@
   const routes = () => need('content/routes.js', () => globalThis.GZ_ROUTES).then(() => GZ_ROUTES.sync(), no);
   const flush = () => {
     timer = 0;
-    // A hidden tab draws nothing anyone sees: one full pass when it is shown (visibilitychange, below).
-    if (hid() || document.hidden) { dirty.clear(); touched.clear(); full = true; return; }
+    // A course tab's hidden frame: one full pass as it is shown. A hidden tab: what changed waits till it is shown.
+    if (hid()) { dirty.clear(); touched.clear(); full = true; return; }
+    if (document.hidden) return;
     const roots = full ? [] : outermost(dirty), alone = full ? [] : attributeRoots(touched, dirty);
     dirty.clear();
     touched.clear();
@@ -563,22 +588,31 @@
         if (r.oldValue !== 'true' && r.target.getAttribute('aria-checked') === 'true' && Date.now() <= (reviewing.get(r.target) || 0)) { reviewing.delete(r.target); celebrate(r.target); }
         // A circle that changes changes its item's due-date chip.
         const item = r.target.closest('.content-list-item');
-        if (item) dirty.add(item);
-        reshaped = true;
+        if (item) { dirty.add(item); reshaped = true; }
         continue;
       }
       if (r.type === 'attributes') { touched.add(r.target); continue; }
-      reshaped = true;
+      if (reshapes(r)) reshaped = true;
+      if (!ultra && liftable.size && r.removedNodes?.length) prune = true;
       for (const n of r.addedNodes) {
         if (n.nodeType !== 1) continue;
         dirty.add(n);
         added.push(n);
       }
     }
+    if (prune) { prune = false; for (const e of liftable.keys()) if (!e.isConnected) liftable.delete(e); }
     if (ultra && added.length) X.gate(added); // native additions may need first-paint nav discovery
     // Too many separate subtrees to be worth tracking: one full pass is cheaper.
     if (dirty.size + touched.size > 500) { dirty.clear(); touched.clear(); full = true; }
     if (!timer) timer = setTimeout(flush, 150);
+  };
+  // What can add or drop Glaze's parts: a page element put in or taken out. Not text, a ripple, or Glaze's own part moved.
+  const OWN = '[id^="gz-"], [class^="gz-"], [class*=" gz-"]';
+  let prune = false;
+  const reshapes = (r) => {
+    if (r.target.classList?.contains('MuiTouchRipple-root')) return false;
+    for (const list of [r.addedNodes, r.removedNodes]) for (const n of list || []) if (n.nodeType === 1 && !(n.isConnected && n.matches?.(OWN))) return true;
+    return false;
   };
   const startSweep = () => {
     if (observer) return;
@@ -605,6 +639,8 @@
     observer = null;
     clearTimeout(timer);
     timer = 0;
+    clearTimeout(tailTimer);
+    tailTimer = 0; tail = []; tailAt = 0;
     dirty.clear();
     touched.clear();
     full = false;
@@ -615,8 +651,12 @@
     if (!ultra) for (const e of document.querySelectorAll('[style*="--gz-course-raw"]')) { e.style.removeProperty('--gz-course-raw'); if (!e.style.length) e.removeAttribute('style'); } // Canvas's course colors
   };
 
-  // The pass a hidden tab put off (flush), as it is shown.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && observer && full && !timer && !hid()) timer = setTimeout(flush); });
+  // What a hidden tab put off, as it is shown.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !observer || hid()) return;
+    if ((full || dirty.size || touched.size || reshaped) && !timer) timer = setTimeout(flush);
+    tailLater();
+  });
 
   // ---- hover fills ------------------------------------------------------------------------------
   // Ultra hard-codes some hover and focus fills (#fff, #f0f0f0, #e5e5e5) that exist only while
@@ -1538,6 +1578,12 @@
     vars.clear();
     attrs.clear();
   };
+  // A sweep run before Glaze's sheets were in read the page without them: one full pass once the last is in.
+  const sheetsIn = new WeakSet();
+  const sheetIn = (l) => {
+    sheetsIn.add(l);
+    if (observer && links.every((x) => sheetsIn.has(x) || x.sheet)) { full = true; if (!timer) timer = setTimeout(flush, 150); }
+  };
   // Ultra's early sheets enable() hasn't taken: off, they'd style the page with no palette.
   const early = () => globalThis.GZ_SITE_ULTRA?.sheets?.splice(0).forEach((l) => l.remove());
 
@@ -1546,9 +1592,10 @@
     if (!links.length) {
       links = SHEETS.map((f) => {
         const l = (ultra && globalThis.GZ_SITE_ULTRA?.sheets?.shift()) || document.createElement('link');
-        // The tint reads the course color theme.css resolves: none before it loads. A sweep already run read the page
-        // without this sheet (Canvas's ink on a quiz label it fills): one full pass again.
-        l.addEventListener('load', () => { if (tintKey() !== tinted) reapply(); if (observer) { full = true; if (!timer) timer = setTimeout(flush, 150); } }, { once: true });
+        // The tint reads the course color theme.css resolves: none before it loads. A sweep already run reads the page
+        // again once the last sheet is in (sheetIn).
+        l.addEventListener('load', () => { if (tintKey() !== tinted) reapply(); sheetIn(l); }, { once: true });
+        l.addEventListener('error', () => sheetIn(l), { once: true });
         // Moving/reassigning an early Ultra sheet restarts its load and can release its render blocker.
         if (!l.isConnected) {
           l.rel = 'stylesheet';

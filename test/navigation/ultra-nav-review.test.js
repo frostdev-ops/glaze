@@ -46,7 +46,7 @@ test('the core reuses connected provisional sheets without restarting or moving 
     document: { body: null, head: { appendChild: () => assert.fail('moved a connected blocker') } }, html: {}, chrome: { runtime: { getURL: (f) => f } },
     setTimeout: () => assert.fail('reset the bounded blocker timer'), tintKey() {}, reapply() {} });
   vm.runInContext(src.slice(a, b) + '\n}; enable();', c);
-  assert.equal(c.links.length, 4); assert.equal(events.length, 4);
+  assert.equal(c.links.length, 4); assert.deepEqual(events.map(([, n]) => n), Array(4).fill(['load', 'error']).flat(), 'each heard once: in, or failed');
 });
 
 test('provisional load/error settling before core reuse releases blocking without another node or deadline', () => {
@@ -60,7 +60,7 @@ test('provisional load/error settling before core reuse releases blocking withou
   sheets[0].onload(); sheets[1].onerror();
   const src = source('content/content.js'), a = src.indexOf('  const enable = () => {'), b = src.indexOf('    applySettings();', a);
   vm.runInContext(src.slice(a, b) + '\n}; enable();', c);
-  assert.equal(sheets.length, 4); assert.equal(writes, 8); assert.equal(events.length, 4); assert.equal(timers.length, 4);
+  assert.equal(sheets.length, 4); assert.equal(writes, 8); assert.equal(events.length, 8); assert.equal(timers.length, 4);
   assert.ok(timers.every((t) => t.ms === 1000)); assert.ok(sheets.slice(0, 2).every((l) => !l.attrs.blocking));
   assert.ok(sheets.slice(2).every((l) => l.attrs.blocking === 'render'));
   timers.forEach((t) => t.fn()); assert.ok(sheets.every((l) => !l.attrs.blocking));

@@ -198,6 +198,8 @@ test("a pass reruns the syncs that add or drop Glaze's parts only after a change
   const own = (tag = 'div') => { const e = new p.El(tag); e.id = 'gz-chip'; e.matches = (sel) => sel.includes('[id^="gz-"]'); return e; };
   const add = (target, nodes) => ({ type: 'childList', target, addedNodes: nodes, removedNodes: [] });
   const drop = (target, nodes) => ({ type: 'childList', target, addedNodes: [], removedNodes: nodes });
+  await routed([{ type: 'attributes', attributeName: 'class', target: p.small, oldValue: '' }]); // the first pass, a new path
+  assert.equal(await routed([{ type: 'attributes', attributeName: 'class', target: p.small, oldValue: '' }]), 0, 'a class change');
   const chip = own(); p.big.append(chip);
   assert.equal(await routed([add(p.big, [chip])]), 0, "Glaze's own part put in the page");
   assert.equal(await routed([drop(p.small, [chip]), add(p.big, [chip])]), 0, "Glaze's own part moved");
