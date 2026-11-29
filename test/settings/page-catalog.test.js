@@ -73,6 +73,27 @@ test('a catalogue already in is not loaded again', () => {
   assert.deepEqual(b.srcs(b.body), ['settings/popup.js']);
 });
 
+test('a one-use Notes offer reaches Sharing even if its script is still loading when the worker replies', async () => {
+  const source = read('settings/options.js');
+  const action = source.slice(source.indexOf("  if (!embedded) chrome.runtime.sendMessage({ type: 'glaze:settings-action'"), source.indexOf('// ---- Look rotation'));
+  for (const sharingLoaded of [false, true]) {
+    const offered = [], routes = [], listeners = [];
+    const note = { kind: 'notes', key: 'course', note: 'n1' };
+    const receive = (a) => offered.push(a);
+    const context = vm.createContext({ embedded: false, editor: { show: (route) => routes.push(route) },
+      chrome: { runtime: { sendMessage: async () => ({ action: note }) } },
+      addEventListener(type, fn, options) { assert.equal(type, 'load'); assert.equal(options.once, true); listeners.push(fn); },
+    });
+    if (sharingLoaded) context.GZ_SESSION_OFFER = receive;
+    await vm.runInContext(action, context);
+    assert.deepEqual(routes, ['sharing/sessions']);
+    if (sharingLoaded) assert.deepEqual(offered, [note]);
+    context.GZ_SESSION_OFFER = receive;
+    for (const listener of listeners) listener();
+    assert.deepEqual(offered, [note], 'the worker consumes this note when it replies');
+  }
+});
+
 test('each language loads its own catalogue, a region the language\'s', () => {
   for (const [tag, code] of [['de', 'de'], ['es-419', 'es'], ['fr-CA', 'fr'], ['nl-BE', 'nl'], ['pt-PT', 'pt-BR'], ['pt-BR', 'pt-BR']]) {
     assert.deepEqual(boot(tag).head.map((s) => s.src), [`i18n/${code}.js`], tag);
