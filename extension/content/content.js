@@ -1585,10 +1585,15 @@
     attrs.clear();
   };
   // A sweep run before Glaze's sheets were in read the page without them: one full pass once the last is in.
-  const sheetsIn = new WeakSet();
+  let sheetTimer = 0;
   const sheetIn = (l) => {
-    sheetsIn.add(l);
-    if (observer && links.every((x) => sheetsIn.has(x) || x.sheet)) { full = true; if (!timer) timer = setTimeout(flush, 150); }
+    l.gzSheetSettled = true;
+    if (!observer || !links.includes(l)) return;
+    clearTimeout(sheetTimer);
+    const batch = links;
+    const repaint = () => { if (observer && links === batch) { full = true; if (!timer) timer = setTimeout(flush, 150); } };
+    if (links.every((x) => x.gzSheetSettled)) repaint();
+    else sheetTimer = setTimeout(repaint, 1000); // one stalled sheet mustn't hold back the others
   };
   // Ultra's early sheets enable() hasn't taken: off, they'd style the page with no palette.
   const early = () => globalThis.GZ_SITE_ULTRA?.sheets?.splice(0).forEach((l) => l.remove());
