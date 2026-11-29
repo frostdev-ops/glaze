@@ -64,9 +64,12 @@
   let ready = document.readyState !== 'loading', waiting = 0;
   let turn = ready ? Promise.resolve() : new Promise((ok) => document.addEventListener('DOMContentLoaded', () => { ready = true; ok(); }, { once: true }));
   const now = (groups) => !waiting && ready && heldAll(groups);
-  const later = (groups, go) => {
+  const later = (groups, go, unavailable) => {
     waiting++;
-    turn = turn.then(() => need(...groups).catch(report)).then(go).catch(report).finally(() => { waiting--; });
+    turn = turn.then(() => need(...groups)).then(go, (error) => {
+      report(error);
+      unavailable?.();
+    }).catch(report).finally(() => { waiting--; });
   };
   const call = (list, args) => list.slice().map((f) => { try { return f(...args); } catch (e) { report(e); return undefined; } });
   const hub = () => {
@@ -100,7 +103,7 @@
     };
     if (now(groups)) return deliver(true, respond);
     let answered = false;
-    later(groups, () => deliver(false, (v) => { if (!answered) { answered = true; respond(v); } }));
+    later(groups, () => deliver(false, (v) => { if (!answered) { answered = true; respond(v); } }), () => respond());
     return true;
   });
   // A port: at once; or a stand-in that keeps what the page posts, and its disconnect, until the worker's listeners have it.
@@ -117,7 +120,7 @@
     const groups = own(R.ports, port?.name);
     if (now(groups)) { call(list, [port]); return; }
     const s = standIn(port);
-    later(groups, () => { call(list, [s.stand]); s.open(); });
+    later(groups, () => { call(list, [s.stand]); s.open(); }, () => port.disconnect());
   });
   wrap('alarms', 'onAlarm', (list, a) => plain(Object.entries(R.alarms).filter(([p]) => String(a?.name).startsWith(p)).flatMap(([, g]) => g))(list, a));
   wrap('storage', 'onChanged', (list, c, area) => plain(R.storage.filter((r) => r.area === area && r.keys.some((k) => Object.hasOwn(c || {}, k))).flatMap((r) => r.groups))(list, c, area));
