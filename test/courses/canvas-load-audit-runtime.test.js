@@ -420,6 +420,25 @@ test('expensive elements in an insertion cannot monopolize the first task', asyn
   assert.equal(slices.reduce((n, s) => n + s.reads, 0), 513);
 });
 
+test('pausing an insertion midway releases references to its already processed elements', async () => {
+  const p = await boot({ patch: { 'content/content.js': (s) => s.replace('  const sweepSlice =', '  globalThis.queuedNodes = () => tail; const sweepSlice =') } });
+  const root = new p.El(), first = new p.El();
+  root.append(first); p.body.append(root);
+  for (let i = 0; i < 500; i++) root.append(new p.El());
+  const style = p.c.getComputedStyle;
+  let clock = 0, reads = 0;
+  p.c.performance.now = () => clock;
+  p.c.getComputedStyle = (el) => {
+    clock++;
+    if (++reads === 10) p.c.setTimeout(() => { p.doc.hidden = true; });
+    return style(el);
+  };
+  p.sweep().deliver([added(p, [root])]); await p.advance(200);
+  assert.ok(reads >= 10 && reads < 502, 'the insertion paused partway through');
+  first.remove();
+  assert.ok(!p.c.queuedNodes().includes(first), 'the suspended tail retains only unread nodes');
+});
+
 test('a page swapping its fragments keeps no removed element among the instructor colours to re-check', async () => {
   // Codex (2026-11-29): replacing a 150-span fragment 12 times kept 1,800 removed spans until a palette change.
   const p = await boot({ patch: { 'content/content.js': (s) => s.replace('LIFT = 4.5, liftable = new Map();', 'LIFT = 4.5, liftable = new Map(); globalThis.__liftable = liftable;') } });
