@@ -1,7 +1,7 @@
 // Ultra's early sheets (content/content-ultra.js, its last block): at document_start, before the parser reaches <body>, the
 // theme's sheets go on render-blocking, so the first paint is Glaze's and Ultra's grey boot screen never shows under it
 // (content/extras.css). On Blackboard's own hosts always; on a school's own host once Glaze themed it there before: the hint
-// content.js keeps in that origin's localStorage (GZ_SITE_ULTRA.hint), read at once in a new tab too, believed for two weeks.
+// content.js keeps in that origin's localStorage, read at once in a new tab too, believed for two weeks.
 // content.js writes it with the first paint and takes it away where Glaze is off or the host isn't approved, and takes the
 // sheets off again there (test/navigation/ultra-off.test.js, test/core/consent.test.js). Scripts in a VM, no browser.
 const test = require('node:test');
@@ -30,8 +30,8 @@ const load = ({ origin = 'https://bb.school.edu', hint, body = false, storage = 
   // The per-tab copy content.js used to arm from: it no longer decides anything.
   Object.defineProperty(c, 'sessionStorage', { get: () => (session === undefined ? {} : { 'gz-settings': session }) });
   c.globalThis = c; c.window = c; c.top = c;
-  // defaults.js's built-in host test, as the scripts before content-ultra.js leave it.
-  vm.runInContext(read('content/defaults.js').match(/^const GZ_BUILT_IN = .*$/m)[0].replace('const', 'var'), c);
+  c.require = require('node:module').createRequire(path.resolve(root, 'content/defaults.js'));
+  vm.runInContext(read('content/defaults.js'), c);
   vm.runInContext(read('content/content-ultra.js'), c);
   return { c, links, store, reads: () => reads, sheets: () => links.map((l) => [l.href.split('/').pop(), l.attrs.get('blocking')]) };
 };
@@ -65,7 +65,7 @@ test('the two-week hint window starts at its timestamp and excludes its expiry',
   assert.deepEqual(atAge(14 * DAY), []);
 });
 
-test('only an eligible first paint reads the origin hint, and renewal samples it once', () => {
+test('only an eligible first paint reads the origin hint', () => {
   const hint = ago(1000);
   for (const options of [{ pathname: '/webapps/portal' }, { body: true }, { origin: 'http://bb.school.edu' }]) {
     const page = load({ hint, ...options });
@@ -76,34 +76,4 @@ test('only an eligible first paint reads the origin hint, and renewal samples it
   assert.equal(page.reads(), 1);
   vm.runInContext(read('content/content-ultra.js'), page.c);
   assert.equal(page.reads(), 1, 'the first injection already armed the sheets');
-  page.c.GZ_SITE_ULTRA.hint.write();
-  assert.equal(page.reads(), 2, 'one read decides whether renewal is due');
-});
-
-test('the hint is written with the first paint, kept fresh once a day, and never on Blackboard\'s own hosts', () => {
-  const p = load();
-  p.c.GZ_SITE_ULTRA.hint.write();
-  assert.ok(Math.abs(Number(p.store.get(KEY)) - Date.now()) < 5000, 'written now');
-  const first = p.store.get(KEY);
-  const hourOld = ago(3600e3);
-  p.store.set(KEY, hourOld); p.c.GZ_SITE_ULTRA.hint.write();
-  assert.equal(p.store.get(KEY), hourOld, 'an hour old: left alone');
-  for (const old of [ago(2 * DAY), 'junk', String(Date.now() + 9 * DAY)]) {
-    p.store.set(KEY, old); p.c.GZ_SITE_ULTRA.hint.write();
-    assert.ok(Math.abs(Number(p.store.get(KEY)) - Date.now()) < 5000, `${old} is renewed`);
-  }
-  assert.ok(first);
-  const own = load({ origin: 'https://school.blackboard.com' });
-  own.c.GZ_SITE_ULTRA.hint.write();
-  assert.equal(own.store.has(KEY), false, 'Blackboard\'s hosts arm without it');
-  assert.doesNotThrow(() => load({ storage: false }).c.GZ_SITE_ULTRA.hint.write());
-});
-
-test('the hint goes when Glaze is off or the host isn\'t approved', () => {
-  const p = load({ hint: ago(1000) });
-  assert.deepEqual(p.sheets().length, 4);
-  p.c.GZ_SITE_ULTRA.hint.clear();
-  assert.equal(p.store.has(KEY), false);
-  assert.deepEqual(arm({ hint: undefined }), []);
-  assert.doesNotThrow(() => load({ storage: false }).c.GZ_SITE_ULTRA.hint.clear());
 });

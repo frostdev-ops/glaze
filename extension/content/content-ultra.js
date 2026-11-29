@@ -794,26 +794,9 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
   };
 });
 
-// A school's own host themed before: its localStorage says so at once, in a new tab too. content.js writes it (top frame, https) and
-// drops it where Glaze is off or the site isn't approved. A day-old one is renewed; a fortnight-old or future one isn't believed.
-GZ_SITE_ULTRA.hint = (() => {
-  const KEY = 'gz-ultra-hint', DAY = 864e5;
-  const fresh = (limit = 14 * DAY) => {
-    try {
-      const at = Number(localStorage.getItem(KEY)), age = Date.now() - at;
-      return at > 0 && age >= 0 && age < limit;
-    } catch { return false; }
-  };
-  return {
-    fresh,
-    write: () => { try { if (window.top === window && location.protocol === 'https:' && !GZ_BUILT_IN('ultra', location) && !fresh(DAY)) localStorage.setItem(KEY, Date.now()); } catch { /* refused */ } },
-    clear: () => { try { localStorage.removeItem(KEY); } catch { /* refused */ } },
-  };
-})();
-
 // Known Ultra entry (or a school's own host themed before): arm before asynchronous head detection lets the parser reach <body>.
 if (/html/.test(document.contentType) && !document.body && !GZ_SITE_ULTRA.sheets && location.protocol === 'https:'
-  && /^\/ultra(?:\/|$)/.test(location.pathname) && (GZ_BUILT_IN('ultra', location) || GZ_SITE_ULTRA.hint.fresh())) {
+  && /^\/ultra(?:\/|$)/.test(location.pathname) && (GZ_BUILT_IN('ultra', location) || GZ_ULTRA_HINT_FRESH(14))) {
   GZ_SITE_ULTRA.sheets = ['content/theme.css', 'content/motion.css', 'content/extras.css', 'core/page/apps.css'].map((f) => {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = chrome.runtime.getURL(f);
     l.setAttribute('blocking', 'render');

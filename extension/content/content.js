@@ -35,37 +35,36 @@
     look();
   });
   // Gate the detected LMS even on an Ultra URL.
-  const yes = (list) => Array.isArray(list) && list.includes(site === 'ultra' ? location.origin : `${location.origin}/*`);
+  const ultra = site === 'ultra';
+  const yes = (list) => Array.isArray(list) && list.includes(ultra ? location.origin : `${location.origin}/*`);
   const known = GZ_BUILT_IN(site, location) || location.protocol === 'http:' && await chrome.runtime.sendMessage({ type: 'glaze:local', kind: site }).catch(() => false);
-  let settings = GZ_DEFAULTS;
-  let settingsKnown = false;
-  let notUltra = false; // the page failed its body check
-  let school = site === 'ultra' && !known && location.protocol === 'https:';
+  let settings = GZ_DEFAULTS, settingsKnown = false;
+  let notUltra = false;
+  let canHint = ultra && !known && location.protocol === 'https:';
   const hint = (on) => {
-    on &&= !notUltra;
-    const h = globalThis.GZ_SITE_ULTRA?.hint;
-    if (h) h[on ? 'write' : 'clear']();
-    else if (!on) try { localStorage.removeItem('gz-ultra-hint'); } catch { /* refused */ }
+    try {
+      if (!on || notUltra) localStorage.removeItem(GZ_ULTRA_HINT);
+      else if (window.top === window && !GZ_ULTRA_HINT_FRESH(1)) localStorage.setItem(GZ_ULTRA_HINT, Date.now());
+    } catch { /* refused */ }
   };
-  if (school) chrome.storage.onChanged.addListener((c, area) => {
+  if (canHint) chrome.storage.onChanged.addListener((c, area) => {
     if (area !== 'local' || !c.ultra) return;
-    school = yes(c.ultra.newValue);
-    if (!school || settingsKnown) hint(school && settings.enabled);
+    canHint = yes(c.ultra.newValue);
+    if (!canHint || settingsKnown) hint(canHint && settings.enabled);
   });
   if (site && !isPreview && !known
     && !await new Promise((res) => { try { chrome.storage.local.get(site, (r) => res(yes(r?.[site]))); } catch { res(false); } })) {
     globalThis.GZ_SITE_ULTRA?.sheets?.splice(0).forEach((l) => l.remove());
-    if (school) hint(false);
+    if (canHint) hint(false);
     if (window.top === window) try { chrome.runtime.sendMessage(site).catch(() => {}); } catch { /* reloaded */ }
     await new Promise((res) => { try { chrome.storage.onChanged.addListener(function on(c, area) {
       if (area === 'local' && yes(c[site]?.newValue)) { chrome.storage.onChanged.removeListener?.(on); res(); }
     }); } catch { /* reloaded: stays out */ } });
   }
-  if (site !== 'ultra') globalThis.GZ_SITE_ULTRA?.sheets?.forEach((l) => l.remove());
+  if (!ultra) globalThis.GZ_SITE_ULTRA?.sheets?.forEach((l) => l.remove());
   if (!site) return;
   // Glaze's toolbar icon for this tab, and the guard for its crossfades in this frame (background/background.js).
   if (!isPreview) try { chrome.runtime.sendMessage({ type: 'glaze:here' }).catch(() => {}); } catch { /* reloaded */ }
-  const ultra = site === 'ultra';
   const moodle = site === 'moodle';
 
   const C = GZ_COLOR;
@@ -1584,7 +1583,7 @@
       if (!links.length) return;
       if (!(ultra ? isUltra() : isCanvas())) {
         notUltra = true;
-        if (school) hint(false);
+        if (canHint) hint(false);
         disable();
         return;
       }
@@ -1643,7 +1642,7 @@
   // New palettes and Looks crossfade in (core/motion.js, where loaded).
   const swap = (f) => (globalThis.GZ_MOTION?.swap || ((g) => g()))(f);
 
-  // A missing site part loads after first paint. The sweep waits for it.
+  // First paint and its hint can precede the site's part. The sweep waits for it.
   const I = { C, html, isPreview, solo, tabFrame, need, t, locale, api, capi, canvasCourseKey, canvasCourseId, courseId, celebrate, markDue, drawProgress, cardBadge, KIND,
     cardsInView, inView, tagCards, tagExtras, courseSlots, courseColors, varText, CARD, dueLabelled, setVar, setAttr, stored,
     setCourseList: (all) => { courseList = all; X.paintCourses(); syncCourseMenu(); reapply(); },
@@ -1651,13 +1650,7 @@
     get courseList() { return courseList; }, get worn() { return worn; } };
   const part = { ultra: 'GZ_SITE_ULTRA', canvas: 'GZ_SITE_CANVAS' }[site];
   let took = false;
-  const takePart = () => {
-    if (took || !part || !globalThis[part]) return;
-    took = true;
-    Object.assign(X, globalThis[part](I));
-    siteFetch = X.fetch;
-    if (school && settingsKnown) hint(settings.enabled);
-  };
+  const takePart = () => { if (!took && part && globalThis[part]) { took = true; Object.assign(X, globalThis[part](I)); siteFetch = X.fetch; } };
   const partIn = part && !globalThis[part] && need(`content/content-${site}.js`, () => globalThis[part]).then(() => { takePart(); reapply(); }, () => {});
   if (!partIn) takePart();
   // Moodle: first paint and lazy navigation.
@@ -1738,9 +1731,9 @@
   try { const kept = sessionStorage.getItem(KEPT); if (kept) settings = GZ_SANITIZE(JSON.parse(kept)); } catch { /* none */ }
   // Keep quizzes light: no Glaze on a quiz being taken or a tool's page (New Quizzes; seen once the body is in).
   const on = (s) => s.enabled && (ultra || !s.enhance.quizLight || !(/\/quizzes\/\d+\/(take|history)(\/|$)|\/external_tools\//.test(location.pathname) || document.getElementById('tool_content')));
-  // Confirm the provisional theme when storage answers.
+  // Confirm the first paint.
   const ready = load().then((s) => {
-    if (school) hint(s.enabled);
+    if (canHint) hint(s.enabled);
     settingsKnown = true;
     settings = s;
     tidyDrafts();
@@ -1810,7 +1803,7 @@
     if (isPreview || !(area === 'local' && (changes.freshDefaults || changes.lookCatalog)) && (area !== 'sync' || !Object.keys(changes).some((k) => SETTING_KEYS.includes(k) || k in GZ_SPEC))) return;
     const looksBefore = JSON.stringify(looks);
     load(changes, area).then((s) => {
-      if (school) hint(s.enabled);
+      if (canHint) hint(s.enabled);
       const was = settings.enabled && links.length > 0;
       // A write that leaves the settings as they were (this tab's own save, coming back) repaints nothing.
       const same = settingsKnown && JSON.stringify(s) === JSON.stringify(settings) && JSON.stringify(looks) === looksBefore;

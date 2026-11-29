@@ -871,6 +871,31 @@ test('a built-in Ultra host never modifies the page\'s hint key', async () => {
   assert.equal(p.hint(), hint);
 });
 
+test('an approved Ultra settings read checks the hint once and renews it after a day', async () => {
+  const origin = 'https://bb.school.edu', now = Date.now(), day = 864e5;
+  for (const [hint, renew] of [[String(now - 3600e3), false], [String(now - day), true], ['junk', true], [String(now + day), true]]) {
+    const p = ultraPage({ origin, local: { ultra: [origin] }, hint });
+    const storage = p.c.localStorage, get = storage.getItem;
+    let reads = 0;
+    storage.getItem = (key) => { if (key === 'gz-ultra-hint') reads++; return get(key); };
+    await settle();
+    assert.equal(reads, 1);
+    if (renew) assert.ok(Number(p.hint()) >= now && Number(p.hint()) <= Date.now(), hint);
+    else assert.equal(p.hint(), hint);
+  }
+});
+
+test('refused origin storage leaves Ultra theming, disabling and approval removal usable', async () => {
+  const origin = 'https://bb.school.edu', p = ultraPage({ origin, local: { ultra: [origin] } });
+  Object.defineProperty(p.c, 'localStorage', { get() { throw Error('SecurityError'); } });
+  await settle();
+  assert.ok(p.sheets().includes('theme.css'));
+  p.change({ enabled: { newValue: false } }, 'sync');
+  await settle();
+  assert.ok(p.early.every((l) => l.removed));
+  p.approve([]);
+});
+
 test('revoking Ultra approval wins over later settings loads until the origin is approved again', async () => {
   const origin = 'https://bb.school.edu', p = ultraPage({ origin, local: { ultra: [origin] } });
   await settle();
