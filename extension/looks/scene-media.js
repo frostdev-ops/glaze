@@ -213,11 +213,16 @@ export const start = (host, live = () => true, onFail = () => {}) => {
     img.alt = ''; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.draggable = false;
     let firstFrame;
     const drawFirst = async () => {
-      const pic = await createImageBitmap(src.blob), w = pic.width, h = pic.height;
-      const k = Math.min(1, 1920 / Math.max(w, h));
-      canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
-      canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
-      pic.close?.();
+      const pic = await createImageBitmap(src.blob);
+      try {
+        if (mine !== turn || frozen) return;
+        const scale = Math.min(1, 1920 / Math.max(pic.width, pic.height));
+        canvas.width = Math.max(1, Math.round(pic.width * scale));
+        canvas.height = Math.max(1, Math.round(pic.height * scale));
+        canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
+      } finally {
+        pic.close?.();
+      }
     };
     // Check the decoder's dimensions before showing the animation or drawing the still.
     const probe = Object.assign(new Image(), { referrerPolicy: 'no-referrer' });
