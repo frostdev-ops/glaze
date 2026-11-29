@@ -412,12 +412,12 @@
   globalThis.__gzDoc = docId;
   const loading = new Map(); // file, or a group's files joined by spaces -> promise
   const need = (group, ready, retry = true, n = 0) => {
-    const file = [].concat(group).join(' ');
+    const files = [].concat(group), file = files.join(' ');
     if (n || !loading.has(file)) {
-      const p = ready() ? Promise.resolve() : isPreview ? Promise.reject(new Error('not in the preview'))
+      const p = (!n || files.length === 1) && ready() ? Promise.resolve() : isPreview ? Promise.reject(new Error('not in the preview'))
         : Promise.resolve().then(() => {
           if (!chrome.runtime?.id) throw new Error('reloaded');
-          const files = [].concat(group), ask = files.filter((f, i) => n || i === files.length - 1 || !ran.has(f));
+          const ask = files.filter((f, i) => n || i === files.length - 1 || !ran.has(f));
           const others = ask.map((f) => flying.get(f)).filter(Boolean), send = ask.filter((f) => !flying.has(f));
           const sent = send.length ? Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:load', files: send, doc: docId, ...n && { again: true } })).then((r) => {
             if (!r?.ok) throw new Error(r?.error || 'not loaded');
