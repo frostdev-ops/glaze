@@ -239,7 +239,11 @@ var GZ_SHARING = globalThis.GZ_SHARING || (() => {
       copy: ['html'],
       clean: (f, v) => (f === 'title' ? str(v, N().LIMIT.title) : f === 'file' ? fileRef(v, N().LIMIT.file)
         : str(v, N().LIMIT.body) !== undefined ? (() => { const r = N().sanitized(v); return !r.cut && r.html.length <= N().LIMIT.body ? r.html : undefined; })() : undefined),
-      copyOf: (ent, f, v) => ({ title: (ADAPTERS.notes.conflictTitle?.(ent.title || '') ?? `${ent.title || ''} (conflict copy)`).trim().slice(-N().LIMIT.title), html: v }),
+      copyOf: (ent, f, v) => {
+        const title = ADAPTERS.notes.conflictTitle?.(ent.title || '') ?? `${ent.title || ''} (conflict copy)`;
+        const copy = (name) => ({ title: name.trim().slice(-N().LIMIT.title), html: v });
+        return typeof title === 'string' ? copy(title) : title.then(copy);
+      },
     },
     // A Look: its theme code (sharing/share.js decode, all or nothing, as for a pasted code) and its name.
     look: {
@@ -471,7 +475,10 @@ var GZ_SHARING = globalThis.GZ_SHARING || (() => {
         // Each lost edit becomes a new entity beside the one it lost on; it, and anything else queued, goes next round.
         if (lost.length && kk.sk) {
           const v = view(st), local = { ...v };
-          for (const l of lost) local[globalThis.crypto.randomUUID()] = ad().copyOf(v[l.e] || {}, l.f, l.v);
+          for (const l of lost) {
+            const copy = ad().copyOf(v[l.e] || {}, l.f, l.v);
+            local[globalThis.crypto.randomUUID()] = globalThis.GZ_LAZY ? await copy : copy;
+          }
           await edit(st, ad(), local, now());
           out.copies += lost.length;
         }

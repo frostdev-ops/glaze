@@ -1004,20 +1004,25 @@ const QUICK_OPS = new Set(['list', 'create', 'join', 'link', 'attach', 'leave', 
 const SESSION_OPS = new Set(['list', 'read', 'create', 'join', 'link', 'attach', 'useLook', 'pause', 'resume', 'sync', 'leave', 'delete', 'expiry', 'reupload', 'exportKeys', 'importKeys', 'backupNotes', 'notesRead', 'notesGetFile', 'notesFile', 'notesImport', 'relaySave', 'relayTest']);
 const SESSION_NETWORK = new Set(['create', 'join', 'resume', 'sync', 'reupload', 'expiry', 'delete', 'relayTest']);
 // Conflict copies are created here, not by a page with catalogues. Read the current UI language for each copy; imports
-// are synchronous, packaged and allowlisted, so a language change cannot race a pending sync or select arbitrary code.
+// use packaged catalogues. An event page can still be loading the language chosen for this copy.
 let sessionWords = null;
 globalThis.addEventListener?.('install', () => {
   if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js');
   importScripts('../i18n/de.js', '../i18n/es.js', '../i18n/fr.js', '../i18n/nl.js', '../i18n/pt-BR.js');
 });
-const conflictTitle = (title) => {
+const copyTitle = (title, key) => {
   try {
     if (!sessionWords) { if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js'); sessionWords = GZ_I18N; }
     const lang = chrome.i18n.getUILanguage(), file = sessionWords.file(lang);
-    if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) importScripts(`../${file}`);
-    return sessionWords.t('{title} (conflict copy)', { title }, lang);
-  } catch { return `${title} (conflict copy)`; }
+    const translated = () => sessionWords.t(key, { title }, lang);
+    if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) {
+      if (globalThis.GZ_LAZY) return GZ_LAZY.need(`i18n:${lang}`).then(translated, translated);
+      importScripts(`../${file}`);
+    }
+    return translated();
+  } catch { return key.replace('{title}', () => title); }
 };
+const conflictTitle = (title) => copyTitle(title, '{title} (conflict copy)');
 const sessions = () => {
   if (!sessionsWorker) {
     if (!globalThis.GZ_MEDIA) importScripts('../looks/media.js'); // a Look share carries its media file
@@ -4202,14 +4207,7 @@ const openDriveSync = () => {
       const beat = setInterval(ping, 25000);
       return () => clearInterval(beat);
     },
-    copyName: (title) => {
-      try {
-        if (!sessionWords) { if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js'); sessionWords = GZ_I18N; }
-        const lang = chrome.i18n.getUILanguage(), file = sessionWords.file(lang);
-        if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) importScripts(`../${file}`);
-        return sessionWords.t('{title} (Drive copy)', { title }, lang);
-      } catch { return `${title} (Drive copy)`; }
-    },
+    copyName: (title) => copyTitle(title, '{title} (Drive copy)'),
   });
   return driveSync;
 };
