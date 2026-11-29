@@ -218,6 +218,39 @@ test('scene host: a frame drawing its own background measures where it sits when
   assert.ok(live().length === 0 && seen[0].target.gone, 'its pin taken out');
 });
 
+test('a partly clipped frame still reports successive one-pixel moves with classic scrollbars', () => {
+  const h = host({ key: 'parent' }), root = h.ctx.parent.document.documentElement;
+  root.clientWidth = 1264; root.clientHeight = 784;
+  let x = -12, watcher, pin, redraws = 0;
+  h.ctx.frameElement.getBoundingClientRect = () => ({ left: x, top: 0 });
+  h.ctx.document.documentElement.append = () => {};
+  h.ctx.document.createElement = () => pin = { style: {}, setAttribute() {}, remove() {},
+    getBoundingClientRect() {
+      const { style } = this;
+      return { left: style.left === '50%' ? 500 : 0, top: style.top === '50%' ? 300 : 0,
+        width: parseFloat(style.width) || 1000, height: parseFloat(style.height) || 600 };
+    } };
+  h.ctx.IntersectionObserver = class {
+    constructor(fn, options) { this.fn = fn; this.margin = options.rootMargin.split(' ').map(parseFloat); watcher = this; }
+    observe() {} disconnect() {}
+  };
+  const ratio = () => {
+    const [top, right, bottom, left] = watcher.margin, b = pin.getBoundingClientRect();
+    const l = x + b.left, t = b.top;
+    const width = Math.max(0, Math.min(root.clientWidth + right, root.clientWidth, l + b.width) - Math.max(-left, 0, l));
+    const height = Math.max(0, Math.min(root.clientHeight + bottom, root.clientHeight, t + b.height) - Math.max(-top, 0, t));
+    return width * height / (b.width * b.height);
+  };
+  h.H.through('frame', false, false, () => redraws++);
+  for (let i = 0; i < 3; i++) {
+    const before = ratio();
+    x -= 1;
+    const after = ratio();
+    if (before === 1 && after < 1) watcher.fn([{ intersectionRatio: after }]);
+    assert.equal(redraws, i + 1, 'movement must cross the observation threshold');
+  }
+});
+
 test('a route pass, parent resize and delayed intersection deliveries keep the backdrop watch current', () => {
   const h = host({ key: 'parent' }), observers = [];
   let x = 120, refreshes = 0;
