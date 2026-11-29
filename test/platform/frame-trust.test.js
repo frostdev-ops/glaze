@@ -101,7 +101,7 @@ test('only the frame that claimed the ticket, in the tab it claimed it for, is t
 test('a claimed Settings frame is still trusted after the worker restarts, and not after its tab closes', async () => {
   const first = worker();
   await claim(first);
-  const again = worker({ store: first.store });
+  const again = worker({ store: first.store, open: new Set([4]) });
   assert.equal((await asks(again).nickname(frame())).ok, true, 'the worker slept while Settings stayed open');
   for (const f of again.removed) f(4);
   await again.settle();
@@ -126,8 +126,10 @@ test('unrelated broker operations do not wait for Settings session restoration',
 
 test('a late session restore cannot revive a grant for a closed tab', async () => {
   let restore;
-  const w = worker({ sessionArea: { get: () => new Promise((r) => { restore = r; }), remove: async () => {} } });
+  const open = new Set([2, 4]);
+  const w = worker({ open, sessionArea: { get: () => new Promise((r) => { restore = r; }), remove: async () => {} } });
   await w.settle();
+  open.delete(4);
   for (const f of w.removed) f(4);
   restore({ 'settingsFrame:4': { frameId: 7, documentId: 'doc-7' } });
   assert.equal((await asks(w).nickname(frame())).error, 'sender');
@@ -197,4 +199,58 @@ test('a nickname the worker refuses for its sender says to open Settings in its 
   assert.deepEqual(await run({ ok: false, error: 'sender' }), [['Open Settings in its own tab.', true]]);
   assert.deepEqual(await run({ ok: false }), [['Too much to sync. Shorten a nickname or clear one.', true]], 'a name over the sync size still says so');
   assert.deepEqual(await run({ ok: true, courses: {} }), [['Saved', false]]);
+});
+
+test('a prune cannot remove a frame or landing created after its tab list was sampled', async () => {
+  const w = worker({ open: new Set([4, 9]) });
+  await w.settle();
+  const tabs = w.context.chrome.tabs;
+  const query = tabs.query;
+  let resume;
+  tabs.query = () => {
+    tabs.query = query;
+    return new Promise((r) => { resume = () => r([{ id: 4 }]); });
+  };
+  await claim(w);
+  await w.settle();
+  const newFrame = frame({ tab: { id: 9 }, documentId: 'fresh' });
+  w.store.session['landed:9'] = 1;
+  await vm.runInContext('claimFrame', w.context)(newFrame);
+  resume();
+  await w.settle();
+  assert.equal((await asks(w).nickname(newFrame)).ok, true);
+  assert.equal(w.store.session['settingsFrame:9']?.documentId, 'fresh');
+  assert.equal(w.store.session['landed:9'], 1);
+});
+
+test('a stored frame cannot act until its tab has been confirmed open', async () => {
+  for (const disposition of ['empty', 'unavailable', 'pending']) {
+    const w = worker({ store: { sync: {}, local: {}, session: { 'settingsFrame:4': { frameId: 7, documentId: 'doc-7' } } },
+      before(ctx) { ctx.chrome.tabs.query = async () => {
+        if (disposition === 'unavailable') throw Error('tabs unavailable');
+        if (disposition === 'pending') return new Promise(() => {});
+        return [];
+      }; } });
+    await w.settle();
+    assert.equal(vm.runInContext('trustedFrame', w.context)(frame(), 'settings'), false, disposition);
+    assert.equal((await asks(w).nickname(frame())).error, 'sender', disposition);
+    assert.equal(w.removed.length, 0);
+  }
+});
+
+test('failed replacement of a frame claim stays revoked through late restoration and restart', async () => {
+  const first = worker({ open: new Set([4]) });
+  assert.deepEqual(await claim(first), { ok: true });
+  const saved = structuredClone(first.store.session);
+  let restore;
+  const w = worker({ store: first.store, open: new Set([4]), before(ctx) {
+    const area = ctx.chrome.storage.session, get = area.get;
+    area.get = (keys) => keys === null ? new Promise((r) => { restore = () => r(saved); }) : get(keys);
+    area.set = async () => { throw Error('quota'); };
+  } });
+  assert.deepEqual(await claim(w, frame({ documentId: 'new' })), { ok: false });
+  restore();
+  assert.equal((await asks(w).nickname(frame())).error, 'sender');
+  const restarted = worker({ store: w.store, open: new Set([4]) });
+  assert.equal((await asks(restarted).nickname(frame())).error, 'sender');
 });

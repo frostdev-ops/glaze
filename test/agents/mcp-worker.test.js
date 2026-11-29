@@ -610,3 +610,25 @@ test("a mod group's ask carries the name from the worker's checked record, which
   assert.equal(env.store.session[`mcpAsk:${rec.id}`].mod, 'Due titles');
   await config(env, { op: 'set', on: false });
 });
+
+// An event page (Safari, Firefox) adds no windows.* listener (test/platform/tab-listeners.test.js): the worker looks at the
+// approval window itself while an ask waits, and the student closing it is still Don't allow.
+test('event page: the approval window closed by the student declines what waits, with no window listener', async () => {
+  const env = boot({ store: store0({ local: await school() }), globals: { document: {} } });
+  const closed = new Set();
+  env.windows.get = async (id) => { if (closed.has(id) || env.windows.gone.includes(id)) throw new Error(`No window with id: ${id}`); return { id }; };
+  const host = nodeHost(env.w);
+  await connected(env);
+  const a = agent(host.link(), 1);
+  await a.ask(INIT(0));
+  a.send(INITIALIZED);
+  a.send(CALL(1, 'todo_list'));
+  const rec = await waiting(env, 'pair'), win = await shown(env);
+  await pause(1200);
+  assert.equal(env.store.session[`mcpAsk:${rec.id}`].state, 'waiting', 'an open window keeps it waiting');
+  closed.add(win.id);
+  await until(() => env.store.session[`mcpAsk:${rec.id}`].state === 'no', 'the ask declined');
+  const r = await a.reply(1);
+  assert.ok(r.error || r.result?.isError, JSON.stringify(r));
+  assert.equal(env.windows.heard.length, 0);
+});

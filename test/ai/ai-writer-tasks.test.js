@@ -705,7 +705,7 @@ test('the real worker refuses every writer task on a test attempt, and runs them
   const editor = { id: 'glaze', frameId: 0, url: 'chrome-extension://x/options.html', origin: 'chrome-extension://x', tab: { id: 9, url: 'chrome-extension://x/options.html' } };
   await w.send({ type: 'glaze:ai-config', op: 'set', id: 'main', cfg: { provider: 'openai', base: 'https://api.example.com/v1', model: 'gpt-x' } }, editor);
   w.context.chrome.tabs.get = async (id) => ({ id, url: ATTEMPT });
-  w.context.chrome.scripting.executeScript = async ({ target }) => [{ frameId: 0, documentId: 'top-doc', result: { href: ATTEMPT, origin: ULTRA, ancestors: [] }, target }];
+  w.context.chrome.scripting.executeScript = async ({ target }) => [{ frameId: 0, documentId: 'top-doc', result: { href: ATTEMPT, origin: ULTRA, ancestors: [], attemptKind: 'assignment' }, target }];
   const frame = { id: 'glaze', frameId: 3, url: 'chrome-extension://x/writer.html', origin: 'chrome-extension://x', tab: { id: 5, url: ATTEMPT } };
   const top = { id: 'glaze', frameId: 0, documentId: 'top-doc', url: ATTEMPT, origin: ULTRA, tab: { id: 5, url: ATTEMPT } };
   await vm.runInContext('aiFrameHost', w.context)(frame, top);

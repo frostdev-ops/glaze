@@ -423,7 +423,7 @@ const ultra = () => {
   const at = { url: 'https://school.blackboard.com/ultra/courses/_101_1/assessment/_7_1/attempt/create', doc: 'doc-1', tab: 1, from: null };
   const sender = () => ({ id: 'glaze', url: at.from || at.url, frameId: 0, documentId: at.doc, tab: { id: at.tab, url: at.url } });
   w.context.chrome.tabs.get = async () => sender().tab;
-  w.context.chrome.scripting.executeScript = async () => [{ frameId: 0, documentId: at.doc, result: { href: at.url, origin: 'https://school.blackboard.com', ancestors: [] } }];
+  w.context.chrome.scripting.executeScript = async () => [{ frameId: 0, documentId: at.doc, result: { href: at.url, origin: 'https://school.blackboard.com', ancestors: [], attemptKind: 'assignment' } }];
   const ops = [], hooks = {};
   const worker = async (m) => { ops.push(m.op); hooks[m.op]?.(m); return w.send(m, sender()); };
   const visit = async (doc, opts = {}, { url = at.url, tab = at.tab, from = null } = {}) => {

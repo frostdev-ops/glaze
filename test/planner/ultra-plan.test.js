@@ -158,7 +158,7 @@ const worker = ({ sessionFail = null } = {}) => {
     for (const f of listeners) if (f(msg, sender, (r) => res(JSON.parse(JSON.stringify(r)))) === true) kept = true;
     if (!kept) res('ignored');
   });
-  return { store, send, removed, installed };
+  return { store, send, removed, installed, context };
 };
 
 test('a fresh install keeps its starter layout on later updates, while an older install keeps its defaults', async () => {
@@ -253,9 +253,12 @@ test('landing worker validates top frame, recorded Ultra site, current master/da
   const both = await Promise.all([w.send(msg, page), w.send(msg, page)]);
   assert.deepEqual(both.map((x) => x.first).sort(), [false, true], 'only one simultaneous claim wins');
   assert.deepEqual(await w.send(msg, { ...page, tab: { id: 8 } }), { first: true }, 'another tab');
-  for (const listener of w.removed) listener(7);
-  await new Promise(setImmediate);
-  assert.equal(w.store.session['landed:7'], undefined, 'tab closure cleans its marker');
+  // Tab 7 closes unheard (a tab listener would wake Safari's background for every tab): the next landing drops its marker.
+  w.context.chrome.tabs.query = async () => [{ id: 8 }, { id: 9 }];
+  assert.deepEqual(await w.send(msg, { ...page, tab: { id: 9 } }), { first: true });
+  for (let i = 0; i < 5; i++) await new Promise(setImmediate);
+  assert.equal(w.store.session['landed:7'], undefined, 'a closed tab\'s marker goes at the next landing');
+  assert.equal(w.store.session['landed:8'], 1);
   for (const k of ['get', 'set']) {
     const broken = worker({ sessionFail: k });
     broken.store.local.ultra = [o]; broken.store.sync.widgets = { land: true };
