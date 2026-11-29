@@ -44,7 +44,13 @@ const layer = (tag) => {
   for (const [k, v] of Object.entries({ position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', 'pointer-events': 'none' })) e.style.setProperty(k, v);
   return e;
 };
-const revoke = (src) => { if (src.revoke) { URL.revokeObjectURL(src.url); src.revoke = false; } };
+const revoke = (src) => {
+  if (src.revoke) {
+    URL.revokeObjectURL(src.url);
+    src.revoke = false;
+    src.blob = null;
+  }
+};
 const once = (target, ok, bad) => new Promise((res, rej) => {
   target.addEventListener(ok, () => res(), { once: true });
   if (bad) target.addEventListener(bad, () => rej(new Error(bad)), { once: true });
@@ -163,13 +169,13 @@ export const start = (host, live = () => true, onFail = () => {}) => {
   // ---- the three kinds ------------------------------------------------------------------------------------------
   // Each builder resolves { el, mode(m), stop(), resize? } once the first frame is ready, or rejects.
   const source = async (s, type) => {
-    if (s.src.startsWith('file:') || modFile(s.src)) {
-      const f = modFile(s.src) ? await carried(s.src, type) : await kept(s.src.slice(5), type);
-      return { url: URL.createObjectURL(new Blob([f.bytes], { type: f.mime })), bytes: f.bytes, mime: f.mime, revoke: true };
-    }
-    if (!s.src.startsWith('https://')) throw new Error('bad');
-    const f = await fetched(s.src, type);
-    return { url: URL.createObjectURL(new Blob([f.bytes], { type: f.mime })), bytes: f.bytes, mime: f.mime, revoke: true };
+    let file;
+    if (modFile(s.src)) file = await carried(s.src, type);
+    else if (s.src.startsWith('file:')) file = await kept(s.src.slice(5), type);
+    else if (s.src.startsWith('https://')) file = await fetched(s.src, type);
+    else throw new Error('bad');
+    const blob = new Blob([file.bytes], { type: file.mime });
+    return { url: URL.createObjectURL(blob), blob, revoke: true };
   };
   const video = async (s, mine) => {
     const src = await source(s, 'video');
@@ -182,7 +188,6 @@ export const start = (host, live = () => true, onFail = () => {}) => {
     const metadata = new Promise((_, reject) => v.addEventListener('loadedmetadata', () => { if (tooBig(v.videoWidth, v.videoHeight)) reject(limits()); }, { once: true }));
     loose.set(v, src);
     v.src = src.url;
-    src.bytes = null; // the element plays from the blob; up to 12 MiB of bytes would otherwise live as long as the layer
     try {
       await Promise.race([ready, metadata]);
       if (tooBig(v.videoWidth, v.videoHeight)) throw limits();
@@ -209,13 +214,11 @@ export const start = (host, live = () => true, onFail = () => {}) => {
     const first = async () => {
       if (drawn) return;
       drawn = true;
-      try {
-        const pic = await createImageBitmap(new Blob([src.bytes], { type: src.mime })), w = pic.width, h = pic.height;
-        const k = Math.min(1, 1920 / Math.max(w, h));
-        canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
-        canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
-        pic.close?.();
-      } finally { src.bytes = null; } // the still is drawn once; the picture plays from the blob
+      const pic = await createImageBitmap(src.blob), w = pic.width, h = pic.height;
+      const k = Math.min(1, 1920 / Math.max(w, h));
+      canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
+      canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
+      pic.close?.();
     };
     // Ready once the picture decodes, in the element that will show it.
     const probe = Object.assign(new Image(), { referrerPolicy: 'no-referrer' });
