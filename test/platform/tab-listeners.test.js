@@ -574,3 +574,11 @@ test('Ask rechecks the report after the live site approval read', async () => {
   resume();
   assert.equal(await request, false);
 });
+
+test('the Safari worker bundled by Xcode also starts without tab listeners', async () => {
+  const fs = require('node:fs');
+  const background = fs.readFileSync(require.resolve('../../safari/Glaze/Glaze Extension/Resources/background/background.js'), 'utf8');
+  const w = env({ base: 'safari-web-extension://x/', windows: true, background });
+  await w.settle();
+  assert.deepEqual(listening(w, w.lists), {});
+});
