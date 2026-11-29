@@ -1119,3 +1119,16 @@ test('removing the listed site during a frame probe stops the pending file load'
   assert.deepEqual(await pending, denied);
   assert.deepEqual(w.files(), []);
 });
+
+test('Remove and Yes refresh consent when storage already reflects the edit but its event is delayed', async () => {
+  const origin = 'https://school.test', key = origin + '/*', sender = page(origin);
+  const w = worker({ local: { canvas: [key] }, quiet: true });
+  const load = () => w.send({ type: 'glaze:load', files: ['core/zip.js'] }, sender);
+  assert.deepEqual(await load(), { ok: true });
+  await w.local.set({ canvas: [] });
+  assert.deepEqual(await w.send({ type: 'glaze:sites', op: 'remove', origin }, editor), { ok: true });
+  assert.deepEqual(await load(), denied);
+  await w.local.set({ canvas: [key] });
+  assert.deepEqual(await w.send(yes('canvas'), sender), { ok: true });
+  assert.deepEqual(await load(), { ok: true });
+});
