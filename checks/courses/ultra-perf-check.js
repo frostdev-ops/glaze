@@ -544,8 +544,9 @@ if (require.main === module) (async () => {
       await reset();
       for (let rep = 0; rep < reps; rep++) {
         if (rep) await reset();
-        // Both speed passes load once Glaze's Ultra script is registered, so the off run still pays for its scripts.
-        if (speed) await require('../../tools/dev/check-env.js').ultraReady(opts);
+        // Every pass loads once Glaze's Ultra script is registered (the worker does it after the storage write, ~250 ms), so a page
+        // never loads before it, and the off run still pays for its scripts.
+        await require('../../tools/dev/check-env.js').ultraReady(opts);
         const page = await context.newPage(); const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         await page.addInitScript(() => {
