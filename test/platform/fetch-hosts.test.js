@@ -12,6 +12,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const pageScripts = require('../helpers/page-scripts.js');
 
 const root = path.join(__dirname, '../../extension');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
@@ -185,7 +186,7 @@ const extensionSide = () => {
   for (const m of read('background/background.js').matchAll(/importScripts\(([^)]*)\)/g)) for (const [, f] of m[1].matchAll(/'([^']+)'/g)) out.add(path.posix.normalize(`background/${f}`));
   for (const page of ['options.html', 'popup.html', 'preview.html', 'reader.html', 'settings/welcome.html', 'sharing/quick.html', 'courses/allow.html', 'ai/local/host.html']) {
     if (!fs.existsSync(path.join(root, page))) continue;
-    for (const [, src] of read(page).matchAll(/<script[^>]+src="([^"]+)"/g)) out.add(path.posix.normalize(path.posix.join(path.posix.dirname(page), src)));
+    for (const src of pageScripts(read(page))) out.add(path.posix.join(path.posix.dirname(page), src));
   }
   return out;
 };
