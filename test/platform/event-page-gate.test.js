@@ -91,6 +91,13 @@ test('the page holds its listed scripts however getManifest() names them', async
   }
 });
 
+test('a manifest URL with different extension host casing still identifies the same listed script', () => {
+  const p = eventPage({ listed: (f) => `safari-web-extension://GLAZE/${f}` });
+  assert.ok(p.events['runtime.onMessage'].length > 40);
+  assert.doesNotThrow(() => p.ctx.importScripts('safari-web-extension://GLAZE/core/site.js'));
+  assert.throws(() => p.ctx.importScripts('safari-web-extension://other/core/site.js'), /not loaded/);
+});
+
 // ---- stage 2: the docx and sheets builders --------------------------------------------------------------------------
 
 const BUILDERS = ['vendor/pm.js', 'writer/writer-schema.js', 'writer/writer-color.js', 'writer/writer-docx.js', 'writer/writer-objects-docx.js', 'writer/writer-format.js',
