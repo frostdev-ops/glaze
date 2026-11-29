@@ -500,7 +500,7 @@ test('a canceled Download All cannot publish an Allow wait after asynchronous se
     if (end === 'replace') for (const f of [...w.replaced]) f(8, 7);
     resume();
     await w.settle();
-    assert.equal(port.posted.some((m) => m.type === 'ask'), false, end);
+    assert.deepEqual(port.posted.map((m) => m.type), end === 'disconnect' ? [] : ['error'], end);
     assert.equal(vm.runInContext('allowWaits.size', w.context), 0, end);
     assert.deepEqual(listening(w), {}, end);
   }

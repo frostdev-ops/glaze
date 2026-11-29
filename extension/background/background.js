@@ -4548,12 +4548,14 @@ chrome.runtime.onConnect.addListener((port) => {
       // isn't taken for a school's site (granting, below).
       if (!await reachable(url)) {
         const host = new URL(url).hostname;
-        await asking(`https://${host}/*`, {}).catch(() => {});
+        if (ctl.signal.aborted) return;
         if (allowWait) endAllow(allowWait);
         const ticket = crypto.randomUUID();
         allowWait = { ticket, host, tabId: port.sender.tab.id };
         allowWaits.set(ticket, allowWait);
         allowWatched();
+        await asking(`https://${host}/*`, {}).catch(() => {});
+        if (!allowWaits.has(ticket)) throw Error('sender');
         send({ type: 'ask', host, ticket });
         return;
       }
