@@ -28,7 +28,7 @@ const load = ({ origin = 'https://bb.school.edu', hint, body = false, storage = 
   Object.defineProperty(c, 'localStorage', { get: () => { refuse(); return { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) }; } });
   // The per-tab copy content.js used to arm from: it no longer decides anything.
   Object.defineProperty(c, 'sessionStorage', { get: () => (session === undefined ? {} : { 'gz-settings': session }) });
-  c.globalThis = c;
+  c.globalThis = c; c.window = c; c.top = c;
   // defaults.js's built-in host test, as the scripts before content-ultra.js leave it.
   vm.runInContext(read('content/defaults.js').match(/^const GZ_BUILT_IN = .*$/m)[0].replace('const', 'var'), c);
   vm.runInContext(read('content/content-ultra.js'), c);

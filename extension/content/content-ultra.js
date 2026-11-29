@@ -794,23 +794,19 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
   };
 });
 
-// A school's own host Glaze themed before. Its storage answers only after the parser may be past <body>, so a new tab on it has no
-// sheet to hold the first paint: this origin's localStorage, readable at once in every browser, says the last load was
-// themed. content.js writes it with the first paint (hint.write), and takes it away where Glaze is off or the site isn't
-// approved (hint.clear); a day-old one is renewed, a fortnight-old or future one is not believed. The page can read it:
-// that Glaze themed it, which its markup shows anyway. Blackboard's own hosts arm without it.
+// A school's own host themed before: its localStorage says so at once, in a new tab too. content.js writes it (top frame, https) and
+// drops it where Glaze is off or the site isn't approved. A day-old one is renewed; a fortnight-old or future one isn't believed.
 GZ_SITE_ULTRA.hint = (() => {
   const KEY = 'gz-ultra-hint', DAY = 864e5;
   const age = () => { try { const at = Number(localStorage.getItem(KEY)); return at > 0 ? Date.now() - at : NaN; } catch { return NaN; } };
   return {
     fresh: () => { const a = age(); return a > -DAY && a < 14 * DAY; },
-    write: () => { try { if (!GZ_BUILT_IN('ultra', location) && !(age() >= 0 && age() < DAY)) localStorage.setItem(KEY, String(Date.now())); } catch { /* refused */ } },
+    write: () => { try { if (window.top === window && location.protocol === 'https:' && !GZ_BUILT_IN('ultra', location) && !(age() >= 0 && age() < DAY)) localStorage.setItem(KEY, Date.now()); } catch { /* refused */ } },
     clear: () => { try { localStorage.removeItem(KEY); } catch { /* refused */ } },
   };
 })();
 
-// Known Ultra entry (or a school's own host themed there before): arm before asynchronous head detection lets the parser
-// reach <body>.
+// Known Ultra entry (or a school's own host themed before): arm before asynchronous head detection lets the parser reach <body>.
 if (/html/.test(document.contentType) && !document.body && (GZ_BUILT_IN('ultra', location) || GZ_SITE_ULTRA.hint.fresh()) && /^\/ultra(?:\/|$)/.test(location.pathname) && !GZ_SITE_ULTRA.sheets) {
   GZ_SITE_ULTRA.sheets = ['content/theme.css', 'content/motion.css', 'content/extras.css', 'core/page/apps.css'].map((f) => {
     const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = chrome.runtime.getURL(f);

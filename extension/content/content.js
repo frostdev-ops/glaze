@@ -1700,8 +1700,7 @@
       lookX = raw?.lookX;
       const s = GZ_SANITIZE(raw, fresh);
       try { sessionStorage.setItem(KEPT, JSON.stringify(firstPaint(s))); } catch { /* blocked or full */ }
-      // A school's own Ultra host themed (or not) here: the next new tab on it arms its early sheets from this (content-ultra.js).
-      if (ultra && topFrame && !isPreview) globalThis.GZ_SITE_ULTRA?.hint[s.enabled ? 'write' : 'clear']();
+      globalThis.GZ_SITE_ULTRA?.hint[s.enabled ? 'write' : 'clear'](); // a school's own Ultra host themed (or not): a new tab arms its sheets from it
       // A course wearing a saved or gallery Look needs the catalogue (looks/looks.js), read only then.
       if (![...Object.values(s.courses.looks), ...Object.values(s.courseLooks)].some((v) => v.startsWith('c:'))) { looks = []; return s; }
       return new Promise((res) => { if (area === 'local' && changes.lookCatalog) res(changes.lookCatalog.newValue?.looks); else try { chrome.storage.local.get('lookCatalog', (r) => res(r?.lookCatalog?.looks)); } catch { res(); } })
@@ -1774,7 +1773,7 @@
     });
   }
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (ultra && area === 'local' && changes.ultra && !yes(changes.ultra.newValue)) globalThis.GZ_SITE_ULTRA?.hint.clear();
+    if (area === 'local' && changes.ultra && !yes(changes.ultra.newValue)) globalThis.GZ_SITE_ULTRA?.hint.clear();
     if (changes.lookX && area === 'sync') lookX = changes.lookX.newValue;
     if (area === 'local' && Object.keys(changes).some((k) => /^mod(s$|:|Dev$|Order$|sBlocklist$|NavLayout:)/.test(k))) modsIn(true);
     else if (changes.lookX && (area !== 'sync' || !changes.enabled)) partsIn();
