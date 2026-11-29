@@ -1035,3 +1035,43 @@ test('a site taken off its list is refused at once, and one put back is let in a
   assert.deepEqual(await r.send(load, cv), denied);
   assert.deepEqual(await r.send(load, bb), { ok: true });
 });
+
+test('approval follows the current list when a pending storage read finishes after a change', async () => {
+  const origin = 'https://school.test', site = page(origin), load = { type: 'glaze:load', files: ['core/zip.js'] };
+  for (const removed of [true, false]) {
+    const list = [origin + '/*'];
+    const w = worker({ local: { canvas: removed ? list : [] } });
+    const { get } = w.chrome.storage.local;
+    let finish;
+    w.chrome.storage.local.get = async (keys) => {
+      const snapshot = await get(keys);
+      if (keys === 'canvas' && !finish) await new Promise((resolve) => { finish = resolve; });
+      return snapshot;
+    };
+    const pending = w.send(load, site);
+    await settle();
+    await w.local.set({ canvas: removed ? [] : list });
+    finish();
+    assert.deepEqual(await pending, removed ? denied : { ok: true });
+  }
+});
+
+test('a worker removal closes a warm approval while the storage write acknowledgment is pending', async () => {
+  const origin = 'https://school.test', site = page(origin), load = { type: 'glaze:load', files: ['core/zip.js'] };
+  const w = worker({ local: { canvas: [origin + '/*'] }, quiet: true });
+  assert.deepEqual(await w.send(load, site), { ok: true });
+  const { set } = w.chrome.storage.local;
+  let finish;
+  w.chrome.storage.local.set = async (patch) => {
+    await set(patch);
+    if (patch.canvas) await new Promise((resolve) => { finish = resolve; });
+  };
+  const removing = w.send({ type: 'glaze:sites', op: 'remove', origin }, editor);
+  await settle();
+  assert.deepEqual(w.store.local.canvas, []);
+  const pending = w.send(load, site);
+  await settle();
+  finish();
+  assert.deepEqual(await pending, denied);
+  assert.deepEqual(await removing, { ok: true });
+});
