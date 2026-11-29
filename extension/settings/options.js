@@ -109,7 +109,7 @@ $('#news-close').addEventListener('click', () => { $('#news').hidden = true; fin
 
 GZ_UI.load().then((s) => {
   const frame = $('#preview'), backdrop = $('#backdrop');
-  // Both previews are whole pages, most of this one's requests: they start once the first panel has painted (data-src is the page each loads).
+  // Both previews are whole pages, most of this one's requests: they start once the first panel has painted, two frames on (data-src is the page each loads).
   let previewsOn = false;
   const startPreviews = () => { previewsOn = true; for (const f of [frame, backdrop]) f.src = f.dataset.src; };
   let navItems = GZ_NAV.clean(), navbarEditor = null;
@@ -1876,5 +1876,5 @@ GZ_UI.load().then((s) => {
   $('#report-link').href = GZ_WIDGETS.feedback({ version: chrome.runtime.getManifest().version, ua: navigator.userAgent, lang: navigator.language });
 
   fill();
-  requestAnimationFrame(() => setTimeout(startPreviews));
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(startPreviews)));
 });

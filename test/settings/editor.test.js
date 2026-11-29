@@ -278,7 +278,7 @@ test('W8 both previews start after the page paints, and a site chosen before tha
   assert.ok(/<iframe id="preview" data-src="preview\.html" title="[^"]*"><\/iframe>/.test(page), 'the preview frame keeps its page in data-src');
   assert.ok(!/<iframe id="(?:preview|backdrop)"[^>]*\ssrc=/.test(page), 'no preview loads with the page');
   const last = source.slice(source.lastIndexOf('\n  fill();'));
-  assert.ok(/requestAnimationFrame\(\(\) => setTimeout\(startPreviews\)\);\s*\}\);\s*$/.test(last), 'the start waits for a frame, after the first panel is drawn');
+  assert.ok(/requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => setTimeout\(startPreviews\)\)\);\s*\}\);\s*$/.test(last), 'the start waits two frames: the panel is drawn and seen first');
   const start = source.slice(source.indexOf('  const startPreviews = ') + '  const startPreviews = '.length, source.indexOf('\n', source.indexOf('  const startPreviews = ')));
   const frame = { dataset: { src: 'preview.html' }, contentWindow: { location: { replace: () => assert.fail('a frame not started is not navigated') } } };
   const backdrop = { dataset: { src: 'preview.html?site=canvas&backdrop' } };
