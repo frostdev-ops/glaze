@@ -338,28 +338,42 @@ test('adapter mutation tracking notices widget settings and ignores its own form
  f.scope.observer.fn([{target:f.label,addedNodes:[f.label.querySelector('.gz-pearson-render')],removedNodes:[]}]);assert.equal([...f.timers.values()].some(t=>t.ms===100),false);f.api.update(false);
 });
 
-const frameFixture=(initial='x',normalize=v=>v)=>{
+const frameFixture=async(initial='x',normalize=v=>v,{referrer,loaded=[]}={})=>{
  const f=uiFixture();for(const id of ['editor','field','title','cancel','apply','symbols','status']){const el=new Element();el.id=id;f.body.append(el)}f.document.getElementById('apply').disabled=true;
  const port={posts:[],postMessage(m){this.posts.push(m)},start(){},close(){this.closed=true}};
  const parent={postMessage(){}};
  f.scope.parent=parent;f.scope.window={};f.scope.GZ_FONTS={load(){}};f.scope.ResizeObserver=class{observe(){}disconnect(){}};
  f.scope.MathfieldElement=class extends Element{constructor(){super('math-field');this.value=''}setValue(v){this.value=normalize(v)}getValue(){return this.value}insert(v){this.value+=v}};
  f.scope.render=()=>new Element('span');f.scope.signature=v=>typeof v==='string'&&!v.includes('invalid')?v:null;
- let source=fs.readFileSync(path.join(__dirname,'../../extension/pearson/frame.mjs'),'utf8').replace(/^import .*;$/gm,'').replace('import.meta.url',"'https://extension.test/pearson/frame.mjs'");
- vm.runInNewContext(source,f.scope);f.dispatch('message',{source:parent,origin:'https://tdx.acs.pearson.com',data:{type:'glaze:pearson-math:init',latex:initial},ports:[port]});
+ if(referrer!==undefined)f.document.referrer=referrer;
+ // The module's dynamic imports are answered by the scope's own MathfieldElement, render and signature, and counted in `loaded`.
+ f.scope.__load=name=>{loaded.push(name);return Promise.resolve(f.scope)};
+ let source=fs.readFileSync(path.join(__dirname,'../../extension/pearson/frame.mjs'),'utf8').replace(/^import .*;$/gm,'').replace(/import\(('[^']+')\)/g,'__load($1)').replace('import.meta.url',"'https://extension.test/pearson/frame.mjs'");
+ await vm.runInNewContext(`(async()=>{${source}\n})()`,f.scope);f.dispatch('message',{source:parent,origin:'https://tdx.acs.pearson.com',data:{type:'glaze:pearson-math:init',latex:initial},ports:[port]});
  return {...f,port,mf:f.document.getElementById('field').children[0],receive:m=>port.onmessage({data:m}),el:id=>f.document.getElementById(id)};
 };
 test('opening a lossy MathLive conversion cannot stage an answer',async()=>{
- const f=frameFixture('x+lost',()=> 'x');assert.equal(f.el('apply').disabled,true);assert.equal(f.mf.readOnly,true);assert.ok(f.el('status').textContent);assert.equal([...f.timers.values()].some(t=>t.ms===120),false);
+ const f=await frameFixture('x+lost',()=> 'x');assert.equal(f.el('apply').disabled,true);assert.equal(f.mf.readOnly,true);assert.ok(f.el('status').textContent);assert.equal([...f.timers.values()].some(t=>t.ms===120),false);
 });
 test('a failed structural comparison never accepts two invalid signatures',async()=>{
- const f=frameFixture('x');await f.tick(120);f.mf.value='invalid';f.receive({type:'prepared',revision:1,stage:crypto.randomUUID(),latex:'invalid'});assert.equal(f.el('apply').disabled,true);
+ const f=await frameFixture('x');await f.tick(120);f.mf.value='invalid';f.receive({type:'prepared',revision:1,stage:crypto.randomUUID(),latex:'invalid'});assert.equal(f.el('apply').disabled,true);
 });
 test('Use equation cannot apply a stage for a different visible expression',async()=>{
- const f=frameFixture('x');await f.tick(120);f.receive({type:'prepared',revision:1,stage:crypto.randomUUID(),latex:'x'});assert.equal(f.el('apply').disabled,false);
+ const f=await frameFixture('x');await f.tick(120);f.receive({type:'prepared',revision:1,stage:crypto.randomUUID(),latex:'x'});assert.equal(f.el('apply').disabled,false);
  f.mf.value='y';f.el('apply').dispatch('click');assert.equal(f.port.posts.some(m=>m.type==='apply'),false);assert.equal(f.el('apply').disabled,true);
 });
 
+test('the equation frame loads MathLive and its renderer only for its Pearson parent, after the origin check',async()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../../extension/pearson/frame.mjs'),'utf8');
+ assert.doesNotMatch(source,/^import\b.*(mathlive|render\.mjs)/m,'no static import of the 1.5 MB library');
+ assert.ok(source.indexOf("import('../vendor/mathlive/mathlive.mjs')")>source.indexOf("origin === 'https://tdx.acs.pearson.com'"));
+ const opened=[];const own=await frameFixture('x',v=>v,{loaded:opened});
+ assert.deepEqual(opened.sort(),['../vendor/mathlive/mathlive.mjs','./render.mjs'],'framed by Pearson: both load, once');
+ assert.ok(own.mf,'and the editor works');
+ for(const referrer of ['','https://evil.example/page','https://tdx.acs.pearson.com.evil.example/']){
+  const none=[];await frameFixture('x',v=>v,{referrer,loaded:none}).catch(()=>{});assert.deepEqual(none,[],`opened from ${referrer||'nowhere'}: nothing loads`);
+ }
+});
 // The renderer uses a DOMParser in the browser. This XML-only test double parses the small MathML fixtures below.
 class MathParser {
  parseFromString(xml){const stack=[],all=[];for(const part of xml.match(/<[^>]+>|[^<]+/g)||[]){if(part.startsWith('</')){stack.pop();continue}if(part.startsWith('<')){
