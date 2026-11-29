@@ -132,6 +132,8 @@ GZ_UI.load().then((s) => {
   // The page's own background: the Look worn, or the one on offer while it is previewed.
   const paintBackdrop = () => backdrop.contentWindow?.postMessage({ gzPreview: offer || s, gzPreviewParts: (offer || s).parts ?? null }, location.origin);
   const preview = () => {
+    renderNav(); renderContrast(); sizePreview();
+    if (!previewsOn) return;
     const belongs = (course) => course && (course.canvas ? 'canvas' : course.moodle ? 'moodle' : 'ultra') === previewSite;
     const base = offer || s, id = belongs(courses[previewCourse]) ? previewCourse : base.courses.tinted.find((id) => belongs(courses[id])), course = courses[id];
     const settings = offer || (previewPage === 'outline' ? GZ_COURSE_LOOK(s, id, catalog) : s), mode = $('#nav-preview-mode').value, scheme = $('#nav-preview-scheme').value;
@@ -149,7 +151,7 @@ GZ_UI.load().then((s) => {
     frame.contentWindow?.postMessage({ gzPreviewContext: { site: previewSite, page: previewPage, viewport: $('#preview-size').value } }, location.origin);
     const coursePointer = settings !== base && GZ_LOOK_PARTS({ name: GZ_COURSE_LOOK_ID(base, id, catalog) })?.x?.pointer;
     frame.contentWindow?.postMessage({ gzPreview: { ...shown, nav, ...(colors && { colors, auto: { ...settings.auto, on: false } }) }, gzPreviewParts: settings === base ? base.parts ?? null : coursePointer ? { x: { pointer: coursePointer } } : null }, location.origin);
-    renderNav(); renderContrast(); frame.contentWindow?.postMessage({ gzNavPreview: previewItems() }, location.origin); sizePreview();
+    frame.contentWindow?.postMessage({ gzNavPreview: previewItems() }, location.origin);
     paintBackdrop();
   };
   const contextPreview = (site, page) => {
@@ -566,7 +568,9 @@ GZ_UI.load().then((s) => {
   const navButton = (text, run, label = text) => { const b = node('button', { type: 'button', textContent: t(text) }); b.setAttribute('aria-label', t(label)); b.addEventListener('click', run); return b; };
   let editingLink = '', navLogoPick = 0, navDrag = null;
   const showLinkIcon = () => $('#nav-link-icon-preview path').setAttribute('d', GZ_CARDS.ICONS[$('#nav-link-icon').value] || GZ_CARDS.ICONS.link);
-  const showNavPreview = () => frame.contentWindow?.postMessage({ gzNavPreview: previewItems() }, location.origin);
+  const showNavPreview = () => {
+    if (previewsOn) frame.contentWindow?.postMessage({ gzNavPreview: previewItems() }, location.origin);
+  };
   const writeNavItems = async (next) => {
     next = N.clean(next);
     const r = await new Promise((res) => { try { chrome.runtime.sendMessage({ type: 'glaze:nav', nav: {}, items: next }, (r) => res(chrome.runtime.lastError ? null : r)); } catch { res(null); } });
