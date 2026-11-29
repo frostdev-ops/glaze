@@ -433,7 +433,7 @@
           });
         });
       if (retry) p.then(() => { if (n) recover(); }, (e) => {
-        const again = n < 11 && !/^(not loadable|sender|not in the preview)$/.test(e.message);
+        const again = n < 11 && !/^(not loadable|sender|not in the preview)$/.test(e?.message ?? e);
         if (chrome.runtime?.id) setTimeout(() => { if (loading.get(file) === p) { if (again) need(group, ready, true, n + 1).catch(() => {}); else loading.delete(file); } }, again ? Math.min(1000 << n, 30000) : 60000);
       });
       loading.set(file, p);
