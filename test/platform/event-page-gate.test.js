@@ -232,6 +232,22 @@ test('a deferred port is a stand-in: what the page posts and its disconnect arri
   assert.deepEqual([...p.ctx.seen].slice(-2), ['connect:1:glaze', 'm:3'], 'a group already in: the real port, at once');
 });
 
+test('a waiting port delivers messages and disconnect in order with other queued events', async () => {
+  const p = gatePage(`chrome.runtime.onConnect.addListener((port) => {
+    seen.push('connect');
+    port.onMessage.addListener((m) => seen.push(m));
+    port.onDisconnect.addListener(() => seen.push('gone'));
+  });
+  chrome.storage.onChanged.addListener(() => seen.push('storage'));`);
+  const c = p.connect('slow');
+  c.post('first');
+  p.fire('storage.onChanged', {}, 'local');
+  c.post('second');
+  c.disconnect();
+  await p.send({ type: 'glaze:fast' });
+  assert.deepEqual([...p.ctx.seen], ['loaded', 'connect', 'first', 'storage', 'second', 'gone']);
+});
+
 test('start-up and install wait for every group', async () => {
   const p = gatePage(`chrome.runtime.onStartup.addListener(() => { seen.push('startup:' + globalThis.SLOW); });`);
   p.fire('runtime.onStartup');
