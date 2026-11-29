@@ -140,32 +140,59 @@ const gradescopeFor = async (gid, s) => {
 //   one-use pass (glaze:papers). A document opened there loads in that frame as its next document, with a pass of its own.
 // - 'download': a course page's top frame, or a course tab's frame of a page on its own site (courses/download.js).
 // A claimed frame is remembered by its tab, frame and document in session storage as well (this worker sleeps while Settings
-// stays open), until the tab closes. Without a document id (some browsers), the frame in that tab is what is known.
+// stays open), until the tab closes: heard while some claim is held, else dropped by the next read of the live tabs
+// (pruneTabs). Without a document id (some browsers), the frame in that tab is what is known.
 const FRAMED = { settings: new Map(), papers: new Map() }; // what for -> tab id -> { frameId, documentId? }
 const FRAMED_PAGE = { settings: 'options.html', papers: 'papers.html' };
+// Safari wakes the background for every event of a type it listens to, from any tab on any site: a tab event is listened
+// to only while some state needs it. tabWatch(event, f)(on) adds or removes f.
+const tabWatch = (event, f) => {
+  let on = false;
+  return (want) => {
+    const e = chrome.tabs?.[event];
+    if (!e || !want === !on) return;
+    if (want) { e.addListener(f); on = true; } else if (e.removeListener) { e.removeListener(f); on = false; }
+  };
+};
 const frameKey = (what, tab) => `${what}Frame:${tab}`;
 const settingsFrameKey = (tab) => frameKey('settings', tab);
-const closedSettingsTabs = new Set(); // only needed while the initial session read is outstanding
 let settingsRestoreDone = !chrome.storage?.session;
 const settingsFramesLoaded = settingsRestoreDone ? Promise.resolve() : new Promise((resolve) => {
-  const finish = () => { settingsRestoreDone = true; closedSettingsTabs.clear(); clearTimeout(timer); resolve(); };
+  const finish = () => { settingsRestoreDone = true; clearTimeout(timer); resolve(); };
   const timer = setTimeout(finish, 1500); // an unavailable session store cannot stall Settings indefinitely
-  Promise.resolve().then(() => chrome.storage.session?.get(null)).then((all) => {
+  Promise.resolve().then(() => chrome.storage.session?.get(null)).then(async (all) => {
     if (settingsRestoreDone) return;
+    const restored = [];
     for (const [k, f] of Object.entries(all || {})) {
       const [, what, tab] = /^(settings|papers)Frame:(\d+)$/.exec(k) || [];
-      if (what && !closedSettingsTabs.has(+tab) && !FRAMED[what].has(+tab) && Number.isInteger(f?.frameId) && f.frameId > 0
-        && (f.documentId === undefined || typeof f.documentId === 'string')) FRAMED[what].set(+tab, f);
+      if (what && !FRAMED[what].has(+tab) && Number.isInteger(f?.frameId) && f.frameId > 0
+        && (f.documentId === undefined || typeof f.documentId === 'string')) { FRAMED[what].set(+tab, f); restored.push([what, +tab, f]); }
+    }
+    framedWatched();
+    // A tab that closed while no worker listened: not in the browser's list of tabs (an empty list proves nothing).
+    const tabs = restored.length ? await Promise.resolve().then(() => chrome.tabs?.query?.({})).catch(() => undefined) : undefined;
+    if (Array.isArray(tabs) && tabs.length) {
+      const live = new Set(tabs.map((t) => t.id)), gone = restored.filter(([what, tab, f]) => !live.has(tab) && FRAMED[what].get(tab) === f);
+      for (const [what, tab] of gone) FRAMED[what].delete(tab);
+      if (gone.length) chrome.storage.session.remove(gone.map(([what, tab]) => frameKey(what, tab))).catch(() => {});
+      framedWatched();
     }
     finish();
-  }, finish);
+  }).catch(finish);
 });
+const framedWatch = tabWatch('onRemoved', (id) => {
+  chrome.storage.session?.remove([`landed:${id}`, ...Object.keys(FRAMED).map((what) => frameKey(what, id))]).catch(() => {});
+  for (const frames of Object.values(FRAMED)) frames.delete(id);
+  framedWatched();
+});
+function framedWatched() { framedWatch(Object.values(FRAMED).some((frames) => frames.size > 0)); }
 const claimFrame = async (s, what = 'settings') => {
   if (!Number.isInteger(s.frameId) || s.frameId <= 0 || !Number.isInteger(s.tab?.id)
     || (s.origin !== undefined && !ownOrigin(s.origin))) throw Error('sender');
   const frames = FRAMED[what], key = frameKey(what, s.tab.id);
   const f = { frameId: s.frameId, ...(s.documentId && { documentId: s.documentId }), pending: true };
   frames.set(s.tab.id, f);
+  framedWatched();
   try {
     const { pending, ...saved } = f;
     await chrome.storage.session?.set({ [key]: saved });
@@ -174,7 +201,19 @@ const claimFrame = async (s, what = 'settings') => {
       throw Error('closed');
     }
     delete f.pending;
-  } catch (e) { if (frames.get(s.tab.id) === f) frames.delete(s.tab.id); throw e; }
+  } catch (e) { if (frames.get(s.tab.id) === f) frames.delete(s.tab.id); framedWatched(); throw e; }
+  pruneTabs(s.tab.id).catch(() => {});
+};
+// Session keys of tabs that closed unheard (landings, claimed frames), with the claims in memory: only against a tab list
+// that holds the tab asking, so a list the browser cut short prunes nothing.
+const pruneTabs = async (own) => {
+  const area = chrome.storage.session, tabs = await chrome.tabs?.query?.({});
+  if (!area || !Array.isArray(tabs) || !tabs.some((t) => t.id === own)) return;
+  const live = new Set(tabs.map((t) => t.id)), keys = typeof area.getKeys === 'function' ? await area.getKeys() : Object.keys(await area.get(null) || {});
+  const gone = keys.filter((k) => { const [, tab] = /^(?:landed|settingsFrame|papersFrame):(\d+)$/.exec(k) || []; return tab && !live.has(+tab); });
+  for (const frames of Object.values(FRAMED)) for (const [tab, f] of frames) if (!live.has(tab) && !f.pending) frames.delete(tab);
+  framedWatched();
+  if (gone.length) await area.remove(gone);
 };
 const trustedFrame = (s, purpose) => {
   if (purpose === 'download') return GZ_DOWNLOAD.sender(s, chrome.runtime.id);
@@ -770,13 +809,14 @@ globalThis.addEventListener?.('install', () => importScripts('../ai/memory.js', 
 BROKER.backup = (() => {
   let pending = null;
   const ownerOf = (s) => `${s.tab?.id}:${s.documentId || s.url}`;
-  const close = async () => {
-    const p = pending; pending = null;
-    if (p) try { await p.disk.clear(); } finally { p.disk.close(); p.release?.(); if (p.committing) sessionsWorker?.changed(); }
-  };
-  chrome.tabs?.onRemoved?.addListener((id) => {
+  // Its tab closing ends a restore under way, listened for only while one is.
+  const watch = tabWatch('onRemoved', (id) => {
     (brokerTurn ||= GZ_CARDS.queue())(() => pending?.tab === id && close()).catch(() => {});
   });
+  const close = async () => {
+    const p = pending; pending = null; watch(false);
+    if (p) try { await p.disk.clear(); } finally { p.disk.close(); p.release?.(); if (p.committing) sessionsWorker?.changed(); }
+  };
   return {
     allow: async (m, s) => {
       if (!fromEditor(s) || s.frameId !== 0 || (s.origin !== undefined && !ownOrigin(s.origin))
@@ -804,6 +844,7 @@ BROKER.backup = (() => {
         const disk = await GZ_BACKUP.scratch();
         await disk.clear();
         pending = { disk, owner, tab: sender.tab?.id, token: crypto.randomUUID(), at: Date.now(), count: 0, size: 0 };
+        watch(true);
         return { ok: true, token: pending.token };
       }
       if (!pending || r.token !== pending.token || owner !== pending.owner) return { ok: false, error: 'bad' };
@@ -997,6 +1038,16 @@ const sessionFrame = (s) => s.frameId === 0 && extensionOrigin(s);
 const fromSessions = (s) => fromEditor(s) && sessionFrame(s);
 const quickTickets = new Map(); // unclaimed ticket -> { tab, key, note, at }
 const quickPanels = new Set(); // live, authenticated ports; a new opening revokes the old one
+// A closed tab's Notes share panel tickets and ports, while any are held (an expired ticket goes at the next event).
+const quickWatch = tabWatch('onRemoved', (id) => {
+  for (const [k, t] of quickTickets) if (t.tab === id) quickTickets.delete(k);
+  for (const p of quickPanels) if (p.tab === id) p.revoke();
+  quickWatched();
+});
+const quickWatched = () => {
+  for (const [k, t] of quickTickets) if (Date.now() - t.at > 120000) quickTickets.delete(k);
+  quickWatch(quickTickets.size > 0 || quickPanels.size > 0);
+};
 let quickTicketTurn = null;
 const quickFrame = (s) => s?.id === chrome.runtime.id && Number.isInteger(s.frameId) && s.frameId > 0
   && extensionOrigin(s) && s.url === chrome.runtime.getURL('sharing/quick.html') && typeof s.tab?.id === 'number';
@@ -1049,7 +1100,7 @@ chrome.runtime.onConnect.addListener((p) => {
   let closed = false, scope = null, disconnect;
   const cleanup = () => {
     if (closed) return;
-    closed = true; quickPanels.delete(panel); sessionPorts.delete(p);
+    closed = true; quickPanels.delete(panel); sessionPorts.delete(p); quickWatched();
     const release = disconnect; disconnect = null; release?.();
   };
   // Local disconnect may notify only the other endpoint. Release our state explicitly, in either browser behavior.
@@ -1064,7 +1115,7 @@ chrome.runtime.onConnect.addListener((p) => {
       if (!t || t.tab !== panel.tab || Date.now() - t.at > 120000) { reply({ ok: false, error: 'sender' }); close(); return; }
       quickTickets.delete(m.ticket); // consumed, including on browsers without documentId
       scope = { id: m.ticket, key: t.key, note: t.note };
-      quickPanels.add(panel); sessionPorts.add(p);
+      quickPanels.add(panel); sessionPorts.add(p); quickWatched();
       disconnect = sessions().connect();
       reply({ ok: true });
       return;
@@ -1118,6 +1169,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     while (quickTickets.size >= 20) quickTickets.delete(quickTickets.keys().next().value);
     const ticket = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     quickTickets.set(ticket, { tab: s.tab.id, key: m.key, note: m.note, at: Date.now() });
+    quickWatched();
     return { ok: true, ticket };
   }).then(reply, () => reply({ ok: false }));
   return true;
@@ -1163,6 +1215,11 @@ const openSettingsTab = async (tab, hash, action) => {
   if (action) try {
     if (!chrome.storage.session) throw Error('storage');
     await chrome.storage.session.set({ [settingsActionKey(own.id)]: { action, until: Date.now() + 60000 } });
+    // An action its tab never read (closed first) expires: it goes now, with no tab listener to wake Safari's background.
+    chrome.storage.session.get(null).then((all) => {
+      const old = Object.keys(all || {}).filter((k) => /^settingsAction:\d+$/.test(k) && !(all[k]?.until > Date.now()));
+      return old.length && chrome.storage.session.remove(old);
+    }).catch(() => {});
     await chrome.tabs.update(own.id, { url: chrome.runtime.getURL('options.html') + hash });
   } catch (e) {
     await chrome.storage.session?.remove(settingsActionKey(own.id)).catch(() => {});
@@ -1190,7 +1247,6 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   }).then(reply, () => reply({ ok: false }));
   return true;
 });
-chrome.tabs?.onRemoved?.addListener((id) => { chrome.storage.session?.remove(settingsActionKey(id)).catch(() => {}); });
 // Opening Settings (Sharing, a Notes account's backup, or the navigation bar's own section) conveys no keys. A source account is a selection hint for its Notes backup; Export still needs a
 // trusted click there after its key warning. Only known top-frame LMS callers and the editor may ask.
 chrome.runtime.onMessage.addListener((m, s, reply) => {
@@ -1217,6 +1273,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     const k = `landed:${s.tab.id}`;
     if ((await chrome.storage.session.get(k))[k]) return { first: false };
     await chrome.storage.session.set({ [k]: 1 });
+    pruneTabs(s.tab.id).catch(() => {});
     return { first: true };
   })
     .then(reply, () => reply({ first: false }));
@@ -1379,13 +1436,6 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
 chrome.storage.onChanged.addListener((c, area) => {
   if (area === 'sync' && c.enabled?.newValue === false) (brokerTurn ||= GZ_CARDS.queue())(() => purgeUltra(null, false)).catch(() => {});
   else if (area === 'sync' && c.enhance?.newValue?.instant === false) (brokerTurn ||= GZ_CARDS.queue())(() => purgeCopies(null, false)).catch(() => {});
-});
-chrome.tabs?.onRemoved?.addListener((id) => {
-  chrome.storage.session?.remove([`landed:${id}`, ...Object.keys(FRAMED).map((what) => frameKey(what, id))]).catch(() => {});
-  for (const frames of Object.values(FRAMED)) frames.delete(id);
-  if (!settingsRestoreDone) closedSettingsTabs.add(id);
-  for (const [k, t] of quickTickets) if (t.tab === id) quickTickets.delete(k); // a closed tab's Notes share panel tickets
-  for (const p of quickPanels) if (p.tab === id) p.revoke();
 });
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   const name = typeof m?.type === 'string' && m.type.startsWith('glaze:') ? m.type.slice(6) : '';
@@ -2768,15 +2818,47 @@ const aiReports = new Map(); // per-document report order, independent of naviga
 const aiHosts = new Map(); // `${tab id}|${writer frame id}` → { frameId, documentId?, writerDocumentId? } of its host and claimed writer
 const aiPage = (url) => { try { const u = new URL(url); return u.origin + u.pathname + u.search; } catch { return ''; } };
 const aiAttemptKey = (tabId, documentId) => Number.isInteger(tabId) && typeof documentId === 'string' && documentId ? `${tabId}|${documentId}` : '';
-const aiKeep = () => chrome.storage.session?.set({ aiAttempts: Object.fromEntries(aiAttempts), aiHosts: Object.fromEntries(aiHosts) }).catch(() => {});
+const aiKeep = () => { aiWatch(); return chrome.storage.session?.set({ aiAttempts: Object.fromEntries(aiAttempts), aiHosts: Object.fromEntries(aiHosts) }).catch(() => {}); };
+// The tab events that retire evidence are listened to only while some evidence (or a report) is held: Safari would wake
+// this worker for every tab on every site. Between a worker's unload and its read of the session nothing hears them, so
+// that read drops what a closed tab or a top page now elsewhere left, and every use still checks the pinned document's
+// live page. A tab's revision is kept only while that tab holds something, once the session is read.
+const aiTabEvents = [
+  tabWatch('onUpdated', (id, change) => { if (change.url !== undefined) aiForget(id, change.url); }),
+  tabWatch('onRemoved', (id) => aiForget(id)),
+  tabWatch('onReplaced', (added, removed) => aiForget(removed)),
+];
+let aiHydrated = false;
+const aiHolds = (id) => [aiAttempts, aiHosts, aiReports].some((m) => [...m.keys()].some((k) => k.startsWith(`${id}|`)));
+function aiWatch() {
+  if (aiHydrated) for (const id of [...aiRevisions.keys()]) if (!aiHolds(id)) aiRevisions.delete(id);
+  const on = aiAttempts.size > 0 || aiHosts.size > 0 || aiReports.size > 0 || aiRevisions.size > 0;
+  for (const watch of aiTabEvents) watch(on);
+}
 let aiKeptRead = null;
-const aiKept = () => (aiKeptRead ||= Promise.resolve(chrome.storage.session?.get(['aiAttempts', 'aiHosts'])).then((r) => {
-  for (const [key, v] of Object.entries(r?.aiAttempts || {})) if (key === aiAttemptKey(Number(key.split('|')[0]), v?.documentId)
-    && !aiRevisions.has(Number(key.split('|')[0])) && !aiAttempts.has(key) && typeof v?.page === 'string' && Number.isInteger(v.frameId) && v.frameId >= 0
-    && ['assignment', 'test', 'unknown'].includes(v.kind)) aiAttempts.set(key, v);
-  for (const [k, v] of Object.entries(r?.aiHosts || {})) if (!aiRevisions.has(Number(k.split('|')[0])) && !aiHosts.has(k) && Number.isInteger(v?.frameId)) aiHosts.set(k, v);
-  if (aiRevisions.size) aiKeep();
-}, () => {}));
+const aiKept = () => (aiKeptRead ||= Promise.resolve(chrome.storage.session?.get(['aiAttempts', 'aiHosts'])).then(async (r) => {
+  const tabOf = (k) => Number(k.split('|')[0]);
+  const ids = [...new Set([...Object.keys(r?.aiAttempts || {}), ...Object.keys(r?.aiHosts || {})].map(tabOf).filter(Number.isInteger))];
+  // Each tab as it is now: gone (closed or replaced while no worker listened) → null; unknown (no API, no answer) → undefined.
+  const tabs = new Map(await Promise.all(ids.map(async (id) => {
+    try { if (typeof chrome.tabs?.get !== 'function') return [id, undefined]; return [id, (await chrome.tabs.get(id)) || null]; } catch { return [id, null]; }
+  })));
+  let dropped = false;
+  for (const [key, v] of Object.entries(r?.aiAttempts || {})) {
+    const id = tabOf(key), tab = tabs.get(id);
+    const moved = tab === null || (v?.frameId === 0 && typeof tab?.url === 'string' && aiPage(tab.url) !== v.page);
+    if (key === aiAttemptKey(id, v?.documentId) && !aiRevisions.has(id) && !aiAttempts.has(key) && typeof v?.page === 'string' && Number.isInteger(v.frameId) && v.frameId >= 0
+      && ['assignment', 'test', 'unknown'].includes(v.kind) && !moved) aiAttempts.set(key, v);
+    else dropped ||= moved;
+  }
+  for (const [k, v] of Object.entries(r?.aiHosts || {})) {
+    const gone = tabs.get(tabOf(k)) === null;
+    if (!aiRevisions.has(tabOf(k)) && !aiHosts.has(k) && Number.isInteger(v?.frameId) && !gone) aiHosts.set(k, v);
+    else dropped ||= gone;
+  }
+  aiHydrated = true;
+  if (aiRevisions.size || dropped) aiKeep(); else aiWatch();
+}, () => { aiHydrated = true; aiWatch(); }));
 const aiAttempt = async (tabId, documentId, page) => {
   await aiKept();
   const key = aiAttemptKey(tabId, documentId), kept = aiAttempts.get(key);
@@ -2789,6 +2871,7 @@ const aiRetire = (tabId, frameId, documentId) => {
   for (const [key, v] of aiAttempts) if (key.startsWith(`${tabId}|`) && v.frameId === frameId && v.documentId !== documentId) {
     aiAttempts.delete(key); aiReports.delete(key);
   }
+  aiWatch();
 };
 const aiFrameHost = async (frame, host) => {
   if (!Number.isInteger(frame?.tab?.id) || !(frame.frameId > 0) || host?.tab?.id !== frame.tab.id || !Number.isInteger(host.frameId) || host.frameId === frame.frameId) return;
@@ -2806,14 +2889,11 @@ const aiForget = (id, url) => {
   const hosts = url === undefined ? [...aiHosts.keys()].filter((k) => k.startsWith(`${id}|`)) : [];
   for (const key of pages) { aiAttempts.delete(key); aiReports.delete(key); }
   for (const k of hosts) aiHosts.delete(k);
-  if (pages.length || hosts.length) aiKeep();
+  if (pages.length || hosts.length) aiKeep(); else aiWatch();
 };
 // pushState also reports 'loading'. Seats and attempt evidence belong to documents, not a tab's load status: every AI
 // request re-reads the pinned host document, its live URL and ancestry. A real reload fails that document check, even at
-// the same URL. URL changes still fence in-flight reports and retire the top page's earlier attempt evidence.
-chrome.tabs?.onUpdated?.addListener((id, change) => { if (change.url !== undefined) aiForget(id, change.url); });
-chrome.tabs?.onRemoved?.addListener((id) => aiForget(id));
-chrome.tabs?.onReplaced?.addListener((added, removed) => aiForget(removed));
+// the same URL. URL changes still fence in-flight reports and retire the top page's earlier attempt evidence (aiTabEvents).
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:attempt-kind') return;
   (async () => {
@@ -2830,6 +2910,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     // unknown report must fence both Writer features while the worker checks it. Hydrate the seats before persisting.
     const at = { page: aiPage(u.href), frameId: s.frameId, documentId: s.documentId };
     aiAttempts.set(key, { ...at, kind: 'unknown' });
+    aiWatch();
     await aiKept();
     if (aiRevisions.get(s.tab.id) !== revision || aiReports.get(key) !== report) return false;
     aiKeep();
@@ -3952,7 +4033,7 @@ const openGoogle = () => {
         shut: (tab) => chrome.tabs.remove(tab),
         back: () => chrome.runtime.getURL(PICKED_PAGE),
         hold: chrome.storage.session
-          ? { get: async () => (await chrome.storage.session.get('googlePick')).googlePick || null, set: (v) => (v ? chrome.storage.session.set({ googlePick: v }) : chrome.storage.session.remove('googlePick')) }
+          ? { get: async () => pickWatched((await chrome.storage.session.get('googlePick')).googlePick || null, true), set: (v) => { pickWatched(v); return v ? chrome.storage.session.set({ googlePick: v }) : chrome.storage.session.remove('googlePick'); } }
           : undefined,
       }),
       // Calendar sync signs in with Chrome's own client: a Drive connection through it shares Chrome's cache and identity
@@ -3990,13 +4071,18 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   }).then(reply, () => reply({ ok: false, why: 'network' }));
   return true;
 });
-if (SAFARI) {
-  // Only a pick under way in that tab loads anything: nothing runs for someone who never picks.
-  chrome.tabs?.onRemoved?.addListener((tab) => {
-    if (!chrome.storage.session) return;
-    chrome.storage.session.get('googlePick').then((r) => { if (r.googlePick?.tab === tab) return openGoogle().closed(tab); }).catch(() => {});
-  });
-}
+// Only while a pick is under way. A worker woken later listens again at its first read, and a tab that closed meanwhile is a cancel.
+const pickWatch = tabWatch('onRemoved', (tab) => {
+  if (!chrome.storage.session) return;
+  chrome.storage.session.get('googlePick').then((r) => { if (r.googlePick?.tab === tab) return openGoogle().closed(tab); }).catch(() => {});
+});
+let pickWatching = false;
+const pickWatched = (p, read = false) => {
+  const want = !!p && !p.done && Number.isInteger(p.tab);
+  if (read && want && !pickWatching) Promise.resolve().then(() => chrome.tabs.get(p.tab)).catch(() => openGoogle().closed(p.tab)).catch(() => {});
+  pickWatching = want; pickWatch(want);
+  return p;
+};
 // Google Drive's files (documents/drive.js): From Google Drive and Save to Google Drive on Documents and Writer, with the token
 // above. The pages the paper store answers ask (glaze:writerPapers): writer.html, and papers.html, framed once its document
 // claimed its pass. A document's Drive file is written on its record in the papers' turn, only while the record is there.
@@ -4263,6 +4349,7 @@ const endAllow = (w, ok = false) => {
   if (allowWaits.get(w.ticket) !== w) return;
   allowWaits.delete(w.ticket);
   allowTabs.delete(w.ownTab);
+  allowWatched();
   w.reply?.({ ok });
   if (Number.isInteger(w.ownTab)) Promise.resolve().then(() => chrome.tabs.remove(w.ownTab)).catch(() => {});
 };
@@ -4300,15 +4387,15 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   })().catch(() => endAllow(w));
   return true;
 });
-chrome.tabs?.onRemoved?.addListener((id) => {
-  for (const w of allowWaits.values()) if (w.tabId === id || w.ownTab === id) endAllow(w);
-});
-chrome.tabs?.onUpdated?.addListener((id, change) => {
-  for (const w of allowWaits.values()) if ((w.tabId === id || w.ownTab === id && w.ready) && (change.status === 'loading' || change.url)) endAllow(w);
-});
-chrome.tabs?.onReplaced?.addListener((added, removed) => {
-  for (const w of allowWaits.values()) if (w.tabId === removed || w.ownTab === removed) endAllow(w);
-});
+// Its tabs, listened to only while an ask waits.
+const allowWatch = [
+  tabWatch('onRemoved', (id) => { for (const w of allowWaits.values()) if (w.tabId === id || w.ownTab === id) endAllow(w); }),
+  tabWatch('onUpdated', (id, change) => {
+    for (const w of allowWaits.values()) if ((w.tabId === id || w.ownTab === id && w.ready) && (change.status === 'loading' || change.url)) endAllow(w);
+  }),
+  tabWatch('onReplaced', (added, removed) => { for (const w of allowWaits.values()) if (w.tabId === removed || w.ownTab === removed) endAllow(w); }),
+];
+function allowWatched() { for (const watch of allowWatch) watch(allowWaits.size > 0); }
 
 // Safari wakes its containing app for a silent update check; Chrome never enters this gate.
 if (new URL(chrome.runtime.getURL('')).protocol === 'safari-web-extension:') {
@@ -4364,6 +4451,7 @@ chrome.runtime.onConnect.addListener((port) => {
         const ticket = crypto.randomUUID();
         allowWait = { ticket, host, tabId: port.sender.tab.id };
         allowWaits.set(ticket, allowWait);
+        allowWatched();
         send({ type: 'ask', host, ticket });
         return;
       }

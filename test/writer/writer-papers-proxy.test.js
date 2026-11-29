@@ -158,7 +158,7 @@ test('the worker takes papers writes from an LMS tab\'s Documents frame only onc
   assert.deepEqual(await w.send({ type: 'glaze:courseName', key: 'x' }, { ...next, url: `${EXT}/options.html` }), refused, "a Documents claim is not Settings'");
 
   // The worker sleeps while the page stays open: the frame it trusted is remembered for that tab until the tab closes.
-  w = require('../helpers/worker-env.cjs')({ store: w.store });
+  w = require('../helpers/worker-env.cjs')({ store: w.store, open: new Set([9]) });
   assert.equal((await save(next, 'Words, after the worker woke.')).ok, true);
   assert.deepEqual(await save(frame), refused);
   for (const f of w.removed) f(9);

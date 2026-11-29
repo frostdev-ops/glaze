@@ -891,7 +891,7 @@ test('Safari\'s Picker in the worker: its tab opened by the worker, its return p
   const at = src.indexOf("m?.type !== 'glaze:google' || m.op !== 'back'"), body = src.slice(at, src.indexOf('return true;', at));
   assert.match(body, /!SAFARI \|\| s\.id !== chrome\.runtime\.id \|\| s\.frameId !== 0 \|\| !Number\.isInteger\(tab\) \|\| typeof s\.url !== 'string' \|\| s\.url\.split\(\/\[\?#\]\/\)\[0\] !== chrome\.runtime\.getURL\(PICKED_PAGE\)/);
   assert.match(body, /chrome\.tabs\.remove\(tab\)/, 'the worker closes the tab');
-  assert.match(src, /chrome\.tabs\?\.onRemoved\?\.addListener\(\(tab\) => \{\n\s+if \(!chrome\.storage\.session\) return;\n\s+chrome\.storage\.session\.get\('googlePick'\)\.then\(\(r\) => \{ if \(r\.googlePick\?\.tab === tab\) return openGoogle\(\)\.closed\(tab\); \}\)/,
+  assert.match(src, /const pickWatch = tabWatch\('onRemoved', \(tab\) => \{\n\s+if \(!chrome\.storage\.session\) return;\n\s+chrome\.storage\.session\.get\('googlePick'\)\.then\(\(r\) => \{ if \(r\.googlePick\?\.tab === tab\) return openGoogle\(\)\.closed\(tab\); \}\)/,
     'a tab closing loads Drive\'s code only for the pick under way in it');
   const page = fs.readFileSync(path.join(__dirname, '../../extension/documents/picked.js'), 'utf8');
   assert.match(page, /history\.replaceState\(null, '', location\.pathname\);\n {2}chrome\.runtime\.sendMessage\(\{ type: 'glaze:google', op: 'back', url \}\)/, 'the fragment leaves the address bar first');
