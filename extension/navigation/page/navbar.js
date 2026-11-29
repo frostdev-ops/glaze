@@ -27,6 +27,8 @@
 //   run(what)                  (optional) a panel row's action that isn't a link (signing out)
 var GZ_NAVBAR_UI = globalThis.GZ_NAVBAR_UI || (() => {
   const X = globalThis.GZ_CTX, M = GZ_NAVBAR, L = GZ_NAV_LAYOUT, N = GZ_NAV_ITEMS, html = document.documentElement;
+  // What each of navigation/page/navbar-widgets.js's widgets loads as it draws: Ultra's next item, the timer's and the pet's.
+  const WIDGET_LIBS = (id) => ({ next: X.site === 'ultra' ? ['courses/ultra.js', 'planner/todo.js'] : [], timer: ['core/widgets.js'], pet: ['core/page/widgets.js'] }[id] || []);
   const isPreview = /-extension:$/.test(location.protocol);
   const site = { ultra: globalThis.GZ_NAVBAR_ULTRA, canvas: globalThis.GZ_NAVBAR_CANVAS, moodle: globalThis.GZ_NAVBAR_MOODLE }[X.site]?.(X) || null;
   const t = (k, v) => X.t(k, v);
@@ -1028,7 +1030,8 @@ var GZ_NAVBAR_UI = globalThis.GZ_NAVBAR_UI || (() => {
     const wants = model.widgets.map((w) => w.id);
     if (wants.length && !wx) {
       if (globalThis.GZ_NAVBAR_WIDGETS) wx = GZ_NAVBAR_WIDGETS(X, { make, icon, isPreview });
-      else X.need('navigation/page/navbar-widgets.js', () => globalThis.GZ_NAVBAR_WIDGETS).then(() => { sig = seen = ''; queue(); }, () => {});
+      // With what the widgets chosen ask for as they draw, in the same load.
+      else X.need([...new Set(wants.flatMap((id) => WIDGET_LIBS(id)))].concat('navigation/page/navbar-widgets.js'), () => globalThis.GZ_NAVBAR_WIDGETS).then(() => { sig = seen = ''; queue(); }, () => {});
     }
     wx?.set(wants);
     // The items themselves changed: drawn again. Only where the student is: the same nodes, their marks moved.

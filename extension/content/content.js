@@ -75,7 +75,7 @@
   const no = () => {};
   const X = { record: () => Promise.resolve(), planner: no, tagCards: no, tagExtras: no, lift: no, gate: no, stop: no, renderProgress: no,
     renderNew: no, renderCalc: no, openNew: no, paintCourses: no, tintOf: no, courseColor: no, paintNav: no, paintTabs: no, syncNav: no, nickOf: () => '', syncNames: no,
-    unname: no, holding: () => false, syncTodo: no, syncCardTasks: no, syncWidgets: no, syncRemind: no, syncSyl: no, syncInsights: no, fetch: null, ctx: {} };
+    unname: no, holding: () => false, wave: no, syncTodo: no, syncCardTasks: no, syncWidgets: no, syncRemind: no, syncSyl: no, syncInsights: no, fetch: null, ctx: {} };
 
   const hasText = (e) => { for (const n of e.childNodes) if (n.nodeType === 3 && n.textContent.trim()) return true; return false; };
   // On Canvas, the whole document: put on a school's own host by background/background.js mid-load, the body can be
@@ -404,8 +404,8 @@
   // What only some pages need isn't in the first content script: it runs in this frame the first time it's needed,
   // put there by background/background.js ('glaze:load', its LOADABLE list). The options preview has it as <script> tags.
   // `ready` says whether what the file defines is here: before asking (the preview), and after the worker says it ran.
-  // One worker request per feature group, in order, skipping verified files. Failures retry after 1 s, 2 s, 4 s… 30 s
-  // (about four minutes), then recover the page; permanent refusals are cleared after a minute.
+  // One worker request per feature group, in order, skipping verified files and waiting for those on their way. Failures
+  // retry after 1 s, 2 s, 4 s… 30 s (about four minutes), then recover the page; permanent refusals are cleared after a minute.
   // docId names this document to the worker where the browser can't (no sender.documentId): it checks the frame still
   // holds this document before injecting.
   const docId = crypto.randomUUID();
@@ -418,8 +418,16 @@
         : Promise.resolve().then(() => {
           if (!chrome.runtime?.id) throw new Error('reloaded');
           const files = [].concat(group), ask = files.length > 1 ? files.filter((f, i) => i === files.length - 1 || !ran.has(f)) : files;
-          return Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:load', files: ask, doc: docId })).then((r) => {
+          const others = n ? [] : ask.filter((f) => flying.has(f)), send = ask.filter((f) => !others.includes(f));
+          const sent = send.length ? Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:load', files: send, doc: docId, ...n && { again: true } })).then((r) => {
             if (!r?.ok) throw new Error(r?.error || 'not loaded');
+          }) : null;
+          if (sent) {
+            for (const f of send) flying.set(f, sent);
+            const landed = () => { for (const f of send) if (flying.get(f) === sent) flying.delete(f); };
+            sent.then(landed, landed);
+          }
+          return Promise.all([sent, ...others.map((f) => flying.get(f).catch(() => {}))]).then(() => {
             if (!ready()) throw new Error('ran, but not ready');
             for (const f of ask) ran.add(f);
           });
@@ -433,6 +441,7 @@
     return loading.get(file);
   };
   const ran = new Set(); // files the worker said ran in this document (need's groups)
+  const flying = new Map(); // file -> the request carrying it, until its answer
   // Moodle's extras, on first use: its data read (courses/moodle.js), then asked of the page's own Moodle.
   const moodleIn = () => need('courses/moodle.js', () => globalThis.GZ_MOODLE).then(() => need('courses/page/moodle.js', () => globalThis.GZ_MOODLE_PAGE)).then(() => GZ_MOODLE_PAGE);
   // Load the page's catalogue once. Text extras wait for it; the theme doesn't. A failure keeps English for this page.
@@ -1647,9 +1656,12 @@
       const place = c === 'same' ? b.place : c === 'icons' ? 'rail' : c === 'hide' ? 'none' : 'top';
       if (!globalThis.GZ_NAVBAR_UI?.live()) setAttr('data-gz-navbar', b.on && `${place}${place === 'rail' ? ` ${c === 'icons' ? 'icons' : b.rail}` : ''} ${b.style}${place !== 'none' && course && b.cmenu && document.querySelector('.secondary-navigation a[href]:not([href^="#"])') ? ' menu' : ''}`);
     };
+    // The bar and its Moodle adapter, in one load.
+    const navbarIn = () => need(['navigation/page/navbar-moodle.js', 'navigation/page/navbar.js'], () => globalThis.GZ_NAVBAR_MOODLE && globalThis.GZ_NAVBAR_UI);
+    X.wave = () => { if (window.top === window && settings.navbar.on) navbarIn().catch(no); };
     X.syncNav = () => {
       if (window.top !== window) return;
-      if (globalThis.GZ_NAVBAR_UI || (links.length && settings.navbar.on)) need('navigation/page/navbar-moodle.js', () => globalThis.GZ_NAVBAR_MOODLE).then(() => need('navigation/page/navbar.js', () => globalThis.GZ_NAVBAR_UI)).then(() => GZ_NAVBAR_UI.sync(), no);
+      if (globalThis.GZ_NAVBAR_UI || (links.length && settings.navbar.on)) navbarIn().then(() => GZ_NAVBAR_UI.sync(), no);
       if (globalThis.GZ_NAV_UI) GZ_NAV_UI.sync();
       else if (links.length && !settings.navbar.on && GZ_CTX.parts()?.nav) need('navigation/page/nav.js', () => globalThis.GZ_NAV_UI).then(() => GZ_NAV_UI.sync(), no);
     };
@@ -1729,6 +1741,8 @@
   });
   if (on(settings)) enable();
   else early();
+  // The first features' code (X.wave), all asked for once the settings are known: on Canvas and Moodle before the body.
+  ready.then(() => { if (!isPreview && links.length && on(settings)) X.wave(); });
   // Ask Rime on this page's load (ai/page/ask.js arrive): a highlight a place it opened carried here, and the reminders and
   // watches that fired (the worker counts them, taking none), each a card. Top frame, Canvas and Ultra, AI and Ask on.
   ready.then(() => {

@@ -53,7 +53,7 @@ function GZ_NAVBAR_WIDGETS(X, { make, icon, isPreview }) {
         nextItems = (Array.isArray(week) ? week : []).map((i) => ({ title: i?.title, at: i?.due, url: i?.url })); nextError = false;
         return;
       }
-      await Promise.all([X.need('courses/ultra.js', () => globalThis.GZ_ULTRA), X.need('planner/todo.js', () => globalThis.GZ_TODO)]);
+      await X.need(['courses/ultra.js', 'planner/todo.js'], () => globalThis.GZ_ULTRA && globalThis.GZ_TODO);
       if (!current()) return;
       // The page's confirmed student (/users/me, asked at first paint): no wait of its own when the To Do copy covers the week.
       const plan = await GZ_ULTRA.page.planned(+start, +end, local.todoCache, await Promise.resolve(X.me?.()).catch(() => ''));
