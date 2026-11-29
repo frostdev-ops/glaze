@@ -466,3 +466,20 @@ test('closing the restore tab during scratch setup releases the disk and admits 
   w.context.GZ_BACKUP.scratch = async () => disk;
   assert.ok((await send()).token);
 });
+
+test('a Notes ticket being authorized when its tab closes leaves nothing to claim or watch', async () => {
+  const w = env(), origin = 'https://campus.example.edu', url = origin + '/ultra/courses/_1_1/outline';
+  const sender = { id: 'glaze', frameId: 0, origin, url, tab: { id: 9, url } };
+  const get = w.context.chrome.storage.local.get;
+  let resume, open = true;
+  w.context.chrome.tabs.get = async (id) => { if (!open) throw Error('tab closed'); return { id, url }; };
+  w.context.chrome.storage.local.get = (k) => k === 'ultra' ? new Promise((r) => { resume = () => r({ ultra: [origin] }); }) : get(k);
+  const request = w.send({ type: 'glaze:quick-ticket', key: 'notesIdx:' + origin + '/5', note: '' }, sender);
+  await w.settle();
+  open = false;
+  for (const f of [...w.removed]) f(9);
+  resume();
+  assert.deepEqual(await request, { ok: false });
+  assert.equal(vm.runInContext('quickTickets.size', w.context), 0);
+  assert.deepEqual(listening(w), {});
+});
