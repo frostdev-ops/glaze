@@ -9,8 +9,8 @@ const root = path.join(__dirname, '../../extension');
 const resources = path.join(__dirname, '../../safari/Glaze/Glaze Extension/Resources');
 const project = fs.readFileSync(path.join(__dirname, '../../safari/Glaze/Glaze.xcodeproj/project.pbxproj'), 'utf8');
 
-test('GZ-05: both direct extension targets execute the freshness check before copying resources', () => {
-  for (const target of ['Glaze Extension', 'Glaze iOS Extension']) {
+for (const target of ['Glaze Extension', 'Glaze iOS Extension']) {
+  test(`GZ-05: ${target} validates current packaged resources before copying them`, () => {
     const body = [...project.matchAll(/^\t\t(\w+) \/\* (.*?) \*\/ = \{\n([\s\S]*?)^\t\t\};/gm)]
       .find(([, , name, b]) => name === target && b.includes('isa = PBXNativeTarget;'))?.[3];
     assert.ok(body, target);
@@ -22,8 +22,8 @@ test('GZ-05: both direct extension targets execute the freshness check before co
     const result = spawnSync('bash', ['-c', script], { cwd: root, encoding: 'utf8', env: { ...process.env, SRCROOT: path.join(__dirname, '../../safari/Glaze') } });
     assert.equal(result.status, 0, result.stderr);
     assert.match(result.stdout, /match all \d+ current Safari package files/);
-  }
-});
+  });
+}
 
 test('GZ-05: freshness validation rejects changed, missing and obsolete generated files', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glaze-stale-safari-'));
