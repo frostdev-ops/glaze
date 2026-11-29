@@ -718,7 +718,7 @@ class Node {
   append(...n) { this.kids.push(...n); } appendChild(n) { this.kids.push(n); return n; } before() {} after() {} remove() { this.removed = true; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; } getClientRects() { return []; }
 }
-const ultraPage = ({ origin = 'https://evil.test', local = {}, sync = {}, frame = false, kind = 'ultra', localHeld = false, hint, readApproval, readSettings } = {}) => {
+const ultraPage = ({ origin = 'https://evil.test', local = {}, sync = {}, frame = false, kind = 'ultra', localHeld = false, hint, readApproval, readSettings, latePart = false } = {}) => {
   const sent = [], swept = [], fetched = [], writes = [], storeListeners = [], hints = new Map(hint === undefined ? [] : [['gz-ultra-hint', hint]]);
   const html = new Node('html'); html.lang = 'en';
   const selector = kind === 'ultra' ? 'base[href*="/ultra/"]' : kind === 'moodle' ? 'meta[name="keywords"][content^="moodle,"]' : 'link[rel~="stylesheet"][href*="/dist/brandable_css/"]';
@@ -755,15 +755,23 @@ const ultraPage = ({ origin = 'https://evil.test', local = {}, sync = {}, frame 
     },
   });
   c.window = c; c.top = frame ? {} : c; c.globalThis = c;
-  for (const f of ['core/color.js', 'core/i18n.js', 'core/page.js', 'planner/grades.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'navigation/nav.js', 'content/content-ultra.js']) vm.runInContext(read(f), c, { filename: f });
+  const run = (f) => vm.runInContext(read(f), c, { filename: f });
+  for (const f of ['core/color.js', 'core/i18n.js', 'core/page.js', 'planner/grades.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js']) run(f);
+  const injectPart = () => { run('navigation/nav.js'); run('content/content-ultra.js'); };
+  let finishPart;
+  if (latePart) {
+    const send = c.chrome.runtime.sendMessage;
+    c.chrome.runtime.sendMessage = (m) => m?.type === 'glaze:load' && m.files.includes('content/content-ultra.js')
+      ? new Promise((resolve) => { finishPart = () => { injectPart(); resolve({ ok: true }); }; }) : send(m);
+  } else injectPart();
   // content-ultra.js's early sheets, as it puts them in before <body> (here, after: the test puts them in by hand).
   const early = ['content/theme.css', 'content/motion.css', 'content/extras.css', 'core/page/apps.css'].map((f) => Object.assign(new Node('link'), { href: `chrome-extension://${ID}/${f}` }));
-  c.GZ_SITE_ULTRA.sheets = [...early];
+  if (!latePart) c.GZ_SITE_ULTRA.sheets = [...early];
   vm.runInContext(read('content/content.js'), c, { filename: 'content/content.js' });
   const sheets = () => head.kids.map((l) => String(l.href || '').split('/').pop()).filter((f) => f.endsWith('.css'));
   const change = (edits, area) => { for (const f of [...storeListeners]) f(edits, area); };
   const approve = (list) => { local.ultra = list; change({ ultra: { newValue: list } }, 'local'); };
-  return { c, sent, swept, fetched, writes, sheets, early, approve, change, hints, hint: () => hints.get('gz-ultra-hint') ?? null };
+  return { c, sent, swept, fetched, writes, sheets, early, approve, change, hints, hint: () => hints.get('gz-ultra-hint') ?? null, finishPart: () => finishPart() };
 };
 
 test('CORE-2: Ultra on a site the student hasn\'t approved stays out (no theme, sweep, API, records, report) and asks once, from its top frame', async () => {
@@ -892,6 +900,32 @@ test('revocation during startup wins over pending approval and settings snapshot
     await settle();
     assert.equal(p.hint(), null, pending);
   }
+});
+
+test('Ultra detected by another LMS entry keeps its hint when its own part loads late', async () => {
+  const origin = 'https://lms.school.edu', local = { ultra: [origin] };
+  const p = ultraPage({ origin, local, latePart: true });
+  await settle();
+  assert.ok(p.sheets().includes('theme.css'));
+  p.finishPart();
+  await settle();
+  assert.ok(p.hint(), 'the first confirmed theme can arm the next tab');
+});
+
+test('an Ultra page can clear its hint while its part is absent', async () => {
+  const origin = 'https://lms.school.edu', hint = String(Date.now());
+  for (const local of [{}, { ultra: [origin] }]) {
+    const p = ultraPage({ origin, local, sync: { enabled: false }, hint, latePart: true });
+    await settle();
+    assert.equal(p.hint(), null, 'unapproved or disabled during startup');
+  }
+  const p = ultraPage({ origin, local: { ultra: [origin] }, hint, latePart: true });
+  await settle();
+  p.approve([]);
+  assert.equal(p.hint(), null, 'approval removed before the part arrives');
+  p.finishPart();
+  await settle();
+  assert.equal(p.hint(), null, 'the late part cannot undo revocation');
 });
 
 // A local Canvas or Moodle (http on localhost or 127.0.0.1) has content.js only where Glaze holds that host, and the worker
