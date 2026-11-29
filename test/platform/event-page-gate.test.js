@@ -262,6 +262,16 @@ test('start-up and install wait for every group', async () => {
   assert.deepEqual([...p.ctx.seen], ['loaded', 'startup:1']);
 });
 
+test('startup and install keep hook-only export and restore builders deferred', async () => {
+  for (const event of ['runtime.onStartup', 'runtime.onInstalled']) {
+    const p = eventPage({ gated: true });
+    p.fire(event, { reason: 'update' });
+    // This reply follows the startup listeners in the gate's queue, regardless of how many files loaded.
+    await p.send({ type: 'glaze:driveSync', op: 'set', on: false });
+    assert.deepEqual(BUILDERS.filter((f) => p.appended.includes(f)), [], event);
+  }
+});
+
 test('with nothing routed left out of the list, the gate stays out of the way', () => {
   const p = eventPage({ scripts: ['background/event-page.js', 'x/slow.js', 'x/listeners.js'], routes: ROUTES,
     files: { 'x/slow.js': '', 'x/listeners.js': 'globalThis.f = () => {}; chrome.runtime.onMessage.addListener(f);' } });
