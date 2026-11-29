@@ -1565,7 +1565,9 @@ GZ_UI.load().then((s) => {
       GZ_EDITOR_XBG.offer(a);
     } else if (a?.kind === 'notes') {
       editor.show('sharing/sessions', { scroll: true });
-      globalThis.GZ_SESSION_OFFER?.(a);
+      // The worker has consumed the offer. Its reply can beat sessions-ui.js, which runs before window load.
+      if (globalThis.GZ_SESSION_OFFER) globalThis.GZ_SESSION_OFFER(a);
+      else addEventListener('load', () => globalThis.GZ_SESSION_OFFER?.(a), { once: true });
     } else if (a?.kind === 'code') {
       $('#share-code').value = a.code;
       await tryCode();
