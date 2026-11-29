@@ -15,16 +15,15 @@
   const loading = new Map();
   const allowed = new Set([...Object.values(R.groups).flatMap((g) => g.files), ...Object.values(R.nested).flat()]);
   const load = (f) => {
-    if (held.has(f)) return Promise.resolve();
     if (!loading.has(f)) {
       loading.set(f, new Promise((ok, no) => {
         const s = document.createElement('script');
         s.src = chrome.runtime.getURL(f);
         s.async = false;
         s.onload = () => { held.add(f); ok(); };
-        s.onerror = () => { loading.delete(f); no(new Error(`${f} did not load`)); };
+        s.onerror = () => no(new Error(`${f} did not load`));
         (document.head || document.documentElement).append(s);
-      }));
+      }).finally(() => loading.delete(f)));
     }
     return loading.get(f);
   };
@@ -38,11 +37,15 @@
     for (const f of R.groups[name].files) add(f);
     return out;
   };
-  const need = async (...names) => { await Promise.all(names.flatMap(filesOf).map(load)); };
+  // A failed prerequisite must stop evaluation of the scripts that use it, including on a later retry.
+  const loadFiles = async (files) => {
+    for (const f of files) if (!held.has(f)) await load(f);
+  };
+  const need = async (...names) => loadFiles(names.flatMap(filesOf));
   globalThis.importScripts = (...urls) => {
     const missing = urls.map((u) => pathOf(u) ?? String(u)).filter((f) => !held.has(f));
     if (!missing.length) return;
-    for (const f of missing) if (allowed.has(f)) load(f).catch(() => {});
+    loadFiles(missing.filter((f) => allowed.has(f))).catch(() => {});
     console.error('Glaze: used before it loaded:', missing.join(', '));
     throw new Error(`importScripts: ${missing.join(', ')} not loaded yet`);
   };
