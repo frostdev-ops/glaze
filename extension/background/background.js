@@ -1204,7 +1204,10 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     const ticket = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     quickTickets.set(ticket, { tab: s.tab.id, key: m.key, note: m.note, at: Date.now() });
     quickWatched();
-    return { ok: true, ticket };
+    // A close during the preceding site check may have gone unheard. From here the ticket has a listener.
+    try { if (chrome.tabs?.get) await chrome.tabs.get(s.tab.id); }
+    catch { quickTickets.delete(ticket); quickWatched(); }
+    return quickTickets.has(ticket) ? { ok: true, ticket } : { ok: false };
   }).then(reply, () => reply({ ok: false }));
   return true;
 });
