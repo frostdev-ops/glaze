@@ -321,7 +321,10 @@ test('Canvas sweeps a document over 20000 elements 20000 at a time in document o
   assert.ok(reads().every(([, el], i) => el === p.body.children[i]), 'in document order');
   assert.equal(p.events.filter(([kind]) => kind === 'layout').length, 20000);
   await p.advance(149); assert.equal(reads().length, 20000);
-  await p.advance(1); assert.equal(reads().length, 40000);
+  p.doc.hidden = true;
+  await p.advance(1000); assert.equal(reads().length, 20000, 'pause the unread portion in a background tab');
+  p.doc.hidden = false; p.fire('visibilitychange');
+  await p.advance(150); assert.equal(reads().length, 40000, 'resume with the next chunk');
   await p.advance(150); assert.equal(reads().length, 40007);
   await p.advance(5000); assert.equal(reads().length, 40007, 'each element once');
   // Turned off midway, the rest is never read.
