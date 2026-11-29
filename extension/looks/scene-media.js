@@ -210,10 +210,8 @@ export const start = (host, live = () => true, onFail = () => {}) => {
     if (mine !== turn) { revoke(src); throw new Error('stale'); }
     const img = layer('img'), canvas = layer('canvas');
     img.alt = ''; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.draggable = false;
-    let drawn = false;
-    const first = async () => {
-      if (drawn) return;
-      drawn = true;
+    let firstFrame;
+    const drawFirst = async () => {
       const pic = await createImageBitmap(src.blob), w = pic.width, h = pic.height;
       const k = Math.min(1, 1920 / Math.max(w, h));
       canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
@@ -234,15 +232,16 @@ export const start = (host, live = () => true, onFail = () => {}) => {
       if (what === shown) return;
       shown = what;
       if (what === 'img') { box.replaceChildren(img); img.src = src.url; return; }
-      await first();
-      if (shown === 'canvas') { box.replaceChildren(canvas); img.removeAttribute('src'); }
+      img.removeAttribute('src');
+      box.replaceChildren();
+      await (firstFrame ||= drawFirst());
+      if (shown === 'canvas' && canvas.parentNode !== box) box.replaceChildren(canvas);
     };
     return {
       el: box,
       fit: (f) => { for (const e of [img, canvas]) e.style.setProperty('object-fit', f); },
       mode: (m) => { if (m === 'play') show('img'); else if (m === 'first') show('canvas').catch(() => {}); },
       stop: () => { shown = ''; img.removeAttribute('src'); revoke(src); },
-      first,
     };
   };
   const lottie = async (s, mine) => {
