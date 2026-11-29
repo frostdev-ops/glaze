@@ -97,35 +97,39 @@ const OUTLINE = () => {
       const b = await (await w.$('#gz-in-view')).boundingBox();
       await page.mouse.click(b.x + Math.min(b.width / 2, 20), b.y + b.height / 2);
     };
-    // Laid out for good: fonts in, and the outline's rows still over a few samples.
+    // Laid out for good: fonts in, the rows' entrance animations over (Chrome's scroll anchoring nudges a scroller by a pixel or
+    // two while they play), and the outline's rows and scroll still over a few samples.
     const settled = async (w) => {
       let last = '', same = 0;
       await until(async () => {
-        const now = await w.evaluate(async () => { await document.fonts.ready; return document.fonts.status + [...document.querySelectorAll('.content-list-item')].slice(0, 30).map((e) => Math.round(e.getBoundingClientRect().top)).join(','); });
+        const now = await w.evaluate(async () => { await document.fonts.ready; return document.fonts.status + document.getAnimations().filter((a) => a.playState === 'running').length + ':' + document.querySelector('.course-content-container > .panel-wrap')?.scrollTop + ':' + [...document.querySelectorAll('.content-list-item')].slice(0, 30).map((e) => Math.round(e.getBoundingClientRect().top)).join(','); });
         same = now === last ? same + 1 : 0; last = now;
         return same >= 3;
       }, 15000, 'a settled layout');
     };
+    const scrolled = (w) => w.evaluate(() => document.querySelector('.course-content-container > .panel-wrap').scrollTop);
     const cls = (w) => w.evaluate(() => { window.gzCLS = 0; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.gzCLS += e.value; }).observe({ type: 'layout-shift' }); });
 
     // ---- this page's own course ----
     await page.goto(`${site}/ultra/courses/_101_1/outline`);
     await outlineDrawn(page);
+    await settled(page);
     await page.evaluate(`(() => { const x = (${OUTLINE})(); window.gzOutline = x.o; x.sc.scrollTop = 900; })()`);
     let mark = docs.length;
     await linkInView(page, '/ultra/courses/_101_1/document/_8110_1?view=content&state=view');
     await settled(page);
-    const before = await page.evaluate(`(${OUTLINE})().at`);
+    const before = await page.evaluate(`(${OUTLINE})().at`), top0 = await scrolled(page); // the scroll the click leaves behind
+    check(Math.abs(top0 - 900) <= 2, `the outline is scrolled before the click (${top0})`);
     await press(page);
     let item = await itemDrawn('_101_1', 'Routed reading');
     await shot('page-item');
     const kept = await page.evaluate(() => ({ same: window.gzOutline.isConnected, path: location.pathname, top: document.querySelector('.course-content-container > .panel-wrap')?.scrollTop }));
-    check(kept.same && kept.path === '/ultra/courses/_101_1/outline' && kept.top === 900, `an item from this page's Course Content opens over it; the outline stays, scrolled as it was (${JSON.stringify(kept)})`);
+    check(kept.same && kept.path === '/ultra/courses/_101_1/outline' && kept.top === top0, `an item from this page's Course Content opens over it; the outline stays, scrolled as it was (${JSON.stringify(kept)})`);
     await cls(page);
     await page.evaluate(() => history.back());
     await until(() => page.evaluate(() => !document.querySelector('#gz-ctabs-frames[data-on]')), 5000, 'Back to the outline');
     const back = await page.evaluate(`(() => { const x = (${OUTLINE})(); return { same: x.o === window.gzOutline, top: x.sc.scrollTop, at: x.at }; })()`);
-    check(back.same && back.top === 900 && back.at === before, `Back shows the same outline element at once, at the same scroll (${JSON.stringify(back)})`);
+    check(back.same && back.top === top0 && back.at === before, `Back shows the same outline element at once, at the same scroll (${JSON.stringify(back)})`);
     // The fresh outline: the freed item frame, routed there hidden, swapped in once still.
     const fresh = await until(async () => { const f = await onScreen('_101_1'); return f && await f.evaluate(() => location.pathname.endsWith('/outline') && !!document.querySelector('.course-outline-content')) && f; }, 20000, 'the fresh outline swapped in');
     await cls(fresh);
@@ -133,7 +137,7 @@ const OUTLINE = () => {
     const swapped = await fresh.evaluate(`(() => { const x = (${OUTLINE})(); return { top: x.sc.scrollTop, at: x.at, cls: window.gzCLS }; })()`);
     const pageCls = await page.evaluate(() => window.gzCLS);
     evidence.pageSwap = { ...swapped, pageCls };
-    check(swapped.top === 900 && swapped.at === before && swapped.cls <= 0.01 && pageCls <= 0.01, `a fresh outline takes its place at the same scroll, the same item under the same point, CLS ≤ 0.01 (${JSON.stringify(evidence.pageSwap)})`);
+    check(swapped.top === top0 && swapped.at === before && swapped.cls <= 0.01 && pageCls <= 0.01, `a fresh outline takes its place at the same scroll, the same item under the same point, CLS ≤ 0.01 (${JSON.stringify(evidence.pageSwap)})`);
     check(!docs.slice(mark).some((d) => d === '/ultra/courses/_101_1/outline'), 'with no outline loaded afresh as a page');
     await shot('page-fresh');
 
@@ -148,30 +152,33 @@ const OUTLINE = () => {
     await fresh.click('#gz-ctabs [data-course-id="_102_1"]');
     let base = await until(() => onScreen('_102_1'), 15000, '_102_1 on screen');
     await outlineDrawn(base);
-    await base.evaluate(() => { window.gzOutline = document.querySelector('.course-outline-content'); document.querySelector('.course-content-container > .panel-wrap').scrollTop = 700; });
     await settled(base);
+    await base.evaluate(() => { window.gzOutline = document.querySelector('.course-outline-content'); document.querySelector('.course-content-container > .panel-wrap').scrollTop = 700; });
     await linkInView(base, '/ultra/courses/_102_1/assessment/_8120_1/overview?courseId=_102_1');
+    await settled(base);
+    const top1 = await scrolled(base);
+    check(Math.abs(top1 - 700) <= 2, `the tab's outline is scrolled before the click (${top1})`);
     await press(base);
     item = await itemDrawn('_102_1', 'Writing overview');
     const under = await base.evaluate(() => ({ same: window.gzOutline.isConnected, top: document.querySelector('.course-content-container > .panel-wrap').scrollTop, path: location.pathname }));
-    check(under.same && under.top === 700 && under.path.endsWith('/outline') && await named('_102_1') === 2, `in a tab's frame, the item opens in an item frame over its kept outline (${JSON.stringify(under)})`);
+    check(under.same && under.top === top1 && under.path.endsWith('/outline') && await named('_102_1') === 2, `in a tab's frame, the item opens in an item frame over its kept outline (${JSON.stringify(under)})`);
     // Ultra's link back to Course Content, in the item. Its close goes back over the item's entry (history.back, async).
     const itemKey = await page.evaluate(() => navigation.currentEntry.key);
     await item.click('.routed-page a[href$="/outline"]');
     await until(() => page.evaluate((k) => navigation.currentEntry.key !== k, itemKey), 5000, 'the item\'s entry gone back over');
     await until(async () => (await onScreen('_102_1')) === base, 5000, 'the kept outline on screen');
     const linked = await base.evaluate(() => ({ same: window.gzOutline.isConnected && window.gzOutline === document.querySelector('.course-outline-content'), top: document.querySelector('.course-content-container > .panel-wrap').scrollTop }));
-    check(linked.same && linked.top === 700, `Ultra's link back to Course Content shows the kept outline at its scroll (${JSON.stringify(linked)})`);
+    check(linked.same && linked.top === top1, `Ultra's link back to Course Content shows the kept outline at its scroll (${JSON.stringify(linked)})`);
     // Forward: the item again; Back: the outline again.
     await page.evaluate(() => history.forward());
     await itemDrawn('_102_1', 'Writing overview');
     check(true, 'Forward opens the item again');
     await page.evaluate(() => history.back());
-    await until(async () => { const f = await onScreen('_102_1'); return f && await f.evaluate(() => location.pathname.endsWith('/outline') && document.querySelector('.course-content-container > .panel-wrap')?.scrollTop === 700); }, 5000, 'Back to the outline at its scroll');
+    await until(async () => { const f = await onScreen('_102_1'); return f && await f.evaluate((t) => location.pathname.endsWith('/outline') && document.querySelector('.course-content-container > .panel-wrap')?.scrollTop === t, top1); }, 5000, 'Back to the outline at its scroll');
     check(true, 'and Back the kept outline, at its scroll');
     base = await until(async () => { const f = await onScreen('_102_1'); return f && f !== base && await f.evaluate(() => location.pathname.endsWith('/outline')) && f; }, 20000, 'the tab\'s fresh outline swapped in');
     evidence.frameSwap = await base.evaluate(() => ({ top: document.querySelector('.course-content-container > .panel-wrap').scrollTop }));
-    check(evidence.frameSwap.top === 700, `the tab's fresh outline swaps in at the same scroll (${JSON.stringify(evidence.frameSwap)})`);
+    check(evidence.frameSwap.top === top1, `the tab's fresh outline swaps in at the same scroll (${JSON.stringify(evidence.frameSwap)})`);
     await shot('frame-fresh');
 
     // ---- switched off: Ultra opens the item in the outline's place, as before ----
