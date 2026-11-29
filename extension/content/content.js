@@ -417,8 +417,8 @@
       const p = ready() ? Promise.resolve() : isPreview ? Promise.reject(new Error('not in the preview'))
         : Promise.resolve().then(() => {
           if (!chrome.runtime?.id) throw new Error('reloaded');
-          const files = [].concat(group), ask = files.length > 1 ? files.filter((f, i) => i === files.length - 1 || !ran.has(f)) : files;
-          const others = n ? [] : ask.filter((f) => flying.has(f)), send = ask.filter((f) => !others.includes(f));
+          const files = [].concat(group), ask = files.filter((f, i) => n || i === files.length - 1 || !ran.has(f));
+          const others = ask.map((f) => flying.get(f)).filter(Boolean), send = ask.filter((f) => !flying.has(f));
           const sent = send.length ? Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:load', files: send, doc: docId, ...n && { again: true } })).then((r) => {
             if (!r?.ok) throw new Error(r?.error || 'not loaded');
           }) : null;
@@ -427,7 +427,7 @@
             const landed = () => { for (const f of send) if (flying.get(f) === sent) flying.delete(f); };
             sent.then(landed, landed);
           }
-          return Promise.all([sent, ...others.map((f) => flying.get(f).catch(() => {}))]).then(() => {
+          return Promise.all([sent, ...others]).then(() => {
             if (!ready()) throw new Error('ran, but not ready');
             for (const f of ask) ran.add(f);
           });

@@ -166,6 +166,7 @@ test('overlapping retries share the pending library and mark each retry for the 
   const retries = [];
   let release, ready = false;
   p.c.chrome.runtime.sendMessage = (m) => {
+    if (!m.files?.some((f) => ['one.js', 'two.js'].includes(f))) return Promise.resolve({ ok: false, error: 'not loadable' });
     if (!m.again) return Promise.resolve({ ok: false });
     retries.push([...m.files]);
     if (m.files.includes('one.js')) return new Promise((resolve) => { release = resolve; });
@@ -187,6 +188,7 @@ test('a readiness retry carries a dependency that a less strict group counted as
   const loads = [];
   let library = false, first = false;
   p.c.chrome.runtime.sendMessage = (m) => {
+    if (!m.files?.some((f) => ['one.js', 'two.js'].includes(f))) return Promise.resolve({ ok: false, error: 'not loadable' });
     loads.push([...m.files]);
     if (m.again && m.files.includes('shared.js')) library = true;
     first = true;
