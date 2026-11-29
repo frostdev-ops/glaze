@@ -914,6 +914,7 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
   let hadStyle = null;
   const setVar = (k, v) => { if (hadStyle === null) hadStyle = html().hasAttribute('style'); const s = html().style; if (s.getPropertyValue(k) !== v) s.setProperty(k, v); };
   const setAttr = (el, k, v) => { if (v === false || v == null) { if (el.hasAttribute(k)) el.removeAttribute(k); } else if (el.getAttribute(k) !== v) el.setAttribute(k, v); };
+  const hide = (el, v) => { if (el.hidden !== v) el.hidden = v; }; // a write of the same value is still a mutation
   // A retained or nonoverlapping peek must not bury exposed controls under the page. Ultra's visible panel and its
   // own backdrop decide separately for the fixed column and each edge button. No native node is restyled or moved.
   const peek = () => {
@@ -1071,10 +1072,10 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
     setAttr(h, 'data-gz-sidebar', next);
     setAttr(h, 'data-gz-sidebar-open', next === 'drawer' && drawer ? '' : false);
     setVar('--gz-sidebar-w', `${w}px`);
-    pageHead.hidden = headHidden;
+    hide(pageHead, headHidden);
     setAttr(host.el, 'data-gz-sb-page-hidden', hidePage ? '' : false);
-    edge.hidden = next !== 'none';
-    launch.hidden = next !== 'drawer' || drawer;
+    hide(edge, next !== 'none');
+    hide(launch, next !== 'drawer' || drawer);
     for (const b of [edge, launch]) if (b.parentNode !== document.body) document.body.append(b);
     const offsets = () => {
       setVar('--gz-sb-left', `${g.left}px`);
@@ -1090,8 +1091,8 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
     else if (moved && self() && g.pageH) g.pageH = Math.max(0, g.pageH - (g.top - top0) - (end(g.foot) - end0));
     watchNativeScroll(nativeRoot, g.scroller);
     watchTop(g.headers);
-    jump.hidden = cfg().jump === false || pageEmpty || !docked || !(g.pageH > innerHeight * 0.6);
-    backdrop.hidden = next !== 'drawer' || !drawer || modalAway;
+    hide(jump, cfg().jump === false || pageEmpty || !docked || !(g.pageH > innerHeight * 0.6));
+    hide(backdrop, next !== 'drawer' || !drawer || modalAway);
     if (g.bar) setVar('--gz-sb-bar', `${g.bar}px`); else h.style.removeProperty('--gz-sb-bar');
     // Keep our backdrop in the same native stacking context as a sticky discussion drawer.
     const backdropParent = nativeRoot ? host.el.parentElement : document.body;
@@ -1105,11 +1106,11 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
     const text = t(next === 'drawer' ? 'Close sidebar' : isOpen() ? 'Collapse sidebar' : 'Expand sidebar');
     if (toggle.getAttribute('aria-label') !== text) { label(toggle, text); toggle.textContent = next === 'drawer' ? '×' : (isOpen() !== rtl() ? '⇥' : '⇤'); }
     setAttr(toggle, 'aria-expanded', next === 'drawer' ? false : String(isOpen()));
-    grip.hidden = next !== 'expanded';
+    hide(grip, next !== 'expanded');
     setAttr(grip, 'aria-valuenow', String(w));
     if (next !== mode) { mode = next; emit('mode', mode); }
     absorb(next === 'expanded' && !hidePage && !pageFolded() ? shownPanels : []);
-    if (host.own) pageHead.hidden = !absorbed.length;
+    if (host.own) hide(pageHead, !absorbed.length);
     if (layer && next === 'expanded' && !rubricNative && review) {
       absorbBlocked.set(review.el, absorbKey());
       queueMicrotask(() => { if (on && active && !asleep) layout(); });
@@ -1160,13 +1161,13 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
     const f = { ...rec.fold[family] };
     // This page folded at first (sidebar.page), until it is unfolded on a page of this kind.
     f.page ??= cfg().page === 'folded';
-    pageBtn.setAttribute('aria-expanded', String(!f.page));
+    setAttr(pageBtn, 'aria-expanded', String(!f.page));
     setAttr(host.el, 'data-gz-sb-fold-page', f.page && host.page ? '' : false);
-    dockBtn.setAttribute('aria-expanded', String(!f.widgets));
-    list.hidden = !!f.widgets;
-    addBtn.hidden = !!f.widgets;
-    if (f.widgets && adding) adding.hidden = true;
-    offer.hidden = !!f.widgets || rec.offer.todo !== 'pending' || rec.dest.todo === 'dock' || !ctx.settings().enhance.todo;
+    setAttr(dockBtn, 'aria-expanded', String(!f.widgets));
+    hide(list, !!f.widgets);
+    hide(addBtn, !!f.widgets);
+    if (f.widgets && adding) hide(adding, true);
+    hide(offer, !!f.widgets || rec.offer.todo !== 'pending' || rec.dest.todo === 'dock' || !ctx.settings().enhance.todo);
     if (!adding.hidden) openAdd(true, false);
   };
   // A pass (the site's, or the column changed): the column found again, dressed if it isn't, laid out.
