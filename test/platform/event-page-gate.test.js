@@ -33,6 +33,22 @@ test('a German conflict copy is titled in German', async () => {
   assert.equal(p.eval("conflictTitle('Essay')"), 'Essay (Konfliktkopie)');
 });
 
+test('cold Notes and Drive copies use the UI language at the time of the conflict', async () => {
+  const p = eventPage({ lang: 'de-DE' });
+  p.eval('sessions(); GZ_DRIVE_SYNC.create = (env) => env;');
+  const copy = () => p.eval("GZ_SHARING.ADAPTERS.collection.copyOf({ title: 'Essay' }, 'html', '<p>draft</p>')");
+  const drive = p.eval('openDriveSync()');
+  const german = await Promise.all([copy(), drive.copyName('Essay')]);
+  assert.equal(german[0].title, 'Essay (Konfliktkopie)');
+  assert.equal(german[0].html, '<p>draft</p>');
+  assert.equal(german[1], 'Essay (Drive-Kopie)');
+  p.ctx.chrome.i18n.getUILanguage = () => 'fr-CA';
+  const french = await Promise.all([copy(), drive.copyName('Essay')]);
+  assert.equal(french[0].title, 'Essay (copie en conflit)');
+  assert.equal(french[1], 'Essay (copie Drive)');
+  assert.deepEqual(p.appended, ['i18n/de.js', 'i18n/fr.js']);
+});
+
 test('a Rime wake in the page\'s language is worded in it, its catalogue loaded first', async () => {
   const p = eventPage({ lang: 'en-US' });
   await settle();
