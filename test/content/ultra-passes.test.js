@@ -178,6 +178,21 @@ test('a hidden tab puts its passes off, and sweeps what changed while it was hid
   assert.equal(p.styleReads.length, n, 'and only once');
 });
 
+test('a route pass triggered only by text while hidden still runs on return', async () => {
+  const p = await boot({ patch: (s) => 'globalThis.GZ_ROUTES = { sync: () => globalThis.paths.push(location.pathname) }; globalThis.paths = [];\n' + s });
+  const paths = p.c.paths;
+  paths.length = 0;
+  p.document.hidden = true;
+  p.c.location.pathname = '/ultra/course';
+  p.mutate([{ type: 'childList', target: p.body, addedNodes: [{ nodeType: 3 }], removedNodes: [] }]);
+  await p.wait(200);
+  assert.deepEqual([...paths], []);
+  p.document.hidden = false;
+  p.fire('visibilitychange');
+  await p.wait(200);
+  assert.deepEqual([...paths], ['/ultra/course']);
+});
+
 test('a hidden tab that changed too much to track sweeps everything once when it is shown', async () => {
   const p = await boot();
   p.document.hidden = true;
