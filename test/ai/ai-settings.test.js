@@ -17,6 +17,7 @@ require('../../extension/ai/providers/local.js');
 
 const root = path.join(__dirname, '../../extension');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const OPTIONS_TAG = '<script src="core/i18n-boot.js" data-then="settings/options.js planner/notes.js sharing/sessions-ui.js">'; // Settings' own script, run through the boot once its language catalogue is in (core/i18n-boot.js)
 const settle = async () => { for (let i = 0; i < 80; i++) await new Promise(setImmediate); };
 const KEY = 'sk-live-ABCDEF0123456789';
 const MASKED = 'sk-l••••6789';
@@ -734,7 +735,7 @@ test('the page: an AI tab before Privacy and data, kept out of embedded Settings
   assert.ok(used.size >= 14, String([...used]));
   for (const id of used) assert.equal(html.split(`id="${id}"`).length - 1, 1, id);
   for (const id of drawn) assert.equal(html.split(`id="${id}"`).length - 1, 0, id);
-  const order = ['core/site.js', 'ai/settings.js', 'ai/endpoint.js', 'settings/editor-ai.js', 'settings/options.js'].map((f) => html.indexOf(`<script src="${f}"></script>`));
+  const order = ['core/site.js', 'ai/settings.js', 'ai/endpoint.js', 'settings/editor-ai.js', 'settings/options.js'].map((f) => html.indexOf(f === 'settings/options.js' ? OPTIONS_TAG : `<script src="${f}"></script>`));
   assert.ok(order.every((i) => i > 0) && order.every((i, k) => !k || i > order[k - 1]), String(order));
   const panel = html.slice(html.indexOf('<div id="panel-ai"'), html.indexOf('<div id="panel-backup"'));
   for (const [, tag] of panel.matchAll(/(<input[^>]*>)/g)) assert.match(tag, /data-local/, tag);

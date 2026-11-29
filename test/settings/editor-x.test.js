@@ -229,7 +229,7 @@ test('the page carries the builders in the sections their settings live in, with
   assert.match(section('look/background'), /data-kinds="scene shader layers"><span><label for="bg-intensity" id="bg-intensity-name">Intensity<\/label>/);
   assert.match(section('look/motion'), /<div id="x-motion" class="group"><\/div>/);
   assert.match(section('look/pointer'), /<div class="seg pt-cards" role="radiogroup" aria-labelledby="heading-look-pointer" aria-describedby="pointer-note" id="pointer-tiles" data-setting-owner="extras\.pointer"><\/div>/);
-  const at = (src) => html.indexOf(`<script src="${src}"></script>`);
+  const at = (src) => html.indexOf(src === 'settings/options.js' ? 'data-then="settings/options.js ' : `<script src="${src}"></script>`);
   for (const [a, b] of [['looks/motionx.js', 'settings/editor-x.js'], ['looks/lookparts.js', 'settings/editor-x.js'], ['looks/glsl.js', 'settings/editor-xbg.js'], ['looks/media.js', 'settings/editor-xbg.js'], ['settings/editor-x.js', 'settings/editor-xbg.js'], ['settings/editor-x.js', 'settings/editor-xmotion.js'], ['settings/editor-xmotion.js', 'settings/options.js'], ['settings/editor-xbg.js', 'settings/options.js'], ['looks/lookx.js', 'settings/options.js'], ['settings/editor-xmotion.js', 'settings/editor-pointer.js'], ['settings/editor-pointer.js', 'settings/options.js']]) {
     assert.ok(at(a) > 0 && at(a) < at(b), `${a} loads before ${b}`);
   }

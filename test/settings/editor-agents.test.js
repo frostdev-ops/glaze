@@ -11,6 +11,7 @@ const L = require('../../extension/agents/agent-link.js');
 
 const root = path.join(__dirname, '../../extension');
 const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
+const OPTIONS_TAG = '<script src="core/i18n-boot.js" data-then="settings/options.js planner/notes.js sharing/sessions-ui.js">'; // Settings' own script, run through the boot once its language catalogue is in (core/i18n-boot.js)
 const deferred = () => { let resolve; const promise = new Promise((r) => { resolve = r; }); return { promise, resolve }; };
 const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(setImmediate); };
 const RUNTIME_ID = 'abcdefghijklmnopabcdefghijklmnop';
@@ -667,7 +668,7 @@ test('the page: Agents is the AI tab\'s last section, Extension only, with a jum
   const used = new Set([...js.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]).filter((id) => !drawn.has(id)));
   assert.ok(used.size >= 12, String([...used]));
   for (const id of used) assert.equal(html.split(`id="${id}"`).length - 1, 1, id);
-  const order = ['settings/editor-agents.js', 'settings/options.js'].map((f) => html.indexOf(`<script src="${f}"></script>`));
+  const order = ['settings/editor-agents.js', 'settings/options.js'].map((f) => html.indexOf(f === 'settings/options.js' ? OPTIONS_TAG : `<script src="${f}"></script>`));
   assert.ok(order[0] > 0 && order[1] > order[0], String(order));
   assert.match(panel, /id="agents-line" role="status" aria-live="polite"/);
   assert.match(panel, /id="agents-said" role="status" aria-live="polite"/);

@@ -60,8 +60,8 @@ test('popup.html and options.html hold no catalogue tag: their own scripts run t
   for (const [page, then] of [['popup.html', 'settings/popup.js'], ['options.html', 'settings/options.js planner/notes.js sharing/sessions-ui.js']]) {
     const html = read(page), tags = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
     for (const code of CODES) assert.ok(!html.includes(`i18n/${code}.js`), `${page}: i18n/${code}.js loads on demand`);
-    assert.equal(tags.at(-1), `<script src="core/i18n-boot.js" data-then="${then}"></script>`, page);
-    assert.ok(tags.indexOf('<script src="core/i18n.js"></script>') > -1 && tags.indexOf('<script src="core/i18n.js"></script>') < tags.length - 1, `${page}: after core/i18n.js`);
+    assert.equal(tags.at(-1), `<script src="core/i18n-boot.js" data-then="${then}">`, page);
+    assert.ok(tags.indexOf('<script src="core/i18n.js">') > -1 && tags.indexOf('<script src="core/i18n.js">') < tags.length - 1, `${page}: after core/i18n.js`);
     for (const file of then.split(' ')) assert.ok(!html.includes(`<script src="${file}"></script>`), `${page}: ${file} comes from the boot`);
     assert.ok(fs.existsSync(path.join(__dirname, '../../extension', 'core/i18n-boot.js')));
   }

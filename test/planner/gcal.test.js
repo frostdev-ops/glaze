@@ -664,7 +664,7 @@ test('switch off (a build that leaves it out): no settings section, no sync, no 
   assert.equal(G.ON, true, 'planner/gcal.js ON is on since 4.0.1');
   // The section is hidden in the page itself, and only the switch shows it; the editor loads the switch.
   assert.match(read('options.html'), /<div class="group" id="gcal" hidden>/);
-  assert.match(read('options.html'), /<script src="planner\/gcal\.js"><\/script>[\s\S]*<script src="settings\/options\.js"><\/script>/);
+  assert.match(read('options.html'), /<script src="planner\/gcal\.js"><\/script>[\s\S]*<script src="core\/i18n-boot\.js" data-then="settings\/options\.js /);
   const js = read('settings/options.js');
   const gate = js.indexOf('if (GZ_GCAL.ON) {');
   assert.ok(gate > 0 && js.indexOf("$('#gcal').hidden = false") > gate && js.indexOf("type: 'glaze:gcal'") > gate, 'everything for it sits behind the switch');
