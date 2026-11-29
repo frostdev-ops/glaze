@@ -159,7 +159,8 @@ test('the wrong-LMS-host fallback injects the nav schema before Ultra once with 
   assert.deepEqual(JSON.parse(JSON.stringify(scripts[0].files)), ['navigation/nav.js', 'content/content-ultra.js']);
   assert.deepEqual(JSON.parse(JSON.stringify(scripts[0].target)), { tabId: 8, documentIds: ['doc-1'] });
   assert.equal((await request(['navigation/page/nav.js', 'navigation/nav-items.js'])).ok, true);
-  assert.deepEqual(JSON.parse(JSON.stringify(scripts[1].files)), ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js', 'navigation/page/nav.js']);
+  // navigation/nav.js already ran in this document: not put in again.
+  assert.deepEqual(JSON.parse(JSON.stringify(scripts[1].files)), ['navigation/nav-items.js', 'navigation/navlayout.js', 'navigation/page/nav.js']);
   assert.deepEqual(JSON.parse(JSON.stringify(scripts[1].target)), { tabId: 8, documentIds: ['doc-1'] });
   const before = scripts.length;
   assert.equal((await request(['../../secret'])).ok, false); assert.equal(scripts.length, before);
