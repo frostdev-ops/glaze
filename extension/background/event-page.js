@@ -107,20 +107,22 @@
     return true;
   });
   // A port: at once; or a stand-in that keeps what the page posts, and its disconnect, until the worker's listeners have it.
-  const standIn = (port) => {
-    const message = hub(), gone = hub(), kept = [];
-    let open = false, ended = false;
-    const stand = { get name() { return port.name; }, get sender() { return port.sender; }, get error() { return port.error; },
-      postMessage: (m) => port.postMessage(m), disconnect: () => port.disconnect(), onMessage: message.api, onDisconnect: gone.api };
-    port.onMessage.addListener((m) => { if (open) call(message.list, [m, stand]); else kept.push(m); });
-    port.onDisconnect.addListener(() => { if (open) call(gone.list, [stand]); else ended = true; });
-    return { stand, open: () => { open = true; for (const m of kept.splice(0)) call(message.list, [m, stand]); if (ended) call(gone.list, [stand]); } };
-  };
   wrap('runtime', 'onConnect', (list, port) => {
     const groups = own(R.ports, port?.name);
     if (now(groups)) { call(list, [port]); return; }
-    const s = standIn(port);
-    later(groups, () => { call(list, [s.stand]); s.open(); }, () => port.disconnect());
+    const message = hub(), gone = hub();
+    let disconnected = false;
+    const disconnect = () => { disconnected = true; port.disconnect(); };
+    const stand = { get name() { return port.name; }, get sender() { return port.sender; }, get error() { return port.error; },
+      postMessage: (m) => port.postMessage(m), disconnect, onMessage: message.api, onDisconnect: gone.api };
+    // Put each notification in the same queue as the connect and other wakes, at its actual arrival time.
+    const notify = (listeners, args) => {
+      const go = () => { if (!disconnected) call(listeners, args); };
+      if (now([])) go(); else later([], go);
+    };
+    port.onMessage.addListener((m) => notify(message.list, [m, stand]));
+    port.onDisconnect.addListener(() => notify(gone.list, [stand]));
+    later(groups, () => { call(list, [stand]); }, disconnect);
   });
   wrap('alarms', 'onAlarm', (list, a) => plain(Object.entries(R.alarms).filter(([p]) => String(a?.name).startsWith(p)).flatMap(([, g]) => g))(list, a));
   wrap('storage', 'onChanged', (list, c, area) => plain(R.storage.filter((r) => r.area === area && r.keys.some((k) => Object.hasOwn(c || {}, k))).flatMap((r) => r.groups))(list, c, area));
