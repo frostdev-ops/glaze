@@ -144,9 +144,13 @@ const gradescopeFor = async (gid, s) => {
 // (pruneTabs). Without a document id (some browsers), the frame in that tab is what is known.
 const FRAMED = { settings: new Map(), papers: new Map() }; // what for -> tab id -> { frameId, documentId? }
 const FRAMED_PAGE = { settings: 'options.html', papers: 'papers.html' };
-// Safari wakes the background for every event of a type it listens to, from any tab on any site: a tab event is listened
-// to only while some state needs it. tabWatch(event, f)(on) adds or removes f.
+// Safari wakes the background for every event of a type it listens to, from any tab on any site, and keeps every type the
+// page held when it unloaded for good (WebKit never forgets one a torn-down page held). So an event page (Safari, Firefox,
+// which has a document) never listens to a tabs.* or windows.* event: what those cleaned is checked at use. Chrome's
+// worker listens only while some state needs it. tabWatch(event, f)(on) adds or removes f.
+const EVENT_PAGE = typeof document !== 'undefined' || new URL(chrome.runtime.getURL('')).protocol === 'safari-web-extension:';
 const tabWatch = (event, f) => {
+  if (EVENT_PAGE) return () => {};
   let on = false;
   return (want) => {
     const e = chrome.tabs?.[event];
@@ -876,6 +880,9 @@ BROKER.backup = (() => {
       const r = m.restore, owner = ownerOf(sender);
       if (!r.op) return GZ_BACKUP.apply(r, { ...area, files: openDocFiles() });
       if (pending && Date.now() - pending.at > 10 * 60e3) await close();
+      // An event page doesn't hear its tab close: a restore whose tab is gone ends when another begins.
+      if (pending && r.op === 'begin' && Number.isInteger(pending.tab) && chrome.tabs?.get
+        && !await chrome.tabs.get(pending.tab).then(() => true, () => false)) await close();
       if (r.op === 'begin') {
         if (pending) return { ok: false, error: 'busy' };
         const tab = sender.tab?.id;
@@ -3506,9 +3513,27 @@ const mcpCore = () => (mcpMade ||= (() => {
   if (!GZ_AI_TOOLS.get('accounts_list')) { const deps = { sync: chrome.storage.sync, tabs: mcpTabs() }; GZ_MCP_STUDY.register(GZ_AI_TOOLS, deps); GZ_MCP_GRADES.register(GZ_AI_TOOLS); GZ_MCP_ASSIGN.register(GZ_AI_TOOLS, deps); }
   if (!GZ_AI_TOOLS.get('documents_list')) GZ_MCP_WRITER.register(GZ_AI_TOOLS, { papers: (f) => (brokerTurn ||= GZ_CARDS.queue())(() => f(openPapers())), bridge: mcpWriter });
   mcpWriterPages().wake();
-  const approve = GZ_MCP_APPROVE.create({ windows: chrome.windows, tabs: chrome.tabs, storage: { session: chrome.storage.session }, runtime: chrome.runtime,
+  // An event page listens to no windows.* event (tabWatch): while its approval window is open, the worker looks at it each
+  // second, and one gone is the student's close.
+  const shown = new Set();
+  let looking = 0;
+  const look = () => {
+    looking = 0;
+    for (const id of shown) chrome.windows.get(id).catch(() => { if (shown.delete(id)) approve.closed(id); });
+    if (shown.size) looking = setTimeout(look, 1000);
+  };
+  const windows = EVENT_PAGE && chrome.windows ? {
+    create: async (o) => {
+      const w = await chrome.windows.create(o);
+      if (Number.isInteger(w?.id)) { shown.add(w.id); looking ||= setTimeout(look, 1000); }
+      return w;
+    },
+    remove: (id) => { shown.delete(id); return chrome.windows.remove(id); },
+    update: (id, o) => chrome.windows.update(id, o),
+  } : chrome.windows;
+  const approve = GZ_MCP_APPROVE.create({ windows, tabs: chrome.tabs, storage: { session: chrome.storage.session }, runtime: chrome.runtime,
     now: Date.now, timers: globalThis, url: chrome.runtime.getURL('agents/approve.html') });
-  chrome.windows?.onRemoved?.addListener((id) => approve.closed(id));
+  if (!EVENT_PAGE) chrome.windows?.onRemoved?.addListener((id) => approve.closed(id));
   const grants = mcpGrants();
   const calls = GZ_MCP_CALLS.create({
     registry: GZ_MCP_REGISTRY, state: mcpRead, grants, approve, refresh: mcpRefresh, enabled: glazeOn,
@@ -4185,7 +4210,7 @@ const openGoogle = () => {
         shut: (tab) => chrome.tabs.remove(tab),
         back: () => chrome.runtime.getURL(PICKED_PAGE),
         hold: chrome.storage.session
-          ? { get: async () => pickWatched((await chrome.storage.session.get('googlePick')).googlePick || null, true), set: savePick }
+          ? { get: async () => pickRead((await chrome.storage.session.get('googlePick')).googlePick || null), set: (v) => (v ? chrome.storage.session.set({ googlePick: v }) : chrome.storage.session.remove('googlePick')) }
           : undefined,
       }),
       // Calendar sync signs in with Chrome's own client: a Drive connection through it shares Chrome's cache and identity
@@ -4223,30 +4248,11 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   }).then(reply, () => reply({ ok: false, why: 'network' }));
   return true;
 });
-// Only while a pick is under way. A worker woken later listens again at its first read, and a tab that closed meanwhile is a cancel.
-let pickTab = null;
-const pickWatch = tabWatch('onRemoved', (tab) => {
-  if (tab === pickTab) openGoogle().closed(tab).catch(() => {});
-});
-const pickWatched = (p, read = false) => {
-  const tab = p && !p.done && Number.isInteger(p.tab) ? p.tab : null;
-  if (read && tab !== null && tab !== pickTab) chrome.tabs.get(tab).catch(() => openGoogle().closed(tab)).catch(() => {});
-  pickTab = tab;
-  pickWatch(tab !== null);
+// Safari's pick runs in an event page, which listens to no tab event (tabWatch): each read of a pick under way (its page
+// asks again while it waits) looks at its tab, and one that closed is a cancel.
+const pickRead = (p) => {
+  if (p && !p.done && Number.isInteger(p.tab) && typeof chrome.tabs?.get === 'function') chrome.tabs.get(p.tab).catch(() => openGoogle().closed(p.tab)).catch(() => {});
   return p;
-};
-const savePick = async (p) => {
-  const previous = pickTab;
-  // closed() runs on the same Picker queue, after the hold write. Capture the event as soon as the tab is known.
-  if (p && !p.done) pickWatched(p);
-  try {
-    if (p) await chrome.storage.session.set({ googlePick: p });
-    else await chrome.storage.session.remove('googlePick');
-  } catch (e) {
-    pickWatched({ tab: previous });
-    throw e;
-  }
-  pickWatched(p);
 };
 // Google Drive's files (documents/drive.js): From Google Drive and Save to Google Drive on Documents and Writer, with the token
 // above. The pages the paper store answers ask (glaze:writerPapers): writer.html, and papers.html, framed once its document
@@ -4525,7 +4531,8 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (!w || w.host !== host || !allowPage(s, host)) { reply({ ok: false, ...(m.type === 'glaze:allow-answer' && { error: 'sender' }) }); return; }
   if (m.type === 'glaze:allow-init') {
     if (s.frameId === 0) {
-      if (w.ready) { reply({ ok: false }); return; }
+      // The tab's page again, in a new document: a reload, which ends the wait as it does where a tab listener hears it.
+      if (w.ready) { if (s.documentId !== w.ownDocument) endAllow(w); reply({ ok: false }); return; }
       w.ready = true; w.ownDocument = s.documentId;
     } else {
       if (!(s.frameId > 0) || w.tabId !== s.tab?.id || w.frameId !== undefined) { reply({ ok: false }); return; }
@@ -4560,7 +4567,22 @@ const allowWatch = [
   }),
   tabWatch('onReplaced', (added, removed) => { for (const w of allowWaits.values()) if (w.tabId === removed || w.ownTab === removed) endAllow(w); }),
 ];
-function allowWatched() { for (const watch of allowWatch) watch(allowWaits.size > 0); }
+// An event page listens to none: while a wait has its tab, the worker looks at that tab each second. Its school tab
+// closing or navigating closes the byte port, which ends the wait either way.
+let allowLook = 0;
+const allowLooked = () => {
+  allowLook = 0;
+  const waits = [...allowWaits.values()].filter((w) => Number.isInteger(w.ownTab));
+  for (const w of waits) {
+    chrome.tabs.get(w.ownTab).then((t) => w.ready && t?.url?.split('#')[0] !== chrome.runtime.getURL(ALLOW_PAGE) && endAllow(w), () => endAllow(w));
+  }
+  allowWatched();
+};
+function allowWatched() {
+  for (const watch of allowWatch) watch(allowWaits.size > 0);
+  if (EVENT_PAGE && !allowLook && allowWaits.size) allowLook = setTimeout(allowLooked, 1000);
+  else if (!allowWaits.size && allowLook) { clearTimeout(allowLook); allowLook = 0; }
+}
 
 // Safari wakes its containing app for a silent update check; Chrome never enters this gate.
 if (new URL(chrome.runtime.getURL('')).protocol === 'safari-web-extension:') {

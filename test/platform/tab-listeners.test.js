@@ -56,11 +56,12 @@ test('a cold start listens to no tab or window event, in Chrome and in Safari, w
       await w.settle();
       assert.deepEqual(listening(w, w.lists), {}, `${why}, its tabs closed`);
     }
-    // A Settings or Documents frame still claimed in an open tab: its tab's closing is listened for once the session is read.
+    // A Settings or Documents frame still claimed in an open tab: Chrome's worker listens for its tab's closing once the
+    // session is read; Safari's event page never does.
     const w = env({ windows: true, base, open: new Set([5]), store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: structuredClone(left) } });
     assert.deepEqual(listening(w, w.lists), {});
     await w.settle();
-    assert.deepEqual(listening(w, w.lists), { 'tabs.onRemoved': 1 }, base);
+    assert.deepEqual(listening(w, w.lists), base.startsWith('safari') ? {} : { 'tabs.onRemoved': 1 }, base);
   }
 });
 
@@ -146,38 +147,7 @@ test("a Notes share panel's tickets and ports listen for their tab closing only 
   assert.deepEqual(listening(w), {}, 'its tab closed');
 });
 
-// ---- Safari's Google Picker, Download all's Allow --------------------------------------------------------------------
-test("Safari's pick under way listens for its tab closing only while it waits, and a worker woken later checks the tab itself", async () => {
-  const base = 'safari-web-extension://x/', closed = [];
-  let made;
-  const globals = { GZ_GOOGLE_CONFIG: {}, GZ_GOOGLE: { ON: true, flowOf: () => 'native', create: (e) => { made = e; return { picked: async () => ({ ok: false, why: 'pending' }), closed: async (tab) => { closed.push(tab); } }; } } };
-  const writer = { id: 'glaze', frameId: 0, url: `${base}writer.html`, tab: { id: 3 } };
-  const w = env({ base, globals });
-  await w.send({ type: 'glaze:google', op: 'picked', state: 's' }, writer);
-  assert.deepEqual(listening(w), {});
-  await made.hold.set({ state: 's', tab: 41, sub: 'u', at: Date.now() });
-  assert.deepEqual(listening(w), { 'tabs.onRemoved': 1 });
-  for (const f of [...w.removed]) f(40);
-  for (const f of [...w.removed]) f(41);
-  await w.settle();
-  assert.deepEqual(closed, [41]);
-  await made.hold.set({ state: 's', tab: 41, sub: 'u', at: Date.now(), done: true, files: [] });
-  assert.deepEqual(listening(w), {});
-  await made.hold.set(null);
-  assert.deepEqual(listening(w), {});
-  // Woken with a pick still under way: the first read listens again, and a tab that closed meanwhile is a cancel.
-  const store = structuredClone(w.store);
-  store.session.googlePick = { state: 's', tab: 42, sub: 'u', at: Date.now() };
-  const again = env({ base, globals, store });
-  again.context.chrome.tabs.get = async (id) => { throw new Error(`No tab with id: ${id}`); };
-  await again.send({ type: 'glaze:google', op: 'picked', state: 's' }, writer);
-  assert.deepEqual(listening(again), {});
-  await made.hold.get();
-  await again.settle();
-  assert.deepEqual(listening(again), { 'tabs.onRemoved': 1 });
-  assert.deepEqual(closed, [41, 42]);
-});
-
+// ---- Download all's Allow (Safari's Google Picker: the event page, below) --------------------------------------------
 test("Download all's Allow listens to its tabs only while an ask waits", async () => {
   const CDN = 'files.cdn.example.net';
   const w = env({ store: { sync: { version: 2, enabled: true, enhance: {} }, local: { ultra: [] }, session: { [`allow https://${CDN}/*`]: { until: Date.now() + 60000 } } } });
@@ -506,40 +476,6 @@ test('a canceled Download All cannot publish an Allow wait after asynchronous se
   }
 });
 
-test('a Picker close during the first hold write is delivered for the active picker only', async () => {
-  let hold, finish;
-  const closed = [], base = 'safari-web-extension://x/';
-  const w = env({ base, globals: { GZ_GOOGLE_CONFIG: {}, GZ_GOOGLE: { ON: true, flowOf: () => 'native',
-    create: (e) => { hold = e.hold; return { picked: async () => ({}), closed: async (tab) => { closed.push(tab); } }; } } } });
-  await w.send({ type: 'glaze:google', op: 'picked', state: 's' }, { id: 'glaze', url: base + 'writer.html' });
-  const set = w.context.chrome.storage.session.set;
-  w.context.chrome.storage.session.set = (v) => new Promise((r) => { finish = () => r(set(v)); });
-  const saving = hold.set({ state: 's', tab: 41, sub: 'u', at: Date.now() });
-  for (const id of [40, 41]) for (const f of [...w.removed]) f(id);
-  await w.settle();
-  finish();
-  await saving;
-  assert.deepEqual(closed, [41]);
-});
-
-test('a failed Picker hold write releases a new listener and preserves a previously saved hold', async () => {
-  const base = 'safari-web-extension://x/';
-  let hold;
-  const w = env({ base, globals: { GZ_GOOGLE_CONFIG: {}, GZ_GOOGLE: { ON: true, flowOf: () => 'native',
-    create: (e) => { hold = e.hold; return { picked: async () => ({}) }; } } } });
-  await w.send({ type: 'glaze:google', op: 'picked' }, { id: 'glaze', url: base + 'writer.html' });
-  const area = w.context.chrome.storage.session, set = area.set;
-  area.set = async () => { throw Error('unavailable'); };
-  const pick = { state: 's', tab: 41, sub: 'u', at: Date.now() };
-  await assert.rejects(hold.set(pick));
-  assert.deepEqual(listening(w), {});
-  area.set = set;
-  await hold.set(pick);
-  area.remove = async () => { throw Error('unavailable'); };
-  await assert.rejects(hold.set(null));
-  assert.deepEqual(listening(w), { 'tabs.onRemoved': 1 });
-});
-
 test('a stale Ask sender snapshot cannot erase evidence for the pinned live assignment', async () => {
   const w = ai();
   await allowedOn(w);
@@ -681,14 +617,13 @@ const until = async (fn, what, ms = 4000) => {
   }
 };
 
-test('an event page never adds a tab or window listener: AI evidence, a Writer seat, a claimed frame, a restore, a Notes ticket, a pick, an Allow wait', async () => {
+test('an event page never adds a tab or window listener: AI evidence, a Writer seat, a claimed frame, a restore, a Notes ticket, an Allow wait', async () => {
   const KEY = 'notesIdx:https://school.instructure.com/5';
   const canvas = 'https://school.instructure.com';
   const lms = { id: 'glaze', frameId: 0, url: `${canvas}/courses/1`, origin: canvas, tab: { id: 9, url: `${canvas}/courses/1` } };
-  let made;
-  const globals = { GZ_SESSIONS: { make: () => ({ handle: async () => ({ ok: true }), connect: () => () => {}, stop() {}, changed() {} }) },
-    GZ_GOOGLE_CONFIG: {}, GZ_GOOGLE: { ON: true, flowOf: () => 'native', create: (e) => { made = e; return { picked: async () => ({ ok: false, why: 'pending' }), closed: async () => {} }; } } };
-  for (const base of ['chrome-extension://x/', 'safari-web-extension://x/']) {
+  const globals = { GZ_SESSIONS: { make: () => ({ handle: async () => ({ ok: true }), connect: () => () => {}, stop() {}, changed() {} }) } };
+  // Firefox's event page (its document marks it one); Safari's pick, Safari only, has its own test below.
+  for (const base of ['chrome-extension://x/']) {
     const w = live(eventPage({ base, open: new Set([2, 5, 7, 9]), globals, store: { ...store(), session: { [`allow https://files.cdn.example.net/*`]: { until: Date.now() + 60000 } } } }));
     w.page = ATTEMPT;
     const none = (why) => { assert.deepEqual(listening(w, w.lists), {}, `${base} ${why}`); assert.deepEqual(w.adds, [], `${base} ${why}: never added`); };
@@ -703,10 +638,6 @@ test('an event page never adds a tab or window listener: AI evidence, a Writer s
     assert.ok(ticket); none('a Notes ticket');
     const { say } = w.connect('glaze:quick', { id: 'glaze', frameId: 4, url: `${EXT}/sharing/quick.html`, origin: EXT, tab: { id: 9 } });
     say({ ticket }); await w.settle(); none('a Notes panel');
-    if (base.startsWith('safari')) {
-      await w.send({ type: 'glaze:google', op: 'picked', state: 's' }, { id: 'glaze', frameId: 0, url: `${base}writer.html`, tab: { id: 3 } });
-      await made.hold.set({ state: 's', tab: 41, sub: 'u', at: Date.now() }); none('a pick');
-    }
     const zip = w.connect('canvas-zip', { id: 'glaze', url: `${canvas}/courses/1/modules`, origin: canvas, frameId: 0, tab: { id: 7 } });
     zip.say({ type: 'file', url: 'https://files.cdn.example.net/file.pdf' });
     await w.settle();
