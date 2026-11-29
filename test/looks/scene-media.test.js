@@ -712,6 +712,42 @@ test('a still image that decodes late cannot clear a picture that has resumed pl
   r.scene.stop();
 });
 
+test('motion off removes the animation while the first frame is decoding', async () => {
+  let finish;
+  const bitmapWait = new Promise((resolve) => { finish = resolve; });
+  const r = rig({ bitmapWait });
+  const spec = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(spec));
+  await settle();
+  const box = r.host.children[0], img = box.children[0];
+  r.scene.update(o(spec, { speed: 0 }));
+  assert.equal(img.src, '', 'the moving source is released on the mode change');
+  assert.equal(box.children.length, 0);
+  finish();
+  await settle();
+  assert.equal(box.children[0].tag, 'canvas');
+  r.scene.stop();
+});
+
+test('a second still request waits for the same unfinished frame', async () => {
+  let finish;
+  const bitmapWait = new Promise((resolve) => { finish = resolve; });
+  const r = rig({ bitmapWait });
+  const spec = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  const box = r.host.children[0];
+  r.scene.update(o(spec));
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  assert.equal(box.children.some((el) => el.tag === 'canvas'), false, 'an undrawn canvas is never shown');
+  finish();
+  await settle();
+  assert.equal(r.e.draws.length, 1);
+  assert.equal(box.children[0], r.e.draws[0][0]);
+  r.scene.stop();
+});
+
 test('stopping before a media source resolves prevents a late network load', async () => {
   for (const type of ['video', 'image']) {
     const r = rig();
