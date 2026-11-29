@@ -387,6 +387,21 @@ test('replaying every route through the gate, nothing is used before it loads', 
   assert.deepEqual(await replay(), []);
 });
 
+test('the route replay reports a failed script even when the gate handles the failed wake', async (t) => {
+  const fs = require('node:fs'), original = fs.readFileSync;
+  let failed = false;
+  t.mock.method(fs, 'readFileSync', (file, ...args) => {
+    if (!failed && String(file).endsWith('/ai/broker.js')) {
+      failed = true;
+      throw Error('fixture script unavailable');
+    }
+    return original(file, ...args);
+  });
+  const errors = await replay();
+  assert.ok(failed);
+  assert.ok(errors.some((e) => e.includes('ai/broker.js') && e.includes('fixture script unavailable')), errors.join('\n'));
+});
+
 test('the replay reaches what the routes load', () => {
   // With nothing loaded, the worker's promise chains throw where the browser would log them: a process of its own.
   const missed = JSON.parse(require('node:child_process').execFileSync(process.execPath, ['--unhandled-rejections=none', '-e',
