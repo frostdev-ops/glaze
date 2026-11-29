@@ -203,9 +203,10 @@ test('a snapshot finishing after two frame switches cannot reveal the older page
 test('the page frame copies and clears navbar room without adding a polling loop', () => {
   const parentVars = new Map([['--gz-navbar-left', '96px'], ['--gz-navbar-top', '44px']]), frameVars = new Map();
   let reads = 0;
+  const room = () => { reads++; return parentVars.size ? [...parentVars.values()].map((v) => parseFloat(v)).join(' ') : null; };
   const navRoom = vm.runInNewContext(part('  const navRoom = ', '  const listen = ') + '\nnavRoom;', {
     framed: 'page', ctx: { site: 'canvas' }, html: { style: { getPropertyValue: (k) => frameVars.get(k) || '', setProperty: (k, v) => frameVars.set(k, v), removeProperty: (k) => frameVars.delete(k) } },
-    parent: { document: { documentElement: {} }, getComputedStyle: () => { reads++; return { getPropertyValue: (k) => parentVars.get(k) || '' }; } },
+    parent: { document: { documentElement: { getAttribute: (k) => (k === 'data-gz-navroom' ? room() : null) } }, getComputedStyle: () => assert.fail("read the page's computed style") },
   });
   navRoom(); assert.deepEqual([...frameVars], [...parentVars]);
   parentVars.set('--gz-navbar-left', '0px'); parentVars.set('--gz-navbar-top', '72px');

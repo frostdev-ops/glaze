@@ -147,6 +147,7 @@ test('a replaced course-frame document schedules readiness before the navbar men
   const watch = vm.runInNewContext(part('  const canvasContent = ', '  let showing = ') + part('  const watch = (cid, f)', '  const open = (cid, url)') + '\nwatch;', {
     L, PAGE: 'page', requestAnimationFrame() {}, nudge() {}, frames: new Map([['12', h.f]]), location: { origin }, ctx: { site: 'canvas' },
     showing: '12', waiting: '', performance: { now: () => now }, MutationObserver: class { observe() {} disconnect() {} },
+    document: { hidden: false, addEventListener() {}, removeEventListener() {} },
     shown: () => true, loading: () => false, clearTimeout() {}, setTimeout: (fn) => { next = fn; },
     clearSlow() {}, unpicture() {}, hoist() {}, later() {}, GZ_NAVBAR_UI: { sync: () => synced++ },
   });

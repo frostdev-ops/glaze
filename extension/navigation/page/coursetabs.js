@@ -1186,9 +1186,13 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     let t0 = performance.now();
     let changed = t0, mo = null, doc = null, timer = 0;
     const scrolled = () => { changed = performance.now(); };
+    // A hidden tab polls nothing: the poll goes on once it is shown.
+    let away = false;
+    const back = () => { if (document.hidden) return; away = false; document.removeEventListener('visibilitychange', back); step(); };
     const clean = () => {
       mo?.disconnect();
       clearTimeout(timer); doc?.removeEventListener?.('scroll', scrolled, true);
+      if (away) { away = false; document.removeEventListener('visibilitychange', back); }
       mo = null; doc = null;
     };
     f.unwatch = clean;
@@ -1230,7 +1234,8 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
           else if (showing === cid) { if (waiting === cid) wait(''); slowFrame(cid, f); }
         }
       }
-      timer = setTimeout(step, f.slow ? 1000 : 50);
+      if (!document.hidden) timer = setTimeout(step, f.slow ? 1000 : 50);
+      else if (!away) { away = true; document.addEventListener('visibilitychange', back); }
     };
     step();
   };
@@ -2315,17 +2320,19 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   let navWatch = null;
   // In a Canvas tab's frame: the room Glaze's bar takes on the page around (its words there, and the window's width),
   // which this frame, filling the window under the bar, keeps too (canvas.css). An Ultra tab's frame starts where that room
-  // ends, past the rail's gutter: the floating bars in it start at its edge (coursetabs.css --gz-float-start).
+  // ends, past the rail's gutter: the floating bars in it start at its edge (coursetabs.css --gz-float-start). The bar
+  // publishes its room on the page's <html data-gz-navroom="left top"> (navbar.js room()): reading the page's computed
+  // style here made the page restyle mid-route, from every tab's frame.
   const navRoom = () => {
     if (!framed) return;
-    let s = null; try { s = parent.getComputedStyle(parent.document.documentElement); } catch { return; }
+    let room = null; try { room = parent.document.documentElement.getAttribute('data-gz-navroom'); } catch { return; }
+    const [left = '', top = ''] = room ? room.split(' ').map((n) => `${n}px`) : [];
     if (ctx.site !== 'canvas') {
-      const v = parseFloat(s.getPropertyValue('--gz-navbar-left')) > 0 ? '0px' : '';
+      const v = parseFloat(left) > 0 ? '0px' : '';
       if (html.style.getPropertyValue('--gz-float-start') !== v) { if (v) html.style.setProperty('--gz-float-start', v); else html.style.removeProperty('--gz-float-start'); }
       return;
     }
-    for (const k of ['--gz-navbar-left', '--gz-navbar-top']) {
-      const v = s.getPropertyValue(k).trim();
+    for (const [k, v] of [['--gz-navbar-left', left], ['--gz-navbar-top', top]]) {
       if (html.style.getPropertyValue(k) !== v) { if (v) html.style.setProperty(k, v); else html.style.removeProperty(k); }
     }
   };
@@ -2356,7 +2363,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     navWatch?.disconnect(); navWatch = null;
     if (yes && framed) try {
       navWatch = new MutationObserver(() => { bar.place(); navRoom(); });
-      navWatch.observe(parent.document.documentElement, { attributes: true, attributeFilter: ['data-gz-navbar', 'style'] });
+      navWatch.observe(parent.document.documentElement, { attributes: true, attributeFilter: ['data-gz-navbar', 'data-gz-navroom'] });
       navRoom();
     } catch { /* inaccessible parent: the strip stays above */ }
     try { if (chrome.runtime?.id) chrome.storage.onChanged[yes ? 'addListener' : 'removeListener'](onStore); } catch { /* reloaded */ }

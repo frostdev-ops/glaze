@@ -63,7 +63,7 @@ test("auto keeps the strip on phones, where the navigation is a bottom bar", () 
 test('changing a top bar to a rail repositions automatic tabs even when both bars hold tabs', () => {
   const placed = [];
   const ctx = vm.createContext({ words: 'top float tabs', lay: { words: 'rail open float tabs', tabs: true, left: 272, top: 0 },
-    X: { setVar() {} }, html: { setAttribute() {} }, tabsApi: () => ({ place: () => placed.push(true) }) });
+    X: { setVar() {} }, attr() {}, html: { setAttribute() {} }, tabsApi: () => ({ place: () => placed.push(true) }) });
   vm.runInContext(`${between(read('navigation/page/navbar.js'), '  const room = () => {', '  const geometry = ')}\nroom();`, ctx);
   assert.equal(placed.length, 1, 'the old hidden strip must be restored immediately');
 });

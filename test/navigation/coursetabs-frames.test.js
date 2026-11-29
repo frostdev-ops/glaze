@@ -16,6 +16,7 @@ const loadingFrame = () => {
   const frames = new Map([['_2_1', f]]);
   const c = vm.createContext({ PAGE: 'page', requestAnimationFrame() {}, nudge() {}, keepPage() {}, spare: new Map(), next: new Map(), popping: false, L, ctx: { site: 'ultra' }, frames, showing: '_2_1', location: { origin }, performance: { now: () => now },
     MutationObserver: class { observe() {} disconnect() {} }, loading: () => false, shown: (el) => !!el, waiting: '', wait() {},
+    document: { hidden: false },
     unpicture() {}, later() {}, clearSlow() {}, hoist() {}, slowFrame: () => notices.push('slow'), t: (s) => s,
     setTimeout: (fn, ms) => timers.push({ fn, ms }), clearTimeout() {},
   });
