@@ -39,8 +39,10 @@
   const known = GZ_BUILT_IN(site, location) || location.protocol === 'http:' && await chrome.runtime.sendMessage({ type: 'glaze:local', kind: site }).catch(() => false);
   let settings = GZ_DEFAULTS;
   let settingsKnown = false;
+  let notUltra = false; // the page failed its body check
   let school = site === 'ultra' && !known && location.protocol === 'https:';
   const hint = (on) => {
+    on &&= !notUltra;
     const h = globalThis.GZ_SITE_ULTRA?.hint;
     if (h) h[on ? 'write' : 'clear']();
     else if (!on) try { localStorage.removeItem('gz-ultra-hint'); } catch { /* refused */ }
@@ -77,7 +79,6 @@
   let links = [];
   let observer = null;
   let timer = 0;
-  let notUltra = false; // the page isn't the site its address says (Ultra or Canvas): stays off
   let darkTheme = true;
   let accentInk = null; // dark text Glaze itself puts on accent fills; the sweep leaves it alone
   let enhanced = {};
@@ -1581,7 +1582,12 @@
     applySettings();
     onBody(async () => {
       if (!links.length) return;
-      if (!(ultra ? isUltra() : isCanvas())) { disable(); notUltra = true; return; }
+      if (!(ultra ? isUltra() : isCanvas())) {
+        notUltra = true;
+        if (school) hint(false);
+        disable();
+        return;
+      }
       // The sweep fetches, records and registers the site: not on defaults.
       await ready;
       // The site's part still on its way: the theme is on already, and so is the background (its answer may never come); the
