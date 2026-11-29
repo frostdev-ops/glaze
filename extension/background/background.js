@@ -2818,47 +2818,72 @@ const aiReports = new Map(); // per-document report order, independent of naviga
 const aiHosts = new Map(); // `${tab id}|${writer frame id}` → { frameId, documentId?, writerDocumentId? } of its host and claimed writer
 const aiPage = (url) => { try { const u = new URL(url); return u.origin + u.pathname + u.search; } catch { return ''; } };
 const aiAttemptKey = (tabId, documentId) => Number.isInteger(tabId) && typeof documentId === 'string' && documentId ? `${tabId}|${documentId}` : '';
-const aiKeep = () => { aiWatch(); return chrome.storage.session?.set({ aiAttempts: Object.fromEntries(aiAttempts), aiHosts: Object.fromEntries(aiHosts) }).catch(() => {}); };
-// The tab events that retire evidence are listened to only while some evidence (or a report) is held: Safari would wake
-// this worker for every tab on every site. Between a worker's unload and its read of the session nothing hears them, so
-// that read drops what a closed tab or a top page now elsewhere left, and every use still checks the pinned document's
-// live page. A tab's revision is kept only while that tab holds something, once the session is read.
+const aiKeep = () => {
+  aiWatch();
+  if (aiHydrated) return chrome.storage.session?.set({ aiAttempts: Object.fromEntries(aiAttempts), aiHosts: Object.fromEntries(aiHosts) }).catch(() => {});
+};
+// A navigation invalidates every pending read of that tab, even if its last seat or report disappeared in between.
+const aiDuring = async (id, read) => {
+  const state = aiRevisions.get(id) || { revision: 0, readers: 0 };
+  aiRevisions.set(id, state);
+  state.readers++;
+  aiWatch();
+  const revision = state.revision, current = () => state.revision === revision;
+  try {
+    const result = await read(current);
+    return current() && result;
+  } finally {
+    if (!--state.readers) aiRevisions.delete(id);
+    aiWatch();
+  }
+};
 const aiTabEvents = [
-  tabWatch('onUpdated', (id, change) => { if (change.url !== undefined) aiForget(id, change.url); }),
+  tabWatch('onUpdated', (id, change) => {
+    if (change.url !== undefined) aiForget(id, change.url);
+    else if (change.status === 'loading') aiInvalidate(id);
+  }),
   tabWatch('onRemoved', (id) => aiForget(id)),
   tabWatch('onReplaced', (added, removed) => aiForget(removed)),
 ];
-let aiHydrated = false;
-const aiHolds = (id) => [aiAttempts, aiHosts, aiReports].some((m) => [...m.keys()].some((k) => k.startsWith(`${id}|`)));
+let aiHydrated = false, aiRestoring = null, aiKeptRead = null;
 function aiWatch() {
-  if (aiHydrated) for (const id of [...aiRevisions.keys()]) if (!aiHolds(id)) aiRevisions.delete(id);
-  const on = aiAttempts.size > 0 || aiHosts.size > 0 || aiReports.size > 0 || aiRevisions.size > 0;
+  const on = !!aiRestoring || aiAttempts.size > 0 || aiHosts.size > 0 || aiRevisions.size > 0;
   for (const watch of aiTabEvents) watch(on);
 }
-let aiKeptRead = null;
-const aiKept = () => (aiKeptRead ||= Promise.resolve(chrome.storage.session?.get(['aiAttempts', 'aiHosts'])).then(async (r) => {
-  const tabOf = (k) => Number(k.split('|')[0]);
-  const ids = [...new Set([...Object.keys(r?.aiAttempts || {}), ...Object.keys(r?.aiHosts || {})].map(tabOf).filter(Number.isInteger))];
-  // Each tab as it is now: gone (closed or replaced while no worker listened) → null; unknown (no API, no answer) → undefined.
-  const tabs = new Map(await Promise.all(ids.map(async (id) => {
-    try { if (typeof chrome.tabs?.get !== 'function') return [id, undefined]; return [id, (await chrome.tabs.get(id)) || null]; } catch { return [id, null]; }
-  })));
+const aiKept = () => aiKeptRead ||= aiRestore();
+const aiRestore = async () => {
+  aiRestoring = new Map();
+  aiWatch();
   let dropped = false;
-  for (const [key, v] of Object.entries(r?.aiAttempts || {})) {
-    const id = tabOf(key), tab = tabs.get(id);
-    const moved = tab === null || (v?.frameId === 0 && typeof tab?.url === 'string' && aiPage(tab.url) !== v.page);
-    if (key === aiAttemptKey(id, v?.documentId) && !aiRevisions.has(id) && !aiAttempts.has(key) && typeof v?.page === 'string' && Number.isInteger(v.frameId) && v.frameId >= 0
-      && ['assignment', 'test', 'unknown'].includes(v.kind) && !moved) aiAttempts.set(key, v);
-    else dropped ||= moved;
+  try {
+    const r = await chrome.storage.session?.get(['aiAttempts', 'aiHosts']);
+    const tabOf = (k) => Number(k.split('|')[0]);
+    const ids = [...new Set([...Object.keys(r?.aiAttempts || {}), ...Object.keys(r?.aiHosts || {})].map(tabOf).filter(Number.isInteger))];
+    // Each tab as it is now: gone (closed or replaced while no worker listened) → null; unknown (no API, no answer) → undefined.
+    const tabs = new Map(await Promise.all(ids.map(async (id) => {
+      try { if (typeof chrome.tabs?.get !== 'function') return [id, undefined]; return [id, (await chrome.tabs.get(id)) || null]; } catch { return [id, null]; }
+    })));
+    for (const [key, v] of Object.entries(r?.aiAttempts || {})) {
+      const id = tabOf(key), tab = tabs.get(id);
+      const change = aiRestoring.get(id);
+      const moved = tab === null || change?.closed || (v?.frameId === 0 &&
+        ((change && change.page !== v.page) || (typeof tab?.url === 'string' && aiPage(tab.url) !== v.page)));
+      if (key === aiAttemptKey(id, v?.documentId) && !aiAttempts.has(key) && typeof v?.page === 'string' && Number.isInteger(v.frameId) && v.frameId >= 0
+        && ['assignment', 'test', 'unknown'].includes(v.kind) && !moved) aiAttempts.set(key, v);
+      else dropped ||= moved;
+    }
+    for (const [k, v] of Object.entries(r?.aiHosts || {})) {
+      const gone = tabs.get(tabOf(k)) === null || aiRestoring.get(tabOf(k))?.closed;
+      if (!aiHosts.has(k) && Number.isInteger(v?.frameId) && !gone) aiHosts.set(k, v);
+      else dropped ||= gone;
+    }
+  } catch { /* Session storage unavailable. Only fresh reports can grant access. */ }
+  finally {
+    aiHydrated = true;
+    aiRestoring = null;
+    if (dropped) aiKeep(); else aiWatch();
   }
-  for (const [k, v] of Object.entries(r?.aiHosts || {})) {
-    const gone = tabs.get(tabOf(k)) === null;
-    if (!aiRevisions.has(tabOf(k)) && !aiHosts.has(k) && Number.isInteger(v?.frameId) && !gone) aiHosts.set(k, v);
-    else dropped ||= gone;
-  }
-  aiHydrated = true;
-  if (aiRevisions.size || dropped) aiKeep(); else aiWatch();
-}, () => { aiHydrated = true; aiWatch(); }));
+};
 const aiAttempt = async (tabId, documentId, page) => {
   await aiKept();
   const key = aiAttemptKey(tabId, documentId), kept = aiAttempts.get(key);
@@ -2875,16 +2900,28 @@ const aiRetire = (tabId, frameId, documentId) => {
 };
 const aiFrameHost = async (frame, host) => {
   if (!Number.isInteger(frame?.tab?.id) || !(frame.frameId > 0) || host?.tab?.id !== frame.tab.id || !Number.isInteger(host.frameId) || host.frameId === frame.frameId) return;
-  await aiKept();
-  if (host.documentId) aiRetire(host.tab.id, host.frameId, host.documentId);
-  aiHosts.delete(`${frame.tab.id}|${frame.frameId}`);
-  aiHosts.set(`${frame.tab.id}|${frame.frameId}`, { frameId: host.frameId, ...(typeof host.documentId === 'string' && { documentId: host.documentId }),
-    ...(typeof frame.documentId === 'string' && { writerDocumentId: frame.documentId }) });
-  while (aiHosts.size > 64) aiHosts.delete(aiHosts.keys().next().value);
-  aiKeep();
+  return aiDuring(frame.tab.id, async (current) => {
+    await aiKept();
+    if (!current()) return;
+    if (host.documentId) aiRetire(host.tab.id, host.frameId, host.documentId);
+    aiHosts.delete(`${frame.tab.id}|${frame.frameId}`);
+    aiHosts.set(`${frame.tab.id}|${frame.frameId}`, { frameId: host.frameId, ...(typeof host.documentId === 'string' && { documentId: host.documentId }),
+      ...(typeof frame.documentId === 'string' && { writerDocumentId: frame.documentId }) });
+    while (aiHosts.size > 64) aiHosts.delete(aiHosts.keys().next().value);
+    aiKeep();
+  });
+};
+const aiInvalidate = (id) => {
+  const state = aiRevisions.get(id);
+  if (state) state.revision++;
 };
 const aiForget = (id, url) => {
-  aiRevisions.set(id, (aiRevisions.get(id) || 0) + 1);
+  aiInvalidate(id);
+  if (aiRestoring) {
+    const previous = aiRestoring.get(id), page = aiPage(url);
+    aiRestoring.set(id, { closed: url === undefined || previous?.closed,
+      page: previous && previous.page !== page ? null : page });
+  }
   const pages = [...aiAttempts].filter(([key, v]) => key.startsWith(`${id}|`) && (url === undefined || (v.frameId === 0 && v.page !== aiPage(url)))).map(([key]) => key);
   const hosts = url === undefined ? [...aiHosts.keys()].filter((k) => k.startsWith(`${id}|`)) : [];
   for (const key of pages) { aiAttempts.delete(key); aiReports.delete(key); }
@@ -2904,26 +2941,35 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     const u = new URL(m.page === undefined ? addressOf(s) : m.page);
     if (u.protocol !== 'https:' || !AI_ATTEMPT.test(decodeURIComponent(u.pathname))) return false;
     // A newer report takes precedence even when an older report's asynchronous checks finish last.
-    const revision = aiRevisions.get(s.tab.id), report = {};
-    aiReports.set(key, report);
-    // Close the earlier grant before validation yields, including before session hydration can restore it. A test or
-    // unknown report must fence both Writer features while the worker checks it. Hydrate the seats before persisting.
-    const at = { page: aiPage(u.href), frameId: s.frameId, documentId: s.documentId };
-    aiAttempts.set(key, { ...at, kind: 'unknown' });
-    aiWatch();
-    await aiKept();
-    if (aiRevisions.get(s.tab.id) !== revision || aiReports.get(key) !== report) return false;
-    aiKeep();
-    if ((await chrome.storage.sync.get('enabled')).enabled === false || !await lmsPage(s)) return false;
-    const [tab, frames] = await Promise.all([chrome.tabs.get(s.tab.id), chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage })]);
-    const live = frames?.[0];
-    if (live?.documentId !== s.documentId || live?.frameId !== s.frameId || aiPage(live?.result?.href) !== aiPage(u.href)
-      || live?.result?.origin !== u.origin || (s.origin !== undefined && s.origin !== u.origin) || !await aiLmsFrame(tab, live, s.frameId)
-      || aiRevisions.get(s.tab.id) !== revision || aiReports.get(key) !== report) return false;
-    aiRetire(s.tab.id, s.frameId, s.documentId);
-    aiAttempts.set(key, { ...at, kind: m.kind });
-    aiKeep();
-    return true;
+    return aiDuring(s.tab.id, async (current) => {
+      const report = {};
+      aiReports.set(key, report);
+      // Close the earlier grant before validation yields, including before session hydration can restore it. A test or
+      // unknown report must fence both Writer features while the worker checks it. Hydrate the seats before persisting.
+      const at = { page: aiPage(u.href), frameId: s.frameId, documentId: s.documentId };
+      const pending = { ...at, kind: 'unknown' };
+      aiAttempts.set(key, pending);
+      try {
+        await aiKept();
+        if (!current() || aiReports.get(key) !== report) return false;
+        aiKeep();
+        if ((await chrome.storage.sync.get('enabled')).enabled === false || !await lmsPage(s)) return false;
+        const [tab, frames] = await Promise.all([chrome.tabs.get(s.tab.id), chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage })]);
+        const live = frames?.[0];
+        if (live?.documentId !== s.documentId || live?.frameId !== s.frameId || aiPage(live?.result?.href) !== aiPage(u.href)
+          || live?.result?.origin !== u.origin || (s.origin !== undefined && s.origin !== u.origin) || !await aiLmsFrame(tab, live, s.frameId)
+          || !current() || aiReports.get(key) !== report) return false;
+        aiRetire(s.tab.id, s.frameId, s.documentId);
+        aiAttempts.set(key, { ...at, kind: m.kind });
+        aiKeep();
+        return true;
+      } finally {
+        if (aiReports.get(key) === report) {
+          aiReports.delete(key);
+          if (aiAttempts.get(key) === pending) { aiAttempts.delete(key); aiKeep(); }
+        }
+      }
+    });
   })().then((ok) => reply({ ok }), () => reply({ ok: false }));
   return true;
 });
@@ -2952,7 +2998,7 @@ const aiLmsFrame = async (tab, live, frameId) => {
 // known to be an assignment, asked for the writer's features). The frame it sits in, every frame above it and the tab's
 // page: one LMS site Glaze runs on, never a quiet route, but the tab's own attempt page, where only the writer's features
 // may ask, once that host document is said to be an assignment. A cancel only stops.
-const aiWriter = async (s, { op, feature } = {}) => {
+const aiWriter = (s, { op, feature } = {}) => aiDuring(s.tab.id, async () => {
   const papers = s.url?.split(/[?#]/)[0] === chrome.runtime.getURL('papers.html');
   if (papers) {
     await settingsFramesLoaded;
@@ -2974,16 +3020,16 @@ const aiWriter = async (s, { op, feature } = {}) => {
   if (!AI_WRITER.includes(feature)) return false;
   const assignment = host.documentId && await aiAttempt(tab.id, host.documentId, page.href) === 'assignment' && page.attemptKind === 'assignment';
   return current() && (assignment || 'attempt');
-};
+});
 // Submit messages can outlive the route that sent them. Only a new claim or review needs live admission.
-const aiSubmitAssignment = async (s, url) => {
+const aiSubmitAssignment = (s, url) => aiDuring(s.tab.id, async () => {
   if (!s.documentId) return false;
   await aiKept();
   const [live] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage });
   return live?.frameId === 0 && live.documentId === s.documentId && live.result?.attemptKind === 'assignment'
     && live.result.origin === url.origin && aiPage(live.result.href) === aiPage(url.href)
     && await aiAttempt(s.tab.id, s.documentId, url.href) === 'assignment';
-};
+});
 const aiSender = async (s, what = {}) => {
   if (s.id !== chrome.runtime.id) return false;
   if (fromGlaze(s)) {
@@ -2993,6 +3039,9 @@ const aiSender = async (s, what = {}) => {
     return Number.isInteger(s.frameId) && s.frameId > 0 && Number.isInteger(s.tab?.id) && AI_FRAMES.includes(path) && aiWriter(s, what);
   }
   if (!Number.isInteger(s.frameId) || s.frameId < 0 || !Number.isInteger(s.tab?.id)) return false;
+  return aiDuring(s.tab.id, () => aiLmsSender(s, what));
+};
+const aiLmsSender = async (s, what) => {
   const safe = async (sender, top) => {
     let u, parent;
     try { u = new URL(addressOf(sender)); parent = new URL(top); } catch { return false; }
