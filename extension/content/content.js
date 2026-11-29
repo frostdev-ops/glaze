@@ -153,9 +153,13 @@
   // A field's text is its value, not a text node; on Canvas an InstUI field in a modal (a portal, outside #application) keeps its dark ink.
   const FIELD = /^(input|textarea|select)$/i;
   const SWEEP_TAGS = ['data-gz-light', 'data-gz-dark', 'data-gz-fixed-bottom', 'data-gz-vh', 'data-gz-brand-bg', 'data-gz-brand-fg', 'data-gz-lift'];
-  const sweepEls = (els) => {
+  const sweepEls = (els, deadline) => {
     // Read the site's current state, without our previous pass's overrides.
-    for (const e of els) { liftable.delete(e); for (const a of e.getAttributeNames()) if (SWEEP_TAGS.includes(a)) e.removeAttribute(a); }
+    const removed = [];
+    for (let i = 0; i < els.length; i++) for (const a of els[i].getAttributeNames()) if (SWEEP_TAGS.includes(a)) {
+      if (deadline !== undefined) removed.push([i, a, els[i].getAttribute(a)]);
+      els[i].removeAttribute(a);
+    }
     const pending = [];
     const canvasInk = !ultra && new Map();
     // A translucent colour as it shows over the palette's surface, or over the white page its author saw it on.
@@ -163,7 +167,11 @@
     const over = (c, base = ground) => c && base && { r: c.r * c.a + base.r * (1 - c.a), g: c.g * c.a + base.g * (1 - c.a), b: c.b * c.a + base.b * (1 - c.a), a: 1 };
     // canvas.css's highlight ink (#14181f) reads better there than the palette's.
     const darkReads = (c) => C.contrast('#14181f', C.hex(c)) > C.contrast(palette['--gz-ink'], C.hex(c));
-    for (const e of els) {
+    let i = 0;
+    for (; i < els.length; i++) {
+      if (i && deadline !== undefined && performance.now() >= deadline) break;
+      const e = els[i];
+      liftable.delete(e);
       if (e.tagName === 'IMG') {
         if (e.complete) tagRule(e);
         else e.addEventListener('load', () => tagRule(e), { once: true });
@@ -248,7 +256,10 @@
       if (Math.abs(r.height - innerHeight) <= 1) tags.push('data-gz-vh');
       if (tags.length) pending.push([e, tags]);
     }
+    // A partial batch keeps its unread elements painted until their turn.
+    if (i < els.length) for (const [j, a, value] of removed) if (j >= i) els[j].setAttribute(a, value);
     for (const [e, tags] of pending) for (const a of tags) e.setAttribute(a, (!ultra && a === 'data-gz-dark' && canvasInk.get(e)) || '');
+    return i;
   };
   // Instructor colours met by the sweep: a new dark palette re-checks only these. Lifted under text's 4.5:1.
   const LIFT = 4.5, liftable = new Map();
@@ -266,16 +277,10 @@
   const SLICE_MS = 16;
   let tail = [], tailAt = 0, tailTimer = 0;
   const sweepSlice = (els, at = 0) => {
-    const t0 = performance.now(), cap = Math.min(els.length, at + MAX_FULL);
-    let n = 256;
+    const deadline = performance.now() + SLICE_MS, cap = Math.min(els.length, at + MAX_FULL);
     while (at < cap) {
-      const t = performance.now(), to = Math.min(cap, at + n);
-      sweepEls(els.slice(at, to));
-      const now = performance.now(), per = (now - t) / (to - at), left = SLICE_MS - (now - t0);
-      at = to;
-      if (left <= 0) break;
-      n = per > 0 ? Math.floor(left / per) : n * 2;
-      if (n < 1) break;
+      at += sweepEls(els.slice(at, Math.min(at + 256, cap)), deadline);
+      if (performance.now() >= deadline) break;
     }
     return at;
   };
