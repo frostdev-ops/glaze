@@ -352,9 +352,9 @@ const STREAM_COURSE = { ultra: 635 + 23, canvas: 23, moodle: 23 };
 const PAGES_FIXES = { ultra: 720, canvas: 604, moodle: 0 };
 // First features in one wave (a named raise under the owner's 2026-10-19 approval, 2026-11-29): each site's part names the
 // navigation bar's, sidebar's, widgets', To Do's and course tabs' groups and asks for them together once the settings are known
-// (Canvas and Moodle before the body), and need() waits for a file already on its way: 1,765 bytes on Ultra, 1,923 on Canvas,
-// 1,016 on Moodle. Measured against 9e43d2f9f.
-const FIRST_WAVE = { ultra: 1765, canvas: 1923, moodle: 1016 };
+// (Canvas and Moodle before the body), and need() waits for a file already on its way: 1,642 bytes on Ultra, 1,800 on Canvas,
+// 893 on Moodle. Measured against 9e43d2f9f.
+const FIRST_WAVE = { ultra: 1642, canvas: 1800, moodle: 893 };
 // Thanksgiving's three Looks (a named raise under the owner's 2026-10-19 approval, 2026-11-12): defaults.js gains Harvest Moon,
 // Turkey Trot and Hearthside, their scenes' and pointers' names, and keeps October's two as `old` for whoever wears them: 797
 // bytes on every site for the first two, 401 for Hearthside. Measured against 23bef0825 and f387cc71e.
