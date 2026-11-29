@@ -582,6 +582,9 @@
   const schedule = (records) => {
     // Cut off by a reload of Glaze: stop watching, and every GZ_CTX.on() feature stops too.
     if (!chrome.runtime?.id) { observer?.disconnect(); observer = null; return; }
+    if (!ultra && liftable.size && records.some((r) => r.type === 'childList' && Array.prototype.some.call(r.removedNodes || [], (n) => n.nodeType === 1))) {
+      for (const e of liftable.keys()) if (!e.isConnected || (e.ownerDocument && e.ownerDocument !== document)) liftable.delete(e);
+    }
     // A course tab's hidden frame: no sweep until it is shown (GZ_CTX scene), then one full pass.
     if (hid()) { dirty.clear(); touched.clear(); full = true; return; }
     // Keep native-parent removals for remount/teardown; ignore owned UI internals.
@@ -599,14 +602,12 @@
       }
       if (r.type === 'attributes') { touched.add(r.target); continue; }
       if (reshapes(r)) reshaped = true;
-      if (!ultra && liftable.size && r.removedNodes?.length) prune = true;
       for (const n of r.addedNodes) {
         if (n.nodeType !== 1) continue;
         dirty.add(n);
         added.push(n);
       }
     }
-    if (prune) { prune = false; for (const e of liftable.keys()) if (!e.isConnected) liftable.delete(e); }
     if (ultra && added.length) X.gate(added); // native additions may need first-paint nav discovery
     // Too many separate subtrees to be worth tracking: one full pass is cheaper.
     if (dirty.size + touched.size > 500) { dirty.clear(); touched.clear(); full = true; }
@@ -614,7 +615,6 @@
   };
   // What can add or drop Glaze's parts: a page element put in or taken out. Not text, a ripple, or Glaze's own part moved.
   const OWN = '[id^="gz-"], [class^="gz-"], [class*=" gz-"]';
-  let prune = false;
   const reshapes = (r) => {
     if (r.target.classList?.contains('MuiTouchRipple-root')) return false;
     for (const list of [r.addedNodes, r.removedNodes]) for (const n of list || []) if (n.nodeType === 1 && !(n.isConnected && n.matches?.(OWN))) return true;
