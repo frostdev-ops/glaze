@@ -361,3 +361,63 @@ test('a submit claim verifies the reported document is still at the requested pa
   w.topDocument = 'new-document';
   assert.deepEqual(await w.send(submit, top()), { ok: false });
 });
+
+test('a tab event during a live AI read invalidates the sampled page for this request', async () => {
+  for (const client of ['writer', 'ask', 'report', 'submit']) {
+    const w = ai();
+    if (client === 'writer' || client === 'ask') w.page = COURSE;
+    if (client === 'writer') await seat(w);
+    if (client === 'submit') await allowedOn(w);
+    const script = w.context.chrome.scripting.executeScript;
+    let resume;
+    w.context.chrome.scripting.executeScript = async (args) => {
+      const sample = await script(args);
+      if (args.func) await new Promise((r) => { resume = r; });
+      return sample;
+    };
+    const sender = top(w.page);
+    const run = client === 'report' ? report(w) : client === 'submit'
+      ? w.send({ type: 'glaze:writerSubmit', op: 'claim', user: '_900_1', token: crypto.randomUUID() }, sender)
+      : vm.runInContext('aiSender', w.context)(client === 'writer' ? frame() : sender, { op: 'status', feature: client === 'writer' ? 'writing' : 'ask' });
+    await w.settle();
+    assert.equal(typeof resume, 'function');
+    w.page = OTHER;
+    const change = client === 'report' || client === 'submit' ? { status: 'loading' } : { url: OTHER };
+    for (const f of [...w.updated]) f(5, change);
+    resume();
+    const result = await run;
+    assert.equal(result?.ok ?? result, false, client);
+    assert.equal(revisions(w), 0, 'the completed read releases its navigation revision');
+  }
+});
+
+test('a tab closed while AI restores its session cannot recover its seat from a delayed read or claim', async () => {
+  const first = ai();
+  await allowedOn(first);
+  for (const claim of [false, true]) {
+    const w = restart(first);
+    const get = w.context.chrome.tabs.get;
+    let resume;
+    w.context.chrome.tabs.get = async (id) => {
+      const tab = await get(id);
+      await new Promise((r) => { resume = r; });
+      return tab;
+    };
+    const pending = claim ? seat(w) : vm.runInContext('aiKept', w.context)();
+    await w.settle();
+    for (const f of [...w.removed]) f(5);
+    resume();
+    await pending;
+    assert.equal(vm.runInContext('aiHosts.size + aiAttempts.size', w.context), 0);
+    assert.deepEqual(listening(w), {});
+    assert.deepEqual([w.store.session.aiAttempts, w.store.session.aiHosts], [{}, {}]);
+  }
+});
+
+test('a rejected first report releases the last AI listener and revision', async () => {
+  const w = ai();
+  w.topDocument = 'replacement';
+  assert.deepEqual(await report(w), { ok: false });
+  assert.deepEqual(listening(w), {});
+  assert.equal(revisions(w), 0);
+});
