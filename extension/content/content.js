@@ -287,22 +287,25 @@
     if (!document.hidden) sweepChunk();
   };
   const sweepChunk = () => {
+    const start = tailAt;
     if (tailAt < fullEnd) {
       const end = Math.min(tailAt + MAX_FULL, fullEnd);
       sweepEls(tail.slice(tailAt, end));
       tailAt = end;
     } else tailAt = sweepSlice(tail, tailAt);
-    if (tailAt >= tail.length) { tail = []; fullEnd = tailAt = 0; } else tailLater();
+    if (tailAt * 2 >= tail.length) {
+      tail = tail.slice(tailAt); fullEnd = Math.max(0, fullEnd - tailAt); tailAt = 0;
+    } else tail.fill(null, start, tailAt);
+    tailLater();
   };
   const sweepRoots = (roots, alone = []) => {
-    const els = [...alone];
+    const pending = tailAt < tail.length;
+    for (const e of alone) tail.push(e);
     for (const r of roots) {
-      els.push(r);
-      for (const d of r.querySelectorAll('*')) els.push(d);
+      tail.push(r);
+      for (const d of r.querySelectorAll('*')) tail.push(d);
     }
-    if (tailAt < tail.length) { tail = tail.concat(els); tailLater(); return; }
-    const at = sweepSlice(els);
-    if (at < els.length) { tail = els; tailAt = at; tailLater(); }
+    if (!pending && tail.length) sweepChunk();
   };
   // A root inside another dirty root is already covered by that root's subtree.
   const outermost = (set) => [...set].filter((r) => {
