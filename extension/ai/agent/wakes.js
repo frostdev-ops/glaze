@@ -214,10 +214,7 @@ var GZ_AI_RIME_WAKES = globalThis.GZ_AI_RIME_WAKES || (() => {
 
   // ---- the tools -------------------------------------------------------------------------------------------------------
   const spec = (name) => AT().SPECS.find((t) => t.name === name);
-  // In an event page (background/event-page.js) the student's catalogue loads first: tr() can't wait for it.
-  const worded = (f) => (globalThis.GZ_LAZY ? async (args, ctx) => { await GZ_LAZY.need(`i18n:${localeOf(ctx)}`).catch(() => {}); return f(args, ctx); } : f);
-  const def = (name, more) => ({ name, kind: spec(name).kind, description: spec(name).description, parameters: spec(name).parameters, ...more,
-    ...(more.summarize && { summarize: worded(more.summarize) }), ...(more.run && { run: worded(more.run) }) });
+  const def = (name, more) => ({ name, kind: spec(name).kind, description: spec(name).description, parameters: spec(name).parameters, ...more });
   const zoneOf = (ctx) => (typeof ctx?.zone === 'string' ? ctx.zone : Intl.DateTimeFormat().resolvedOptions().timeZone);
   // What the tools say, in the student's language (ctx.locale): English is the key, each i18n/<lang>.js its translation.
   const WORDS = ['a grade in {course}', 'a grade in that course', 'a new announcement', 'a new announcement in {course}', 'the due date of “{title}” to move', '“{title}” to show as handed in',
@@ -225,6 +222,7 @@ var GZ_AI_RIME_WAKES = globalThis.GZ_AI_RIME_WAKES || (() => {
   const LOCALES = ['en', 'pt-BR', 'es', 'fr', 'de', 'nl'];
   const I18N = () => (typeof GZ_I18N !== 'undefined' ? GZ_I18N : require('../../core/i18n.js'));
   const localeOf = (ctx) => (LOCALES.includes(ctx?.locale) ? ctx.locale : 'en');
+  const loadWords = (ctx) => GZ_LAZY.need(`i18n:${localeOf(ctx)}`).catch(() => {});
   const tr = (key, vars, locale) => {
     // The worker cached every catalogue at install (background/background.js); node's i18n.js loads them all.
     if (typeof GZ_I18N === 'undefined' && typeof importScripts === 'function') importScripts('../core/i18n.js');
@@ -257,7 +255,13 @@ var GZ_AI_RIME_WAKES = globalThis.GZ_AI_RIME_WAKES || (() => {
 
   const tools = (env) => [
     def('wake_create', {
-      summarize: async (args, ctx) => { if (!(await env.on())) throw new Error(OFF); const t = timeOf(args, ctx, env); if (t.error) throw new Error(t.error); return tr('Come back {when}: “{say}”', { when: said(t.at, zoneOf(ctx), localeOf(ctx)), say: text(args.say, LIMIT.say) }, localeOf(ctx)); },
+      summarize: async (args, ctx) => {
+        if (!(await env.on())) throw new Error(OFF);
+        const t = timeOf(args, ctx, env);
+        if (t.error) throw new Error(t.error);
+        if (globalThis.GZ_LAZY) await loadWords(ctx);
+        return tr('Come back {when}: “{say}”', { when: said(t.at, zoneOf(ctx), localeOf(ctx)), say: text(args.say, LIMIT.say) }, localeOf(ctx));
+      },
       run: (args, ctx) => turn(async () => {
         if (!(await env.on())) return fail(OFF);
         const t = timeOf(args, ctx, env), say = text(args.say, LIMIT.say);
@@ -279,6 +283,7 @@ var GZ_AI_RIME_WAKES = globalThis.GZ_AI_RIME_WAKES || (() => {
         if (!(await env.on())) throw new Error(OFF);
         const r = await monitorOf(args, ctx, env);
         if (r.error) throw new Error(r.error);
+        if (globalThis.GZ_LAZY) await loadWords(ctx);
         const l = localeOf(ctx), vars = { about: about(r.m, l), n: LIMIT.days, say: text(args.say, LIMIT.say) };
         return tr(args.say ? 'Watch for {about} for {n} days, then: “{say}”.' : 'Watch for {about} for {n} days.', vars, l);
       },
@@ -295,6 +300,7 @@ var GZ_AI_RIME_WAKES = globalThis.GZ_AI_RIME_WAKES || (() => {
           s.monitors.push(m);
           await write(env, s);
           await arm(env, s);
+          if (globalThis.GZ_LAZY) await loadWords(ctx);
           return { id: m.id, what: 'monitor', watch: m.watch, about: about(m, localeOf(ctx)), ...(m.say && { say: m.say }) };
         });
       },
@@ -302,14 +308,17 @@ var GZ_AI_RIME_WAKES = globalThis.GZ_AI_RIME_WAKES || (() => {
     def('wakes_list', {
       run: async (args, ctx) => {
         const s = await read(env);
+        const live = s.monitors.filter((m) => m.until > clock(env));
+        if (globalThis.GZ_LAZY && live.length) await loadWords(ctx);
         return { items: [...s.wakes.map((w) => ({ id: w.id, what: 'wake', at: w.at, say: w.say })),
-          ...s.monitors.filter((m) => m.until > clock(env)).map((m) => ({ id: m.id, what: 'monitor', watch: m.watch, about: about(m, localeOf(ctx)), ...(m.say && { say: m.say }) }))] };
+          ...live.map((m) => ({ id: m.id, what: 'monitor', watch: m.watch, about: about(m, localeOf(ctx)), ...(m.say && { say: m.say }) }))] };
       },
     }),
     def('wake_cancel', {
       summarize: async (args, ctx) => {
         const s = await read(env), w = s.wakes.find((x) => x.id === args.id), m = s.monitors.find((x) => x.id === args.id);
         if (!w && !m) throw new Error('No wake or monitor has that id; wakes_list names them.');
+        if (globalThis.GZ_LAZY) await loadWords(ctx);
         return w ? tr('Cancel coming back {when}: “{say}”.', { when: said(w.at, zoneOf(ctx), localeOf(ctx)), say: w.say }, localeOf(ctx)) : tr('Stop watching for {about}.', { about: about(m, localeOf(ctx)) }, localeOf(ctx));
       },
       run: (args) => turn(async () => {
