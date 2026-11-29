@@ -28,6 +28,7 @@ const limits = () => Object.assign(new Error('limits'), { why: 'limits' });
 // In the editor's preview (an extension page in a frame of the options page) the parent page is told what happened:
 // { gzMediaState: { state: 'ready' | 'failed', why? } }.
 const tell = (m) => { if (/-extension:$/.test(location.protocol) && parent !== window) parent.postMessage(m, location.origin); };
+const tellReady = () => tell({ gzMediaState: { state: 'ready' } });
 
 let lottieLoad = null, lottieAttempt = 0;
 // A rejected module URL stays failed in the browser, even after its promise is forgotten.
@@ -218,7 +219,7 @@ export const start = (host, live = () => true, onFail = () => {}) => {
       canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
       pic.close?.();
     };
-    // Ready once the picture decodes, in the element that will show it.
+    // Check the decoder's dimensions before showing the animation or drawing the still.
     const probe = Object.assign(new Image(), { referrerPolicy: 'no-referrer' });
     loose.set(probe, src);
     probe.src = src.url;
@@ -227,20 +228,32 @@ export const start = (host, live = () => true, onFail = () => {}) => {
       if (tooBig(probe.naturalWidth, probe.naturalHeight)) throw limits();
     } catch (e) { revoke(src); throw e; } finally { loose.delete(probe); probe.src = ''; }
     const box = layer('div');
-    let shown = '';
+    let shown = '', reportedReady = false;
     const show = async (what) => {
       if (what === shown) return;
       shown = what;
-      if (what === 'img') { box.replaceChildren(img); img.src = src.url; return; }
-      img.removeAttribute('src');
-      box.replaceChildren();
-      await (firstFrame ||= drawFirst());
-      if (shown === 'canvas' && canvas.parentNode !== box) box.replaceChildren(canvas);
+      if (what === 'img') {
+        box.replaceChildren(img);
+        img.src = src.url;
+      } else {
+        img.removeAttribute('src');
+        box.replaceChildren();
+        try {
+          await (firstFrame ||= drawFirst());
+        } catch {
+          firstFrame = null;
+          if (shown === what && !frozen) fail('load');
+          return;
+        }
+        if (shown !== what || frozen) return;
+        if (canvas.parentNode !== box) box.replaceChildren(canvas);
+      }
+      if (!reportedReady) { reportedReady = true; tellReady(); }
     };
     return {
       el: box,
       fit: (f) => { for (const e of [img, canvas]) e.style.setProperty('object-fit', f); },
-      mode: (m) => { if (m === 'play') show('img'); else if (m === 'first') show('canvas').catch(() => {}); },
+      mode: (m) => { if (m === 'play') show('img'); else if (m === 'first') show('canvas'); },
       stop: () => { shown = ''; img.removeAttribute('src'); revoke(src); },
     };
   };
@@ -313,7 +326,7 @@ export const start = (host, live = () => true, onFail = () => {}) => {
       host.replaceChildren(v.el, dim);
       addEventListener('resize', onResize);
       paint();
-      tell({ gzMediaState: { state: 'ready' } });
+      if (s.type !== 'image') tellReady();
       apply();
     } catch (e) {
       if (mine !== turn || stopped || failed || frozen) return;
