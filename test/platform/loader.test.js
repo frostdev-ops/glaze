@@ -367,3 +367,32 @@ test('libraries a failed load or a retry carried go in again', async () => {
   await send({ again: true });
   assert.deepEqual(w.injected[3].files, ['navigation/coursetabs.js', 'core/motion.js', 'navigation/page/coursetabs.js']);
 });
+
+test('a frame-only injection carries its dependencies if the frame navigates after its probe', async () => {
+  const documents = { A: new Set(), B: new Set() };
+  let current = 'A', navigate = false;
+  const w = worker(async (o) => {
+    if (o.func) {
+      const same = current === o.args[0];
+      if (navigate) current = 'B';
+      return [{ result: same }];
+    }
+    for (const f of o.files) documents[current].add(f);
+    return [{ result: true }];
+  });
+  const load = { type: 'glaze:load', files: ['navigation/page/nav.js'], doc: 'A' };
+  assert.equal((await w.send(load, tab())).ok, true);
+  navigate = true;
+  await w.send(load, tab());
+  assert.deepEqual([...documents.B], [...NAV_LIBS, 'navigation/page/nav.js']);
+});
+
+test('a result naming a different document cannot seed the requested document’s library cache', async () => {
+  let actual = 'B';
+  const w = worker(async () => [{ result: true, documentId: actual }]);
+  const sender = { ...tab(), documentId: 'A' }, load = { type: 'glaze:load', files: ['navigation/page/nav.js'] };
+  assert.equal((await w.send(load, sender)).ok, false);
+  actual = 'A';
+  assert.equal((await w.send(load, sender)).ok, true);
+  assert.deepEqual(w.injected[1].files, [...NAV_LIBS, 'navigation/page/nav.js']);
+});
