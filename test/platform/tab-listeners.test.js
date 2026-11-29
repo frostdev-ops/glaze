@@ -603,3 +603,21 @@ test('an acknowledged downgrade survives an older session write and a worker res
   assert.deepEqual(await downgrade, { ok: true });
   assert.equal(await ask(restart(w)), 'attempt');
 });
+
+test('a completed reload retires dead document pins and the listeners they were keeping awake', async () => {
+  const w = ai();
+  await allowedOn(w);
+  const reads = [], script = w.context.chrome.scripting.executeScript;
+  w.context.chrome.scripting.executeScript = (args) => { reads.push(args.target.tabId); return script(args); };
+  for (const f of [...w.updated]) f(9, { status: 'complete' });
+  await w.settle();
+  assert.deepEqual(reads, []);
+  for (const f of [...w.updated]) f(5, { status: 'complete' });
+  await w.settle();
+  assert.deepEqual(listening(w), AI_EVENTS, 'a completion on the same document keeps its seat and report');
+  w.topDocument = 'reloaded';
+  for (const f of [...w.updated]) f(5, { status: 'complete' });
+  await w.settle();
+  assert.deepEqual(listening(w), {});
+  assert.deepEqual([w.store.session.aiAttempts, w.store.session.aiHosts], [{}, {}]);
+});
