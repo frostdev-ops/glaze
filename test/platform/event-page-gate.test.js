@@ -59,6 +59,18 @@ test('a Rime wake in the page\'s language is worded in it, its catalogue loaded 
   assert.match(said, /^Zurückkommen am .*„Lab“$/);
 });
 
+test('creating, listing and cancelling a time reminder need no translated text', async () => {
+  const p = eventPage({ lang: 'en-US' });
+  p.ctx.env = { on: async () => true, now: () => Date.UTC(2026, 10, 1), local: p.areas.local, alarms: { create() {}, clear() {} } };
+  const tools = p.eval('GZ_AI_RIME_WAKES.tools(env)');
+  const ctx = { locale: 'de', zone: 'UTC' };
+  const run = (name, args) => tools.find((t) => t.name === name).run(args, ctx);
+  const wake = await run('wake_create', { at: '2026-11-02 21:00', say: 'Lab' });
+  assert.equal((await run('wakes_list', {})).items[0].id, wake.id);
+  assert.equal((await run('wake_cancel', { id: wake.id })).cancelled, wake.id);
+  assert.deepEqual(p.appended, []);
+});
+
 test('a missing catalogue falls back to English for a wake and permits a later retry', async () => {
   const p = eventPage();
   const head = p.ctx.document.head, append = head.append;
