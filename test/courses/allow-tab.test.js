@@ -117,7 +117,7 @@ const worker = ({ held = new Set(), session = {} } = {}) => {
       },
       permissions: { contains: async ({ origins }) => origins.every((o) => held.has(o)), onAdded: { addListener() {} }, onRemoved: { addListener() {} } },
       tabs: {
-        query: async () => [], get: async () => ({}),
+        query: async () => [{ id: 7 }], get: async () => ({}),
         create: async (o) => { const tab = { id: nextTab++, ...plain(o) }; created.push(tab); return tab; },
         update: async (id, o) => Object.assign(created.find((t) => t.id === id), plain(o)),
         remove: async (id) => { removed.push(id); for (const f of removedListeners) f(id, {}); },

@@ -158,24 +158,36 @@ const frameKey = (what, tab) => `${what}Frame:${tab}`;
 const settingsFrameKey = (tab) => frameKey('settings', tab);
 let settingsRestoreDone = !chrome.storage?.session;
 const settingsFramesLoaded = settingsRestoreDone ? Promise.resolve() : new Promise((resolve) => {
-  const finish = () => { settingsRestoreDone = true; clearTimeout(timer); resolve(); };
-  const timer = setTimeout(finish, 1500); // an unavailable session store cannot stall Settings indefinitely
-  Promise.resolve().then(() => chrome.storage.session?.get(null)).then(async (all) => {
-    if (settingsRestoreDone) return;
-    const restored = [];
-    for (const [k, f] of Object.entries(all || {})) {
-      const [, what, tab] = /^(settings|papers)Frame:(\d+)$/.exec(k) || [];
-      if (what && !FRAMED[what].has(+tab) && Number.isInteger(f?.frameId) && f.frameId > 0
-        && (f.documentId === undefined || typeof f.documentId === 'string')) { FRAMED[what].set(+tab, f); restored.push([what, +tab, f]); }
-    }
+  const restored = [];
+  const finish = () => {
+    for (const [frames, tab, f] of restored) if (f.pending && frames.get(tab) === f) frames.delete(tab);
+    settingsRestoreDone = true;
+    clearTimeout(timer);
     framedWatched();
-    // A tab that closed while no worker listened: not in the browser's list of tabs (an empty list proves nothing).
-    const tabs = restored.length ? await Promise.resolve().then(() => chrome.tabs?.query?.({})).catch(() => undefined) : undefined;
-    if (Array.isArray(tabs) && tabs.length) {
-      const live = new Set(tabs.map((t) => t.id)), gone = restored.filter(([what, tab, f]) => !live.has(tab) && FRAMED[what].get(tab) === f);
-      for (const [what, tab] of gone) FRAMED[what].delete(tab);
-      if (gone.length) chrome.storage.session.remove(gone.map(([what, tab]) => frameKey(what, tab))).catch(() => {});
+    resolve();
+  };
+  const timer = setTimeout(finish, 1500);
+  Promise.resolve().then(() => chrome.storage.session.get(null)).then(async (all) => {
+    if (settingsRestoreDone) return;
+    for (const [k, saved] of Object.entries(all || {})) {
+      const [, what, tab] = /^(settings|papers)Frame:(\d+)$/.exec(k) || [];
+      if (!what || FRAMED[what].has(+tab) || !Number.isInteger(saved?.frameId) || saved.frameId <= 0
+        || (saved.documentId !== undefined && typeof saved.documentId !== 'string')) continue;
+      const f = { ...saved, pending: true };
+      FRAMED[what].set(+tab, f);
+      restored.push([FRAMED[what], +tab, f, k]);
+    }
+    if (restored.length) {
       framedWatched();
+      const tabs = await chrome.tabs.query({});
+      if (settingsRestoreDone) return;
+      const live = new Set(tabs.map((t) => t.id)), gone = [];
+      for (const [frames, tab, f, key] of restored) {
+        if (frames.get(tab) !== f) continue;
+        if (live.has(tab)) delete f.pending;
+        else gone.push(key);
+      }
+      if (gone.length) chrome.storage.session.remove(gone).catch(() => {});
     }
     finish();
   }).catch(finish);
@@ -207,11 +219,25 @@ const claimFrame = async (s, what = 'settings') => {
 // Session keys of tabs that closed unheard (landings, claimed frames), with the claims in memory: only against a tab list
 // that holds the tab asking, so a list the browser cut short prunes nothing.
 const pruneTabs = async (own) => {
-  const area = chrome.storage.session, tabs = await chrome.tabs?.query?.({});
-  if (!area || !Array.isArray(tabs) || !tabs.some((t) => t.id === own)) return;
-  const live = new Set(tabs.map((t) => t.id)), keys = typeof area.getKeys === 'function' ? await area.getKeys() : Object.keys(await area.get(null) || {});
-  const gone = keys.filter((k) => { const [, tab] = /^(?:landed|settingsFrame|papersFrame):(\d+)$/.exec(k) || []; return tab && !live.has(+tab); });
-  for (const frames of Object.values(FRAMED)) for (const [tab, f] of frames) if (!live.has(tab) && !f.pending) frames.delete(tab);
+  const area = chrome.storage.session;
+  if (!area) return;
+  // Only entries that predate the tab snapshot can be absent from it.
+  const keys = typeof area.getKeys === 'function' ? await area.getKeys() : Object.keys(await area.get(null) || {});
+  const candidates = [];
+  for (const key of keys) {
+    const match = /^(landed|settingsFrame|papersFrame):(\d+)$/.exec(key);
+    if (!match) continue;
+    const tab = Number(match[2]), frames = FRAMED[match[1].replace(/Frame$/, '')], claim = frames?.get(tab);
+    if (!claim?.pending) candidates.push({ key, tab, frames, claim });
+  }
+  const tabs = await chrome.tabs?.query?.({});
+  if (!Array.isArray(tabs) || !tabs.some((t) => t.id === own)) return;
+  const live = new Set(tabs.map((t) => t.id)), gone = [];
+  for (const { key, tab, frames, claim } of candidates) {
+    if (live.has(tab) || frames?.get(tab) !== claim) continue;
+    frames?.delete(tab);
+    gone.push(key);
+  }
   framedWatched();
   if (gone.length) await area.remove(gone);
 };
