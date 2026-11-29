@@ -63,7 +63,7 @@ const findNode = (node, match) => match(node) ? node : [...(node.children || [])
     await worker.evaluate(async () => chrome.storage.sync.set({ enabled: true, stream: { dates: 'smart', relative: false, compact: false, encouragement: true } }));
     const options = await context.newPage(); options.on('pageerror', (e) => errors.push(e.message));
     await options.goto(`chrome-extension://${id}/options.html#blackboard/stream`);
-    await options.waitForFunction(() => document.getElementById('preview')?.contentDocument?.documentElement.dataset.previewReady === 'true');
+    await options.waitForFunction(() => document.getElementById('preview')?.contentDocument?.documentElement?.dataset.previewReady === 'true');
     await options.locator('#enabled').check();
     const preview = options.frames().find((f) => f.url().includes('/preview.html') && !f.url().includes('backdrop'));
     await preview.waitForFunction(() => document.documentElement.dataset.previewPage === 'stream');

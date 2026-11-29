@@ -70,7 +70,7 @@ const animates = async (frame, at, bound = 20000) => {
     page.on('pageerror', (e) => errors.push(e.message));
     const open = async () => {
       await page.goto(`chrome-extension://${id}/options.html#look/pointer`);
-      await page.waitForFunction(() => document.getElementById('preview')?.contentDocument?.documentElement.dataset.previewReady === 'true');
+      await page.waitForFunction(() => document.getElementById('preview')?.contentDocument?.documentElement?.dataset.previewReady === 'true');
       await page.waitForFunction(() => document.querySelectorAll('#pointer-tiles input[type="radio"]').length > 0);
     };
     await open();

@@ -306,7 +306,7 @@ const near = (a, b, tol = 24) => a.every((v, i) => Math.abs(v - b[i]) <= tol);
     const ed = await context.newPage();
     ed.on('pageerror', (e) => errors.push(`editor: ${e.message}`));
     await ed.goto(`chrome-extension://${id}/options.html#look/background`);
-    await ed.waitForFunction(() => document.getElementById('preview')?.contentDocument?.documentElement.dataset.previewReady === 'true');
+    await ed.waitForFunction(() => document.getElementById('preview')?.contentDocument?.documentElement?.dataset.previewReady === 'true');
     const text = (sel) => ed.locator(sel).textContent();
     await ed.evaluate(() => document.querySelector('input[name="bg.kind"][value="media"]').click());
     check('the editor offers Video or animation, and its builder appears', await ed.evaluate(() => !document.getElementById('x-media').hidden && !!document.getElementById('x-media-link')), 'no builder');
