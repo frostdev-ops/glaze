@@ -29,7 +29,7 @@ class El {
 
 // `site` 'ultra' (a Blackboard host, its body in) or 'canvas' (an Instructure host, still parsing its head until dcl()).
 // `answer(m)`: the worker's reply to a glaze:load; held (never answered) unless given.
-const boot = async ({ site = 'ultra', pathname = site === 'ultra' ? '/ultra/course' : '/', answer = () => new Promise(() => {}) } = {}) => {
+const boot = async ({ site = 'ultra', missingPart = false, pathname = site === 'ultra' ? '/ultra/course' : '/', answer = () => new Promise(() => {}) } = {}) => {
   let now = 0;
   const timers = [], loads = [], changed = [], listeners = {}, errors = [];
   const html = new El('html'); html.lang = 'en'; html.root = true;
@@ -69,7 +69,7 @@ const boot = async ({ site = 'ultra', pathname = site === 'ultra' ? '/ultra/cour
       storage: { sync: { get: (k, cb) => cb({}) }, local, onChanged: { addListener: (f) => changed.push(f) } } } });
   c.window = c; c.top = c; c.globalThis = c;
   const entry = manifest.content_scripts.find((e) => e.js.includes(site === 'ultra' ? 'content/content-ultra.js' : 'content/content-canvas.js')).js;
-  for (const f of entry) vm.runInContext(read(f), c, { filename: f });
+  for (const f of entry) if (!(missingPart && f === `content/content-${site}.js`)) vm.runInContext(read(f), c, { filename: f });
   const wait = async (ms) => {
     const end = now + ms;
     for (;;) {
@@ -200,4 +200,18 @@ test('a readiness retry carries a dependency that a less strict group counted as
   await p.wait(1000);
   assert.deepEqual(loads, [['shared.js', 'one.js'], ['two.js'], ['shared.js', 'two.js']]);
   assert.equal(library, true);
+});
+
+test('a Canvas part delivered after settings still starts its first wave before the body', async () => {
+  let deliver;
+  const p = await boot({ site: 'canvas', missingPart: true, answer: (m, c) => new Promise((resolve) => {
+    if (m.files.includes('content/content-canvas.js')) deliver = () => {
+      vm.runInContext(read('content/content-canvas.js'), c);
+      resolve({ ok: true });
+    };
+  }) });
+  deliver();
+  await p.wait(10);
+  const early = asked(p.loads.filter((l) => !l.body));
+  for (const f of Object.values(CANVAS).flat()) assert.ok(early.includes(f), f);
 });
