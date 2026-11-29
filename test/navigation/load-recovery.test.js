@@ -149,3 +149,10 @@ test('a retry in flight is the one a sync gets: no file is loaded twice', async 
   assert.equal(p.asks.length, 2);
   assert.ok(p.syncs.length >= 1);
 });
+
+test('a transport rejection with no reason still backs off and recovers the bar', async () => {
+  const p = await boot((n) => n === 1 ? Promise.reject() : { ok: true });
+  await p.wait(2000);
+  assert.equal(p.asks.length, 2);
+  assert.ok(p.syncs.length > 0);
+});
