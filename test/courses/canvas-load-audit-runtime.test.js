@@ -340,6 +340,15 @@ test('Canvas sweeps a document over 20000 elements 20000 at a time in document o
   assert.equal(f.events.filter(([kind, el]) => kind === 'style' && el === f.body.children[0]).length, 1);
 });
 
+test('a page opened in a background tab defers its initial colour sweep until shown', async () => {
+  const p = page(), el = new p.El();
+  p.doc.hidden = true; p.body.append(el); await settle(); await p.answer(); await p.loaded();
+  const reads = () => p.events.filter(([kind, node]) => kind === 'style' && node === el).length;
+  assert.equal(reads(), 0);
+  p.doc.hidden = false; p.fire('visibilitychange'); await p.advance(150);
+  assert.equal(reads(), 1);
+});
+
 test('Canvas course-tab themes and render blockers are installed before DOMContentLoaded', async () => {
   // Real subframes can paint during parsing; the theme must arrive before the body.
   const p = page({ frame: 'gz-ctab:27' }); await settle();
