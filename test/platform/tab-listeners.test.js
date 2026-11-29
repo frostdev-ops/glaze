@@ -539,3 +539,38 @@ test('a failed Picker hold write releases a new listener and preserves a previou
   await assert.rejects(hold.set(null));
   assert.deepEqual(listening(w), { 'tabs.onRemoved': 1 });
 });
+
+test('a stale Ask sender snapshot cannot erase evidence for the pinned live assignment', async () => {
+  const w = ai();
+  await allowedOn(w);
+  const gate = vm.runInContext('aiSender', w.context);
+  await gate(top(OTHER), { op: 'status', feature: 'ask' });
+  assert.equal(await ask(w), 'allowed');
+  assert.equal(await gate(top(), { op: 'status', feature: 'ask' }), true);
+});
+
+test('Ask rechecks the report after the live site approval read', async () => {
+  const w = ai(), origin = 'https://campus.example.edu';
+  w.page = ATTEMPT.replace(ULTRA, origin);
+  w.store.local.ultra = [origin];
+  assert.deepEqual(await report(w), { ok: true });
+
+  const get = w.context.chrome.storage.local.get, script = w.context.chrome.scripting.executeScript;
+  let liveRead = false, resume;
+  w.context.chrome.scripting.executeScript = async (args) => {
+    const result = await script(args);
+    liveRead ||= !!args.func;
+    return result;
+  };
+  w.context.chrome.storage.local.get = (k) => {
+    if (k !== 'ultra' || !liveRead) return get(k);
+    w.context.chrome.storage.local.get = get;
+    return new Promise((r) => { resume = () => r({ ultra: [origin] }); });
+  };
+  const request = vm.runInContext('aiSender', w.context)(top(w.page), { op: 'status', feature: 'ask' });
+  await w.settle();
+  assert.equal(typeof resume, 'function');
+  assert.deepEqual(await report(w, 'unknown'), { ok: true });
+  resume();
+  assert.equal(await request, false);
+});
