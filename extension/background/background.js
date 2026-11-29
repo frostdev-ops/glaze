@@ -66,9 +66,10 @@ const localHeld = async (u) => {
 // Each kind's list (storage.local canvas, moodle, ultra), read once and kept until it changes: its change event, and the
 // worker's own approve and forget as they write, drop it. A failed read isn't kept.
 let siteLists = new Map(); // kind -> current storage read; replacement invalidates pending decisions
+const dropSiteLists = () => { siteLists = new Map(); };
 let siteWrite; // approve, forget and reset serialize their writes
 const writeSiteLists = async (write) => {
-  siteLists = new Map();
+  dropSiteLists();
   siteWrite = write;
   try { await write; } finally { siteWrite = null; }
 };
@@ -1719,7 +1720,7 @@ const PEARSON = [
 ];
 const GRADESCOPE = { id: 'gz-gradescope', matches: ['https://www.gradescope.com/*'], js: ['core/color.js', 'core/i18n.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'planner/gradescope.js', 'planner/page/gradescope.js'], runAt: 'document_idle', persistAcrossSessions: true };
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.canvas || changes.moodle || changes.ultra)) siteLists = new Map();
+  if (area === 'local' && (changes.canvas || changes.moodle || changes.ultra)) dropSiteLists();
   if ((area === 'sync' && (changes.enhance || changes.enabled)) || (area === 'local' && (changes.canvas || changes.moodle || changes.ultra))) serial(ensure);
 });
 // Gradescope's switch (or the last Pearson one) turned off (Settings, Reset everything, another device): its grant goes back, as no other part of Glaze
@@ -2004,6 +2005,7 @@ const approve = (kind, u) => serial(async () => {
   const { [kind]: list = [], askLater = {} } = await chrome.storage.local.get([kind, 'askLater']);
   if (!await glazeOn() || !await reaches(u)) return;
   if (!list.includes(siteKey(kind, u))) await writeSiteLists(chrome.storage.local.set({ [kind]: [...list, siteKey(kind, u)] }));
+  else dropSiteLists();
   if (Object.hasOwn(askLater, u.origin)) await chrome.storage.local.set({ askLater: Object.fromEntries(Object.entries(askLater).filter(([o]) => o !== u.origin)) });
   await ensure();
 });
@@ -2095,6 +2097,7 @@ const forget = async (origin) => {
     || k === `ultraMe:${origin}` || k.startsWith(`ultraBooks:${origin}/`) || k.startsWith(`ultraCopy:${origin}/`));
   if (typeof got.todoCache?.key === 'string' && got.todoCache.key.startsWith(`todo:${origin}/`)) drop.push('todoCache');
   if (Object.keys(patch).length) await writeSiteLists(chrome.storage.local.set(patch));
+  else dropSiteLists();
   if (drop.length) await chrome.storage.local.remove(drop);
   await (brokerTurn ||= GZ_CARDS.queue())(() => purgeUltra(origin, true, used));
   await Promise.resolve(chrome.storage.session?.remove(`ultraMine:${origin}`)).catch(() => {});
