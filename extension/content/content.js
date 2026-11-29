@@ -122,19 +122,13 @@
   };
 
   // ---- long tail -------------------------------------------------------------------------------
-  // Read everything first, write after: setting an attribute mid-loop invalidates layout and the
-  // next getBoundingClientRect would force a reflow, once per element.
-  // A full pass is O(elements) getComputedStyle calls, so only the first pass looks at everything;
-  // after that we only look at the subtrees the mutation observer reports. A pass reads at most MAX_FULL.
+  // Batch reads before writes to avoid forced layout. After the initial pass, scan only changed subtrees.
   const MAX_FULL = 20000;
   // Thin, wide images in course content are decorative dividers drawn for a white page; on a dark
   // theme they glow. Their size is only known once loaded.
   const isRule = (img) => img.naturalHeight > 0 && img.naturalHeight <= 40 && img.naturalWidth >= 8 * img.naturalHeight;
   const tagRule = (img) => { if (isRule(img)) img.setAttribute('data-gz-rule', ''); };
-  // Canvas: InstUI writes its brand blue (#2B7ABC, and darker shades) into its buttons, links and icons as a literal, so no
-  // variable reaches it. Cool blues on InstUI's own (css-hash) elements are tagged, and canvas.css paints them the accent;
-  // an instructor's blue text, which has no such class, is left as written. The fills, text and icons it sweeps are
-  // read here for that alone, so it runs on a light palette too.
+  // InstUI hard-codes its brand blue. On either palette, tag matching css-hash controls and icons for canvas.css.
   const instBlue = (c) => !!c && c.a >= 0.5 && c.b > c.g + 25 && c.g > c.r + 25;
   const tagBrand = (cs, tags) => {
     if (instBlue(C.parse(cs.backgroundColor))) tags.push('data-gz-brand-bg');
@@ -192,17 +186,14 @@
       const colors = instui ? sweepColors(e, cs) : cs;
       const tags = [];
       if (instui) tagBrand(colors, tags);
-      // Light paper and dark text only clash with a dark theme. On a light preset Ultra's white is
-      // already close to the surface, and repainting it would flatten the chips and badges on it.
+      // On light presets, preserve Ultra's white chips and badges.
       if (darkTheme) {
         const bg = C.parse(colors.backgroundColor);
         const fg = C.parse(colors.color);
         let fill = null, fillColor = null;
         if (!ultra && e.closest('.user_content')) {
-          // Keep an instructor's light coloured highlight, and only repair ink that cannot read on it. Light is as they saw
-          // it, on white; what shows of a translucent one is over the surface, where it may be too dark for the highlight
-          // ink. Their light gradient is a fill too, grey or not (the light tag can't repaint it), at its darkest stop; a
-          // picture's colours are unknown (no fillColor), so it keeps the ink they saw on it.
+          // Check authored highlights against white, then their actual surface. For gradients use the darkest
+          // stop. An image has unknown contrast and keeps the author's ink.
           for (let p = e; p; p = p.parentElement) {
             const fillStyle = p === e ? cs : getComputedStyle(p);
             const authored = p.style.backgroundColor && C.parse(fillStyle.backgroundColor);
@@ -249,8 +240,7 @@
         if (!ultra && tags.includes('data-gz-dark') && !canvasInk.has(e)) canvasInk.set(e, '');
       }
       const r = e.getBoundingClientRect();
-      // Fixed to the bottom of the VIEWPORT (Ultra's action bars, the help button): outside the
-      // shrunk layout, so it would sit over the footer. Lift it by the footer height.
+      // Fixed viewport controls must clear the footer.
       if (cs.position === 'fixed' && r.bottom >= innerHeight - 1) tags.push('data-gz-fixed-bottom');
       // Sized with 100vh (Ultra's route containers): the shrunk wrappers can't reach it, so clamp.
       if (Math.abs(r.height - innerHeight) <= 1) tags.push('data-gz-vh');
@@ -533,7 +523,7 @@
   let dirty = new Set();
   let touched = new Set(); // elements with only a class or style change since the last pass
   let reshaped = false; // nodes added or removed, or a review circle changed, since the last pass
-  let passPath = ''; // location.pathname at the last pass
+  let passPath = '';
   let full = false, deferred = false;
   const hid = () => tabFrame && html.hasAttribute('data-gz-ctab-framed');
   // The Look's LMS rules (looks/page/rules.js), once it has any: each pass puts them back on what the page redrew.
@@ -543,7 +533,7 @@
   const routes = () => need('content/routes.js', () => globalThis.GZ_ROUTES).then(() => GZ_ROUTES.sync(), no);
   const flush = () => {
     timer = 0;
-    // A course tab's hidden frame: one full pass as it is shown. A hidden tab: what changed waits till it is shown.
+    // Covered frames rebuild on reveal. Background tabs retain pending work.
     if (hid()) { dirty.clear(); touched.clear(); full = true; return; }
     if (document.hidden) { deferred = true; return; }
     deferred = false;
@@ -552,14 +542,14 @@
     touched.clear();
     const said = words();
     const all = full || (said && wordsLate);
-    // Syncs that add or drop Glaze's parts by what a page holds: nothing added or removed on the same page, nothing new.
+    // Remount parts when their route or native content changes.
     const path = location.pathname + location.search;
     const routed = all || reshaped || path !== passPath;
     reshaped = false;
     passPath = path;
     if (full) { full = false; if (ultra) X.gate(document.body); sweepAll(); } else sweepRoots(roots, alone);
     if (said) { tagExtras(all ? [document.body] : [...roots, ...alone]); wordsLate = false; } else wordsLate = true;
-    // Every site runs the same list; what a site doesn't do is a default that does nothing (X).
+    // Unused site hooks default to no-ops.
     if (tip && ultraTipShown()) hideTip();
     X.paintCourses();
     if (tintKey() !== tinted || lookHere() !== looked || surfaceCourse() !== html.style.getPropertyValue('--gz-surface-course')) applySettings();
@@ -626,7 +616,7 @@
     if (dirty.size + touched.size > 500) { dirty.clear(); touched.clear(); full = true; }
     if (!timer) timer = setTimeout(flush, 150);
   };
-  // What can add or drop Glaze's parts: a page element put in or taken out. Not text, a ripple, or Glaze's own part moved.
+  // Course names and activity status also depend on native text.
   const OWN = '[id^="gz-"], [class^="gz-"], [class*=" gz-"]';
   const TEXT_PARTS = 'article[id^="course-list-course-"], bb-recent-courses-view, .base-grades-course-tile, course-page-header, [class*="readcrumb"], .stream-item-container, .ic-DashboardCard';
   const startSweep = () => {
@@ -1612,18 +1602,14 @@
     if (!links.length) {
       links = SHEETS.map((f) => {
         const l = (ultra && globalThis.GZ_SITE_ULTRA?.sheets?.shift()) || document.createElement('link');
-        // The tint reads the course color theme.css resolves: none before it loads. A sweep already run reads the page
-        // again once the last sheet is in (sheetIn).
+        // Reapply a newly resolved tint, and coalesce sweeps across the batch.
         l.addEventListener('load', () => { if (tintKey() !== tinted) reapply(); sheetIn(l); }, { once: true });
         l.addEventListener('error', () => sheetIn(l), { once: true });
         // Moving/reassigning an early Ultra sheet restarts its load and can release its render blocker.
         if (!l.isConnected) {
           l.rel = 'stylesheet';
           l.href = chrome.runtime.getURL(f);
-          // Hold the first paint until the sheets are in. A script-inserted sheet does not block rendering
-          // on its own, so a page's first paint was Canvas's own, white. Chrome 105+, Safari 18.2+; ignored
-          // elsewhere, and only counts while the document has no body (as here, at document_start). A sheet that
-          // fails lets go at once; one that never answers would hold the page forever, so it lets go after 1 s.
+          // Hold first paint for the theme. Release a stalled render blocker after one second.
           if (!document.body) {
             l.setAttribute('blocking', 'render');
             setTimeout(() => l.removeAttribute('blocking'), 1000);
