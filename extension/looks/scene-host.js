@@ -44,10 +44,8 @@ var GZ_SCENE_HOST = (() => {
       return true;
     } catch { /* left the page */ }
   };
-  // A rail or a panel can move a frame without resizing it. Only the visible, opaque copy needs measuring, and only when it
-  // moves: a pin over this frame's window, seen against a root that is the frame's own box on the page (rootMargin), leaves
-  // that root when the frame moves by a pixel or more (an IntersectionObserver at threshold 1); each move measures once and
-  // watches the new box. Measuring every frame laid the page out every frame.
+  // Watch one visible pixel of an opaque frame. Its whole box can already be clipped at rest,
+  // in which case moving it farther never crosses an IntersectionObserver threshold of 1.
   const unwatch = () => { mover?.disconnect(); mover = null; pin?.remove(); pin = null; };
   const watch = () => {
     mover?.disconnect(); mover = null;
@@ -57,11 +55,16 @@ var GZ_SCENE_HOST = (() => {
       pin = document.createElement('div');
       pin.id = 'gz-scene-pin';
       pin.setAttribute('aria-hidden', 'true');
-      Object.assign(pin.style, { position: 'fixed', inset: '0', visibility: 'hidden', pointerEvents: 'none' });
+      Object.assign(pin.style, { position: 'fixed', width: '1px', height: '1px', visibility: 'hidden', pointerEvents: 'none' });
     }
     if (!pin.isConnected) document.documentElement.append(pin);
-    let w = 0, h = 0; try { w = parent.innerWidth; h = parent.innerHeight; } catch { return; }
-    const [x, y] = at, box = pin.getBoundingClientRect(), edge = (v) => `${Math.ceil(v)}px`; // the window less its scrollbars
+    const root = pageRoot();
+    if (!root) return;
+    const w = root.clientWidth || parent.innerWidth, h = root.clientHeight || parent.innerHeight;
+    // Aim for the parent viewport's centre, clamped to a pixel inside the child viewport.
+    const aim = (offset, extent) => `clamp(0px, ${extent / 2 - offset}px, calc(100% - 1px))`;
+    pin.style.left = aim(at[0], w); pin.style.top = aim(at[1], h);
+    const box = pin.getBoundingClientRect(), x = at[0] + box.left, y = at[1] + box.top, edge = (v) => `${Math.ceil(v)}px`;
     const current = new IntersectionObserver((seen) => {
       if (mover === current && seen.some((e) => e.intersectionRatio < 1) && view()) { watch(); refresh(); }
     },

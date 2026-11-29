@@ -195,7 +195,7 @@ test('scene host: a frame drawing its own background measures where it sits when
   const h = host({ layers: [layer] }), seen = [];
   let rect = { left: 272, top: 10 };
   h.ctx.frameElement.getBoundingClientRect = () => ({ ...rect });
-  h.ctx.document.createElement = () => ({ style: {}, setAttribute() {}, getBoundingClientRect: () => ({ width: 1008, height: 790 }), remove() { this.gone = true; } });
+  h.ctx.document.createElement = () => ({ style: {}, setAttribute() {}, getBoundingClientRect: () => ({ left: 100, top: 200, width: 1, height: 1 }), remove() { this.gone = true; } });
   h.ctx.document.documentElement.append = (e) => { e.inPage = true; };
   h.ctx.IntersectionObserver = class { constructor(fn, o) { this.fn = fn; this.o = o; seen.push(this); } observe(e) { this.target = e; } disconnect() { this.off = true; } };
   let again = 0;
@@ -203,7 +203,7 @@ test('scene host: a frame drawing its own background measures where it sits when
   assert.equal(h.frames.length, 0, 'no frame loop');
   const live = () => seen.filter((o) => !o.off);
   assert.equal(live().length, 1);
-  assert.equal(live()[0].o.rootMargin, '-10px 0px 0px -272px', "the frame's own box on the page");
+  assert.equal(live()[0].o.rootMargin, '-210px -907px -589px -372px', 'the visible pixel on the page');
   assert.deepEqual(json(live()[0].o.threshold), [1]);
   assert.ok(live()[0].target.inPage);
   live()[0].fn([{ intersectionRatio: 1 }]);
@@ -212,7 +212,7 @@ test('scene host: a frame drawing its own background measures where it sits when
   live()[0].fn([{ intersectionRatio: 0.96 }]);
   assert.equal(h.vars['--gz-vx'], '-307px'); assert.equal(h.vars['--gz-vy'], '-22px');
   assert.equal(again, 1, 'moved: its background follows');
-  assert.equal(live().length, 1); assert.equal(live()[0].o.rootMargin, '-22px 35px 12px -307px', 'and it watches its new box');
+  assert.equal(live().length, 1); assert.equal(live()[0].o.rootMargin, '-222px -872px -577px -407px', 'and it watches its new box');
   h.H.through('k1', true, true, () => {});
   assert.equal(live().length, 0, 'hidden: nothing watched');
   assert.ok(live().length === 0 && seen[0].target.gone, 'its pin taken out');
@@ -227,7 +227,8 @@ test('a partly clipped frame still reports successive one-pixel moves with class
   h.ctx.document.createElement = () => pin = { style: {}, setAttribute() {}, remove() {},
     getBoundingClientRect() {
       const { style } = this;
-      return { left: style.left === '50%' ? 500 : 0, top: style.top === '50%' ? 300 : 0,
+      const offset = (value, extent) => Math.max(0, Math.min(extent - 1, parseFloat(value?.split(',')[1]) || 0));
+      return { left: offset(style.left, 1000), top: offset(style.top, 600),
         width: parseFloat(style.width) || 1000, height: parseFloat(style.height) || 600 };
     } };
   h.ctx.IntersectionObserver = class {
