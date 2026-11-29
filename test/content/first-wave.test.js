@@ -141,3 +141,61 @@ test('a file on its way in another group is waited for, not asked again, and the
   await b;
   assert.equal(done, true);
 });
+
+test('a shared file refusal reaches every group and keeps its permanent backoff', async () => {
+  const p = await boot();
+  let release, asked = 0, consumerReady = false;
+  p.c.chrome.runtime.sendMessage = (m) => {
+    asked++;
+    if (m.files.includes('shared.js')) return new Promise((resolve) => { release = resolve; });
+    consumerReady = true;
+    return Promise.resolve({ ok: true });
+  };
+  const need = p.c.GZ_CTX.need;
+  const owner = assert.rejects(need('shared.js', () => false), /sender/);
+  const consumer = assert.rejects(need(['shared.js', 'consumer.js'], () => consumerReady), /sender/);
+  await settle();
+  release({ ok: false, error: 'sender' });
+  await Promise.all([owner, consumer]);
+  await p.wait(30000);
+  assert.equal(asked, 2);
+});
+
+test('overlapping retries share the pending library and mark each retry for the worker', async () => {
+  const p = await boot();
+  const retries = [];
+  let release, ready = false;
+  p.c.chrome.runtime.sendMessage = (m) => {
+    if (!m.again) return Promise.resolve({ ok: false });
+    retries.push([...m.files]);
+    if (m.files.includes('one.js')) return new Promise((resolve) => { release = resolve; });
+    return Promise.resolve({ ok: true });
+  };
+  const need = p.c.GZ_CTX.need;
+  await Promise.all(['one.js', 'two.js'].map((file) =>
+    assert.rejects(need(['shared.js', file], () => ready))));
+  await p.wait(1000);
+  assert.deepEqual(retries, [['shared.js', 'one.js'], ['two.js']]);
+  ready = true;
+  release({ ok: true });
+  await p.wait(5000);
+  assert.equal(retries.length, 2);
+});
+
+test('a readiness retry carries a dependency that a less strict group counted as loaded', async () => {
+  const p = await boot();
+  const loads = [];
+  let library = false, first = false;
+  p.c.chrome.runtime.sendMessage = (m) => {
+    loads.push([...m.files]);
+    if (m.again && m.files.includes('shared.js')) library = true;
+    first = true;
+    return Promise.resolve({ ok: true });
+  };
+  const need = p.c.GZ_CTX.need;
+  await need(['shared.js', 'one.js'], () => first);
+  await assert.rejects(need(['shared.js', 'two.js'], () => library), /not ready/);
+  await p.wait(1000);
+  assert.deepEqual(loads, [['shared.js', 'one.js'], ['two.js'], ['shared.js', 'two.js']]);
+  assert.equal(library, true);
+});
