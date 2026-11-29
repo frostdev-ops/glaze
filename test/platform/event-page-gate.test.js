@@ -344,6 +344,14 @@ test('the list is the head, the worker\'s eager imports and every group not yet 
 
 const { replay } = require('../fixtures/event-page.js');
 
+test('a Google account change leaves Drive asleep when automatic sync was turned off', async () => {
+  const p = eventPage({ gated: true, local: { driveSync: { off: true } } });
+  p.fire('storage.onChanged', { google: { newValue: { email: 'student@example.edu' } } }, 'local');
+  await settle();
+  assert.ok(!p.appended.includes('background/google.js'), 'an opt-out must be checked before opening Google');
+  assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), []);
+});
+
 test('replaying every route through the gate, nothing is used before it loads', async () => {
   assert.deepEqual(await replay(), []);
 });
