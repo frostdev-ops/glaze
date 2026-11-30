@@ -16,7 +16,7 @@ class El {
     this.classList = { contains: () => false, add() {}, remove() {}, toggle() {} }; }
   get children() { return this.kids; }
   get isConnected() { let e = this; while (e.parentElement) e = e.parentElement; return !!e.root; }
-  get className() { return this.attrs.get('class') || ''; } set className(v) { this.attrs.set('class', String(v)); }
+  get className() { return this.attrs.get('class') || ''; }
   all() { return this.kids.flatMap((k) => [k, ...k.all()]); }
   setAttribute(k, v) { this.attrs.set(k, String(v)); } getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
   hasAttribute(k) { return this.attrs.has(k); } removeAttribute(k) { this.attrs.delete(k); } toggleAttribute(k, on) { if (on) this.attrs.set(k, ''); else this.attrs.delete(k); }
@@ -60,11 +60,11 @@ const boot = async ({ site = 'ultra', frame = '', missingPart = false, pathname 
     CSS: { supports: () => false, escape: (s) => s }, matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {},
     MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } },
     IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, PerformanceObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
-    addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true, Event: class { constructor(type) { this.type = type; } }, postMessage() {}, open() {},
+    addEventListener() {}, removeEventListener() {}, postMessage() {}, open() {},
     setTimeout: (f, ms = 0) => { timers.push({ f, at: now + ms }); return timers.length; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     performance: { now: () => now }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, innerHeight: 900, innerWidth: 1400,
     fetch: () => Promise.reject(new Error('offline')),
-    chrome: { runtime: { id: 'glaze', getURL: (p) => `chrome-extension://glaze/${p}`, lastError: undefined, getManifest: () => ({}), onMessage: { addListener() {}, removeListener() {} },
+    chrome: { runtime: { id: 'glaze', getURL: (p) => `chrome-extension://glaze/${p}`, lastError: undefined, getManifest: () => ({}),
       sendMessage: (m) => { if (m?.type === 'glaze:load') { loads.push({ files: [...m.files], body: !!document.body }); return Promise.resolve(answer(m, c)); } return Promise.resolve({ ok: false }); } },
       storage: { sync: { get: (k, cb) => cb({}) }, local, onChanged: { addListener: (f) => changed.push(f) } } } });
   c.window = c; c.top = frame ? {} : c; c.globalThis = c; c.name = frame;
@@ -236,21 +236,10 @@ test('a consumer whose UI initialized still recovers its failed shared library',
   assert.ok(ui && library);
 });
 
-test('in a course tab\'s frame the first wave\'s course tabs tell the page around who is signed in, though it hides the frame once they load', async () => {
-  const told = [];
-  const p = await boot({ frame: 'gz-ctab:standby', pathname: '/ultra/profile', answer: (m, c) => {
-    if (m.files.includes('navigation/page/coursetabs.js') && !c.GZ_CTABS) {
-      c.fetch = async (u) => ({ ok: true, status: 200, text: async () => JSON.stringify(/\/users\/me$/.test(u) ? { id: '_42_1' } : {}) });
-      c.top = { postMessage: (d) => {
-        told.push(d.gzCtab);
-        // The page around answers 'loaded' (coursetabs.js onAhead): the frame hidden, and content.js's passes wait for a reveal.
-        if (d.gzCtab === 'loaded') c.document.documentElement.setAttribute('data-gz-ctab-framed', '');
-      } };
-      try { for (const f of ['navigation/coursetabs.js', 'navigation/page/coursetabs.js']) vm.runInContext(read(f), c, { filename: f }); } catch (e) { told.push(`threw: ${e}`); }
-    }
-    return { ok: true };
-  } });
-  await p.wait(5000);
-  assert.ok(asked(p.loads).includes('navigation/page/coursetabs.js'), JSON.stringify(p.loads.map((l) => l.files)));
-  assert.ok(told.includes('loaded') && told.includes('account'), `told the page around: ${told.join(', ')} (${p.errors.map(String).join('; ')})`);
+test('in a course tab\'s frame the course tabs wait for its first pass: their loaded hides the frame, and a hidden frame runs none', async () => {
+  const p = await boot({ frame: 'gz-ctab:standby', pathname: '/ultra/profile' });
+  await p.wait(1000);
+  const files = asked(p.loads);
+  assert.ok(files.includes('core/page/widgets.js'), `the first wave ran (${JSON.stringify(p.loads.map((l) => l.files))})`);
+  assert.ok(!files.includes('navigation/page/coursetabs.js'), `no course tabs in the frame's first wave (${JSON.stringify(p.loads.map((l) => l.files))})`);
 });
