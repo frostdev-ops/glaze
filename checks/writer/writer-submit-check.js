@@ -199,6 +199,18 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
       const back = await until(async () => near(await slot(), was.slot) && await fe.evaluate((f) => getComputedStyle(f).position !== 'fixed'), 'the frame is back where it was', 5000).then(() => true, () => false);
       soft(back, `${w}×${h}: the frame is back where it was (${was.slot.map((v) => v.toFixed(1))} → ${(await slot()).map((v) => v.toFixed(1))})`);
       soft(await scrolled() === was.scroll, `${w}×${h}: Cancel clicked where it stood closes the sheet and leaves the page where it was`);
+      if (w === 1440) {
+        await fm.evaluate(() => document.querySelector('.gp-submit').click());
+        await until(() => fe.evaluate((f) => getComputedStyle(f).position === 'fixed'), 'sheet lifted before resize');
+        await pg.setViewportSize({ width: w, height: 820 });
+        const resized = await fe.evaluate((f) => {
+          const r = f.previousElementSibling.getBoundingClientRect();
+          return [r.top, r.height];
+        });
+        await pg.keyboard.press('Escape');
+        await until(() => fe.evaluate((f) => getComputedStyle(f).position !== 'fixed'), 'Escape releases the resized frame');
+        soft(near(resized, await slot()), 'the resized paper occupies exactly the slot the open sheet reserved');
+      }
       await pg.close();
     }
     await worker.evaluate(async () => { const { enhance } = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...enhance, titleScroll: false } }); });

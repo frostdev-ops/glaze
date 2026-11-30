@@ -82,6 +82,16 @@ test('the submit sheet leaves Focus\'s window alone and a compact box asks for n
   assert.equal(compact.frame.style.cssText, was);
 });
 
+test('the full paper and its placeholder follow the same height when the viewport resizes', async () => {
+  const { c, frame } = await paper();
+  frame.box = { height: 880 }; // 1000px viewport at open
+  const responsive = height(frame);
+  c.emit({ type: 'lift', on: true });
+  assert.equal(height(frame.previousElementSibling), responsive, 'the slot must still grow and shrink while Submit is open');
+  c.emit({ type: 'lift', on: false });
+  assert.equal(height(frame), responsive);
+});
+
 test('a lifted frame that goes takes its hold with it', async () => {
   const { c, box, frame } = await paper();
   c.emit({ type: 'lift', on: true });
