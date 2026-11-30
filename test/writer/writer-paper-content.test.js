@@ -123,6 +123,25 @@ test('Focus entered during a sheet restores the in-flow paper after both close',
   assert.ok(!hold.isConnected);
 });
 
+test('submitting in Focus gives the window back for the native confirmation', async () => {
+  const { c, frame } = await paper(), was = frame.style.cssText;
+  const s = require('../helpers/writer-submit-sheet.cjs')();
+  s.api.focus = (on) => c.emit({ type: 'focus-mode', on });
+  s.api.focus(true);
+  await s.open();
+  c.emit({ type: 'lift', on: true });
+  s.builds[0].resolve();
+  await s.flush();
+  s.click('.gs-primary');
+  await s.flush();
+  const { run } = s.messages.find((m) => m.type === 'submit:go');
+  s.handles['submit:done']({ run, ok: true });
+  await s.flush();
+  assert.ok(!s.ctx.GZ_WRITER_SUBMIT_SHEET.opened());
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.cssText, was, 'Ultra must receive the next confirmation click');
+});
+
 test('switching to compact with Submit open releases the window and honors the compact height', async () => {
   const { c, frame } = await paper();
   c.emit({ type: 'lift', on: true });
