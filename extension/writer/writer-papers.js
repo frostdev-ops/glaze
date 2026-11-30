@@ -151,7 +151,13 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       await H.set(versions);
       await store.set(records);
     };
-    const unpublish = (names) => H ? H.unpublish(names) : store.remove(names);
+    const unpublish = async (names, list, keys) => {
+      if (H?.unpublish && await H.ready()) return H.unpublish(names, INDEX, keys);
+      const gone = new Set(keys);
+      await store.set({ [INDEX]: list.filter((r) => !gone.has(r?.key)) });
+      try { await store.remove(names); }
+      catch (e) { await store.set({ [INDEX]: list }); throw e; }
+    };
     const versionsOf = async (k) => { const v = await vget(k); return Array.isArray(v) ? v : []; };
     // Newest first, within the caps; the newest submitted version always stays.
     // limit: the bytes a record's versions may hold (a spreadsheet's packed ones, CAP.packed).
@@ -340,10 +346,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       if (await o.busy?.(k)) throw new Error('submit in progress');
       // Return the record actually deleted, including an editor's intervening autosave.
       const paper = await get(PAPER + k), history = await vget(k), list = (await get(INDEX)) || [];
-      // Publish the smaller index before deleting data: a refused index write must leave the recovery records intact.
-      await store.set({ [INDEX]: list.filter((r) => r.key !== k) });
-      try { await unpublish([PAPER + k, VERSIONS + k, ...sourcesOf(k), ...partsOf(k, paper)]); }
-      catch (e) { await store.set({ [INDEX]: list }); throw e; }
+      await unpublish([PAPER + k, VERSIONS + k, ...sourcesOf(k), ...partsOf(k, paper)], list, [k]);
       if (refs(paper, Array.isArray(history) ? history : []).size) await owned(k, {}, []);
       await owned(UNDO + k, {}, []);
       return { ...(paper ? { [PAPER + k]: paper } : {}), ...(Array.isArray(history) ? { [VERSIONS + k]: history } : {}) };
@@ -371,10 +374,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       const old = (r) => Number.isSafeInteger(t) && Number.isSafeInteger(r?.trashed) && r.trashed >= 0 && t - r.trashed > CAP.trash;
       for (const r of list) if (r && typeof r.key === 'string' && old(r)) { const paper = await get(PAPER + r.key); if ((!paper || old(paper)) && !await o.busy?.(r.key)) { keys.push(r.key); extra.push(...partsOf(r.key, paper)); } }
       if (!keys.length) return keys;
-      const gone = new Set(keys);
-      await store.set({ [INDEX]: list.filter((r) => !gone.has(r?.key)) });
-      try { await unpublish([...keys.flatMap((k) => [PAPER + k, VERSIONS + k, ...sourcesOf(k)]), ...extra]); }
-      catch (e) { await store.set({ [INDEX]: list }); throw e; }
+      await unpublish([...keys.flatMap((k) => [PAPER + k, VERSIONS + k, ...sourcesOf(k)]), ...extra], list, keys);
       for (const k of keys) { await owned(k, {}, []); await owned(UNDO + k, {}, []); }
       return keys;
     });

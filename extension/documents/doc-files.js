@@ -345,7 +345,14 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
     const discard = (j) => [JOURNAL, ...j.put.map(stage)];
     const finish = async (j, values) => {
       const lists = values || await db.many(j.put.map(stage));
-      await drop([...j.put, ...j.del]);
+      if (j.deleting) {
+        // A restart may find the records already deleted. Keep rows for any keys since recreated.
+        const gone = new Set(j.keys);
+        const paperKeys = j.keys.map((k) => `writerPaper:${k}`);
+        const saved = await legacy.get([j.index, ...paperKeys]), rows = saved[j.index] || [];
+        const next = rows.filter((r) => !gone.has(r?.key) || saved[`writerPaper:${r.key}`]);
+        if (rows.length !== next.length) await legacy.set({ [j.index]: next });
+      } else await drop([...j.put, ...j.del]);
       await db.write(j.put.map((k, i) => [id(k), lists[i]]), [...discard(j), ...j.del.map(id)]);
     };
     const recover = async () => {
@@ -380,11 +387,10 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
       const token = crypto.randomUUID(), put = Object.keys(versions);
       await commit({ token, put, del }, Object.values(versions), () => legacy.set({ ...records, [COMMIT]: token }));
     };
-    const unpublish = async (names) => {
-      if (!await usable()) return legacy.remove(names);
+    const unpublish = async (names, index, keys) => {
       const token = crypto.randomUUID();
       await legacy.set({ [COMMIT]: token });
-      await commit({ token, put: [], del: ours(names), deleting: true }, [], () => legacy.remove([...names, COMMIT]));
+      await commit({ token, put: [], del: ours(names), deleting: true, index, keys }, [], () => legacy.remove([...names, COMMIT]));
     };
     return { get: ordered(get), set: ordered(set), remove: ordered(remove), move: ordered(move),
       keys: ordered(keys), publish: ordered(publish), unpublish: ordered(unpublish), ready: usable };
