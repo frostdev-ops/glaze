@@ -9,68 +9,99 @@ const vm = require('node:vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../../extension', f), 'utf8');
 const CODES = ['de', 'es', 'fr', 'nl', 'pt-BR'];
 
-// The page in a VM: core/i18n.js, then the boot tag with `then`. → what it put in the head and the body, in order.
-const boot = (lang, { loaded = [], then = 'settings/popup.js', document = {} } = {}) => {
-  const head = [], body = [];
+// The page in a VM: core/i18n.js, then the boot tag, in the head (no `then`) and at the end of the body (with it), as the pages
+// hold them. → what the boot put in the head and the body, in order, and the pending mark on <html>.
+const page = (lang, { loaded = [], document = {} } = {}) => {
+  const head = [], body = [], root = { dataset: {} };
   const context = vm.createContext({
-    chrome: { i18n: { getUILanguage: () => lang } }, GZ_LANGS: Object.fromEntries(loaded.map((c) => [c, {}])),
-    document: { currentScript: { dataset: { then } }, createElement: () => ({}), head: { append: (s) => head.push(s) }, body: { append: (s) => body.push(s) }, ...document },
-    NodeFilter: { SHOW_TEXT: 4 },
+    chrome: { i18n: { getUILanguage: () => lang } }, GZ_LANGS: Object.fromEntries(loaded.map((c) => [c, {}])), NodeFilter: { SHOW_TEXT: 4 },
+    document: { currentScript: null, documentElement: root, createElement: () => ({}), head: { append: (s) => head.push(s) }, body: { append: (s) => body.push(s) }, ...document },
   });
   vm.runInContext(read('core/i18n.js'), context);
-  vm.runInContext(read('core/i18n-boot.js'), context);
-  return { head, body, context, srcs: (list) => list.map((s) => s.src) };
+  const tag = (then) => { context.document.currentScript = { dataset: then ? { then } : {} }; vm.runInContext(read('core/i18n-boot.js'), context); };
+  return { head, body, root, context, tag, srcs: (list) => list.map((s) => s.src), pending: () => 'i18nPending' in root.dataset };
 };
+const boot = (lang, { then = 'settings/popup.js', ...o } = {}) => { const p = page(lang, o); p.tag(); p.tag(then); return p; };
 
-test('the static English controls stay hidden until the page translates them or selects its fallback', () => {
-  for (const page of ['options.html', 'popup.html']) {
-    assert.match(read(page), /<html\b[^>]*\bdata-i18n-pending\b[^>]*>/, page);
-    assert.match(read(page), /href="core\/ui\.css"/);
+test('English paints at once: nothing is marked pending, whatever the head and the end of the body hold', () => {
+  for (const lang of ['en-US', 'en-GB', 'ja', '']) {
+    const p = page(lang);
+    p.tag();
+    assert.equal(p.pending(), false, `${lang}: no mark after the head's tag`);
+    p.tag('settings/popup.js');
+    assert.equal(p.pending(), false, lang);
+    assert.deepEqual(p.head, [], lang);
   }
+  for (const f of ['options.html', 'popup.html']) assert.ok(!/data-i18n-pending/.test(read(f)), `${f}: the page is not marked in its markup`);
+});
+
+test('a language with a catalogue is marked pending from the head, before any paint, and the catalogue is asked for once', () => {
+  const p = page('de-DE');
+  p.tag();
+  assert.equal(p.pending(), true, 'marked by the head\'s tag');
+  assert.deepEqual(p.srcs(p.head), ['i18n/de.js'], 'asked for at once, not when the body ends');
+  p.tag('settings/options.js planner/notes.js');
+  assert.deepEqual(p.srcs(p.head), ['i18n/de.js'], 'the end of the body does not ask again');
+  assert.deepEqual(p.body, [], 'nothing of the page runs before the catalogue is in');
+  p.head[0].onload();
+  assert.deepEqual(p.srcs(p.body), ['settings/options.js', 'planner/notes.js']);
+  assert.ok(p.body.every((s) => s.async === false), 'in order, not as each arrives');
+});
+
+test('a catalogue that arrives before the end of the body lets the page run at once, and one that never does lets it run anyway', () => {
+  const early = page('fr');
+  early.tag();
+  early.head[0].onload();
+  early.tag('settings/popup.js');
+  assert.deepEqual(early.srcs(early.body), ['settings/popup.js']);
+  const failed = page('fr');
+  failed.tag();
+  failed.head[0].onerror();
+  failed.tag('settings/popup.js');
+  assert.deepEqual(failed.srcs(failed.head), ['i18n/fr.js'], 'not asked for again');
+  assert.deepEqual(failed.srcs(failed.body), ['settings/popup.js']);
+  const late = page('fr');
+  late.tag(); late.tag('settings/popup.js');
+  late.head[0].onerror();
+  assert.deepEqual(late.srcs(late.body), ['settings/popup.js']);
+});
+
+test('the end of the body alone does the whole job, and a catalogue already in is not loaded again', () => {
+  const alone = page('nl');
+  alone.tag('settings/popup.js');
+  assert.deepEqual(alone.srcs(alone.head), ['i18n/nl.js']);
+  assert.deepEqual(alone.body, []);
+  alone.head[0].onload();
+  assert.deepEqual(alone.srcs(alone.body), ['settings/popup.js']);
+  const there = boot('es-MX', { loaded: ['es'] });
+  assert.deepEqual(there.head, []);
+  assert.equal(there.pending(), false, 'nothing to wait for');
+  assert.deepEqual(there.srcs(there.body), ['settings/popup.js']);
+});
+
+test('the page\'s scripts are put in the body when there is one, the page otherwise', () => {
+  const root = { dataset: {}, appended: [] };
+  const p = page('en', { document: { body: null, documentElement: Object.assign(root, { append: (s) => root.appended.push(s) }) } });
+  p.tag('settings/popup.js');
+  assert.deepEqual(root.appended.map((s) => s.src), ['settings/popup.js']);
+});
+
+test('a page in German stays unseen until it is translated or has fallen back to English', () => {
   assert.match(read('core/ui.css'), /html\[data-i18n-pending\] body\s*\{\s*visibility:\s*hidden;/);
   for (const available of [true, false]) {
-    const root = { dataset: { i18nPending: '' } };
     const label = { data: 'Apply', parentElement: { closest: () => null } };
-    const doc = { documentElement: root, title: 'Apply', body: { append() {}, querySelectorAll: () => [] },
-      createTreeWalker() { const nodes = [label]; return { nextNode: () => nodes.shift() }; } };
-    const b = boot('de', { document: doc });
-    if (available) vm.runInContext(read(b.head[0].src), b.context);
-    b.head[0][available ? 'onload' : 'onerror']();
-    assert.ok('i18nPending' in root.dataset, 'the entry script has not translated the page yet');
-    vm.runInContext('GZ_I18N.page()', b.context);
+    const nodes = [label];
+    const p = page('de', { document: { title: 'Apply', body: { append() {}, querySelectorAll: () => [] }, createTreeWalker: () => ({ nextNode: () => nodes.shift() }) } });
+    p.tag();
+    assert.equal(p.pending(), true, 'unseen while the catalogue loads');
+    if (available) vm.runInContext(read(p.head[0].src), p.context);
+    p.head[0][available ? 'onload' : 'onerror']();
+    assert.equal(p.pending(), true, 'and until the entry script translates the page');
+    vm.runInContext('GZ_I18N.page()', p.context);
     assert.equal(label.data, available ? 'Anwenden' : 'Apply');
-    assert.equal(root.lang, available ? 'de' : 'en');
-    assert.ok(!('i18nPending' in root.dataset), 'the translated or fallback controls are visible');
+    assert.equal(p.root.lang, available ? 'de' : 'en');
+    assert.equal(p.pending(), false, 'the translated or fallback page is seen');
   }
-});
-
-test('in German the page waits for de.js, then runs its scripts in their order', () => {
-  const b = boot('de-DE', { then: 'settings/options.js planner/notes.js' });
-  assert.deepEqual(b.srcs(b.head), ['i18n/de.js']);
-  assert.deepEqual(b.body, [], 'nothing of the page runs before the catalogue is in');
-  b.head[0].onload();
-  assert.deepEqual(b.srcs(b.body), ['settings/options.js', 'planner/notes.js']);
-  assert.ok(b.body.every((s) => s.async === false), 'in order, not as each arrives');
-});
-
-test('a catalogue that fails to load does not keep the page from running', () => {
-  const b = boot('fr');
-  b.head[0].onerror();
-  assert.deepEqual(b.srcs(b.body), ['settings/popup.js']);
-});
-
-test('English loads no catalogue and a language Glaze lacks loads none', () => {
-  for (const lang of ['en-US', 'en', 'ja', '']) {
-    const b = boot(lang);
-    assert.deepEqual(b.head, [], lang);
-    assert.deepEqual(b.srcs(b.body), ['settings/popup.js'], lang);
-  }
-});
-
-test('a catalogue already in is not loaded again', () => {
-  const b = boot('es-MX', { loaded: ['es'] });
-  assert.deepEqual(b.head, []);
-  assert.deepEqual(b.srcs(b.body), ['settings/popup.js']);
 });
 
 test('a one-use Notes offer reaches Sharing even if its script is still loading when the worker replies', async () => {
@@ -100,12 +131,14 @@ test('each language loads its own catalogue, a region the language\'s', () => {
   }
 });
 
-test('popup.html and options.html hold no catalogue tag: their own scripts run through the boot, last, in their order', () => {
+test('popup.html and options.html hold no catalogue tag: the head starts the language, their own scripts run through the boot at the end, in their order', () => {
   for (const [page, then] of [['popup.html', 'settings/popup.js'], ['options.html', 'settings/options.js planner/notes.js sharing/sessions-ui.js']]) {
-    const html = read(page), tags = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+    const html = read(page), head = html.slice(0, html.indexOf('</head>')), tags = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
     for (const code of CODES) assert.ok(!html.includes(`i18n/${code}.js`), `${page}: i18n/${code}.js loads on demand`);
     assert.equal(tags.at(-1), `<script src="core/i18n-boot.js" data-then="${then}">`, page);
-    assert.ok(tags.indexOf('<script src="core/i18n.js">') > -1 && tags.indexOf('<script src="core/i18n.js">') < tags.length - 1, `${page}: after core/i18n.js`);
+    assert.equal(tags.filter((t) => t === '<script src="core/i18n.js">').length, 1, `${page}: core/i18n.js once`);
+    const inHead = [...head.matchAll(/<script\b[^>]*>|<link rel="stylesheet"[^>]*>/g)].map((m) => m[0]);
+    assert.deepEqual(inHead.slice(0, 2), ['<script src="core/i18n.js">', '<script src="core/i18n-boot.js">'], `${page}: the head's first two tags, before any stylesheet`);
     for (const file of then.split(' ')) assert.ok(!html.includes(`<script src="${file}"></script>`), `${page}: ${file} comes from the boot`);
     assert.ok(fs.existsSync(path.join(__dirname, '../../extension', 'core/i18n-boot.js')));
   }
