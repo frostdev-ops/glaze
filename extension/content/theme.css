@@ -469,8 +469,9 @@ th { background: var(--gz-surface-grain, none), var(--gz-surface-fill, var(--gz-
 #site-wrap :where(.main),
 #site-wrap :where(bb-ui-username),
 #site-wrap :where(bb-username),
-#site-wrap :where(bb-ui-username) *,
-#site-wrap :where(bb-username) * { font-family: inherit !important; }
+/* The username and the wrapper must both be ancestors, in either order. */
+:where(bb-ui-username) :is(#site-wrap *),
+:where(bb-username) :is(#site-wrap *) { font-family: inherit !important; }
 /* Headings take the heading font (content.js sets it to inherit when it follows the text), code the
    code font once one is chosen. */
 #site-wrap :where(h1),
