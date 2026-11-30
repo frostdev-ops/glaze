@@ -688,3 +688,17 @@ test('Ultra To Do revalidates a fresh saved copy at startup', async () => {
   p.c.GZ_TODO_UI.sync(true); await settle();
   assert.equal(p.due.length, 1);
 });
+
+// One planner answer, one 'glaze:todo': the agenda or rail (courses/ultra.js planned) and Better To Do keep the same read
+// (page.due's), whichever claims it first.
+test('Better To Do keeps an Ultra answer only when no other part of the page kept that same answer', async () => {
+  for (const claimed of [false, true]) {
+    const p = page();
+    const answers = new Set();
+    p.c.GZ_ULTRA.page.claim = (r) => !claimed && !answers.has(r) && !!answers.add(r);
+    vm.runInContext(probe(read('planner/page/todo.js'), 'get: () => ({ box })'), p.c);
+    p.c.GZ_TODO_UI.sync(true);
+    await settle();
+    assert.equal(p.sent.filter((m) => m.type === 'glaze:todo' && m.cache).length, claimed ? 0 : 1, claimed ? 'kept already' : 'kept once');
+  }
+});
