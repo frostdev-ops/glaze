@@ -57,6 +57,7 @@
     "courses/ultra-boards-check.js": {"needs":["runner"],"limit":600,"args":["{out}"]},
     "courses/ultra-cards-check.js": {"needs":["runner"],"limit":120,"args":["{out}"]},
     "courses/ultra-folders-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
+    "courses/ultra-folder-peek-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
     "courses/ultra-instant-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
     "courses/ultra-live-frames-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
     "courses/ultra-perf-check.js": {"needs":["runner"],"limit":900,"args":["{out}/ultra-perf.json"],"note":"argv[2] is a JSON file, not a folder; a measurement, PERF_* env tunes it"},
