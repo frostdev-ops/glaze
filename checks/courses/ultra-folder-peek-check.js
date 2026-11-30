@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
 const env = require('../../tools/dev/check-env.js'), root = path.resolve(process.env.EXT || path.join(__dirname, '../../extension'));
-const ext = env.staged(root, ['https://bb.school.test/*']);
+const ext = require('../../tools/dev/check-env.js').staged(root, ['https://bb.school.test/*']);
 const G = require(path.join(ext, 'content/defaults.js'));
 const site = 'https://bb.school.test', uid = '_42_1';
 const fx = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
@@ -47,7 +47,7 @@ const MEASURE = () => {
   let ctx;
   try {
     await require('../../tools/dev/wait-for-browser.js')();
-    ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile'), { ...env.chromeLaunch(), headless: true, viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce',
+    ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile'), { ...require('../../tools/dev/check-env.js').chromeLaunch(), headless: true, viewport: { width: 1440, height: 1000 }, reducedMotion: 'reduce',
       args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--host-resolver-rules=MAP * ~NOTFOUND', '--disable-background-networking'] });
     env.noFirstRun(ctx);
     ctx.on('page', (p) => p.on('pageerror', (e) => errors.push(e.message)));
