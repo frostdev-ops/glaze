@@ -329,3 +329,25 @@ test('a fresh install\'s daily snapshot keeps Notes and the Pet habitat on, as S
     assert.deepEqual([enhance.notes, enhance.pet], [want, want], saved === false ? 'switches the student turned off' : 'never-touched switches on');
   }
 });
+
+test('a Drive snapshot reads the paper and versions in one broker turn', async () => {
+  const { context, records, local } = worker();
+  const key = 'doc:00000000-0000-4000-8000-000000000001', pk = `writerPaper:${key}`, vk = `writerVersions:${key}`;
+  let revision = 1, packed, changed;
+  context.brokerTurn = context.GZ_CARDS.queue();
+  const get = local.get;
+  local.get = async (k) => {
+    if (k !== null) return get(k);
+    const all = { [pk]: { revision } };
+    changed = context.brokerTurn(() => { revision = 2; });
+    return all;
+  };
+  context.openHistory = () => ({ get: async () => ({ [vk]: [{ id: String(revision) }] }) });
+  Object.assign(context, { GZ_ZIP: { zip: () => [] }, GZ_TODO: { STORE_KEY: /^todo:/ }, GZ_PET: { KEY: /^pet:/, backup: () => ({}) },
+    GZ_HISTORY: { favorites: () => [] }, GZ_FOLDERS: { backup: () => ({}) }, GZ_SANITIZE: () => ({}), Blob,
+    GZ_BACKUP: { ACCOUNT: /^notes:/, pack: ({ local }) => { packed = local; return []; }, fileName: () => 'test.zip' } });
+  context.chrome.runtime.getManifest = () => ({ version: '4' });
+  await records.snapshot();
+  await changed;
+  assert.equal(String(packed[pk].revision), packed[vk][0].id);
+});

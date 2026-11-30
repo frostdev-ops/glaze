@@ -109,7 +109,7 @@ const backupFixture = () => {
     chrome: { storage: { sync: { get: async () => ({}) }, local: { get: async () => ({}) } }, runtime: { getManifest: () => ({ version: '1' }), sendMessage: (m, cb) => { if (m.restore?.op === 'stage' && m.restore.action === 'settings') { staged = m.restore.value; writes.push(staged); } const r = { ok: true, keys: [], token: 'test' }; cb?.(r); return Promise.resolve(r); } } },
   };
   const src = read('settings/options.js'); vm.runInNewContext(part(src, '  // ---- backup ----', '  // The defaults this device started with'), c);
-  return { s, elements, writes, downloads };
+  return { s, elements, writes, downloads, context: c };
 };
 
 test('a settings backup exports Glaze in place of the device-only navigation logo', async () => {
@@ -174,4 +174,20 @@ test('first paint reserves the fallback strip when cached nav placement no longe
       parent: { document: { documentElement: { getAttribute: () => parentWords } } }, location: { pathname: path } });
     run(); assert.equal(word, expected, JSON.stringify({ navbar, path, framed, parentWords }));
   }
+});
+
+test('Settings never exports a paper read before its history was deleted', async () => {
+  const f = backupFixture(), ctx = f.context;
+  const key = 'doc:00000000-0000-4000-8000-000000000001';
+  const record = { key, revision: 1, updated: 1, kind: 'paper', doc: { type: 'doc', content: [{ type: 'paragraph' }] } };
+  const data = { [`writerPaper:${key}`]: record };
+  ctx.chrome.storage.local.get = async (k) => structuredClone(k === null ? data : Object.fromEntries([].concat(k).filter((x) => x in data).map((x) => [x, data[x]])));
+  const papers = require('../../extension/writer/writer-papers.js').open(ctx.chrome.storage.local);
+  ctx.GZ_WRITER_PAPERS = { ...require('../../extension/writer/writer-papers.js'), open: () => ({ ...papers,
+    histories: async () => { delete data[`writerPaper:${key}`]; return []; } }) };
+  const hints = [];
+  ctx.hint = (s) => hints.push(s);
+  await f.elements['#export'].click({ isTrusted: true });
+  assert.equal(f.downloads.length, 0);
+  assert.match(hints.at(-1), /try again/i);
 });

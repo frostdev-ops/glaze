@@ -258,3 +258,15 @@ test('startup moves unindexed legacy histories on browsers without storage.getKe
   assert.equal(VK in w.store.local, false);
   assert.deepEqual(idb.indexedDB.dbs.get('glaze-docs').get('files').get(`v:${K}`), old);
 });
+
+test('a legacy history added after an empty read remains visible on the next read and save', async () => {
+  const s = setup();
+  assert.deepEqual(await s.history.get(VK), {});
+  const before = legacyList(2);
+  await s.l.set({ [VK]: before });
+  assert.deepEqual((await s.history.get(VK))[VK], before);
+  const P = PA.open(s.l, () => 2e12, { history: s.history });
+  await P.save(K, { doc: doc('first') });
+  assert.deepEqual((await P.history(K)).slice(1).map((v) => v.id), before.map((v) => v.id));
+  assert.equal(VK in s.l.data, false);
+});
