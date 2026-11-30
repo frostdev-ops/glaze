@@ -2,6 +2,22 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const sheet = require('../helpers/writer-submit-sheet.cjs');
 
+test('a full-paper Submit waiting for its context cannot open an empty attachments-only sheet after switching to compact', async () => {
+  const s = sheet();
+  let compact = false, context = {};
+  s.api.compact = () => compact;
+  s.api.context = () => context;
+  const opening = s.open();
+  await s.flush();
+  assert.equal(s.timers.size, 1);
+  compact = true;
+  context = { assignment: { title: 'Essay 2' } };
+  for (const fn of s.timers.values()) fn();
+  await opening;
+  assert.equal(s.ctx.GZ_WRITER_SUBMIT_SHEET.opened(), false);
+  assert.ok(!s.doc.body.firstElementChild.inert);
+});
+
 test('a viewer rebuilds its file after saving instead of reusing preview bytes', async () => {
   const s = sheet();
   s.api.kind = () => 'pdf'; s.api.ext = () => '.pdf'; delete s.api.editor;
