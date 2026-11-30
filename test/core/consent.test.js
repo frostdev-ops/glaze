@@ -927,6 +927,16 @@ test('revocation during startup wins over pending approval and settings snapshot
   }
 });
 
+test('losing the extension context during detection still clears provisional Ultra sheets and its hint', async () => {
+  const p = ultraPage({ hint: String(Date.now()) });
+  const invalid = () => { throw Error('Extension context invalidated'); };
+  p.c.chrome.storage.local.get = invalid;
+  p.c.chrome.storage.onChanged.addListener = invalid;
+  await settle();
+  assert.ok(p.early.every((sheet) => sheet.removed));
+  assert.equal(p.hint(), null);
+});
+
 test('Ultra detected by another LMS entry keeps its hint when its own part loads late', async () => {
   const origin = 'https://lms.school.edu', local = { ultra: [origin] };
   const p = ultraPage({ origin, local, latePart: true });
