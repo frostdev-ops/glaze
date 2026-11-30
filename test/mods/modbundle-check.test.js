@@ -27,14 +27,16 @@ function fixture({ initial = [version('running')], stopped = [version('stopped')
     onList(report);
     return reply;
   };
-  const module = {};
+  const module = {}, deadlines = new Set();
   let now = 0;
-  source.runInNewContext({ module, document, Date: { now: () => now }, setTimeout: (fn, ms) => {
+  source.runInNewContext({ module, document, Date: { now: () => now }, clearTimeout: (fn) => deadlines.delete(fn), setTimeout: (fn, ms) => {
     // The list reply is immediate. Advance the clock only for lifecycle polling.
     if (ms < 15000) { now += ms; return setImmediate(fn); }
+    deadlines.add(fn);
+    return fn;
   } });
   const run = () => module.exports({ newCDPSession: async () => cdp }, { waitForFunction }, workerURL, send);
-  return { run, reply, lists, stops };
+  return { run, reply, lists, stops, deadlines };
 }
 
 test('worker shutdown waits for both Settings previews to finish initialization', async () => {
@@ -92,4 +94,13 @@ test('a running notification from a different version cannot prove a restart', a
 test('a stop and restart both reported before the stop command returns are retained', async () => {
   const f = fixture({ stopped: [version('stopped'), version('running')], onList() {} });
   assert.equal(await f.run(), f.reply);
+});
+
+test('settling the list request releases its 15-second deadline', async () => {
+  const answered = fixture();
+  assert.equal(await answered.run(), answered.reply);
+  assert.equal(answered.deadlines.size, 0, 'successful reply');
+  const refused = fixture({ onList: () => { throw Error('port closed'); } });
+  await assert.rejects(refused.run(), /port closed/);
+  assert.equal(refused.deadlines.size, 0, 'rejected request');
 });
