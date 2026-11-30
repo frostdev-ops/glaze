@@ -24,7 +24,7 @@ const local = { get: async (k) => k == null ? records : { [k]: records[k] } };
 const worker = { evaluate: (fn, arg) => vm.runInNewContext('(' + fn + ')(arg)', {
   arg, chrome: { storage: { local } }, openHistory: () => history, openPapers: () => ({
     history: (k) => histories['writerVersions:' + k] || [],
-    versions: (k) => (histories['writerVersions:' + k] || []).map(({ reason }) => ({ reason })),
+    versions: (k) => (histories['writerVersions:' + k] || []).map(({ doc, file, thumb, gz, ...meta }) => meta),
   }),
 }) };
 
@@ -59,4 +59,34 @@ test('the Submit check cannot credit Undo with edits saved under a different pap
 test('the kind check reads the same assignment record as its history', async () => {
   const record = await probe('writer-kinds', 'const record = ', 'const versions = ', 'await record()');
   assert.equal(record.key, assignmentKey);
+});
+
+test('an earlier submission cannot satisfy the attachment check while the current version is sending', async () => {
+  const pending = { id: 'current', reason: 'sending', attached: [{ name: 'Now.pdf' }] };
+  const previous = { id: 'previous', reason: 'submit', attached: [{ name: 'Earlier.pdf' }] };
+  const check = () => probe('writer-submit', 'const submitted = ', '// The full writer:', 'await submitted(assignmentKey)');
+  const k = 'writerVersions:' + assignmentKey, original = histories[k];
+  try {
+    histories[k] = [pending, previous];
+    assert.equal(await check(), null);
+    pending.reason = 'submit';
+    const version = await check();
+    assert.equal(version.id, pending.id);
+    assert.equal(version.attached[0].name, 'Now.pdf');
+  } finally {
+    histories[k] = original;
+  }
+});
+
+test('the workbook check waits for the worker to mark the clicked submission', async () => {
+  const source = fs.readFileSync(require.resolve('../../checks/writer/writer-kinds-check.js'), 'utf8');
+  const anchor = source.indexOf('the spreadsheet\'s file attached once');
+  const from = source.indexOf(';\n', anchor) + 2, end = source.indexOf('const packedText', from);
+  assert.ok(anchor >= 0 && end > from);
+  let reads = 0;
+  const submitted = await vm.runInNewContext('(async () => { let vs; ' + source.slice(from, end) + 'return submittedBook; })()', {
+    versions: async () => [{ reason: ++reads === 1 ? 'sending' : 'submit', kind: 'sheet', gz: 'book' }],
+    until: async (predicate) => await predicate() || await predicate(),
+  });
+  assert.equal(submitted?.gz, 'book');
 });
