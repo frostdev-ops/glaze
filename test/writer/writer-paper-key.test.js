@@ -849,6 +849,23 @@ for (const failed of [true, false]) test(`reopening a compact paper repairs ${fa
   assert.equal(page.sets.length, 2);
 });
 
+test('a frame replaced before readiness takes the draft still being edited on the page', async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  page.ctx.GZ_WRITER.pass();
+  await new Promise(setImmediate);
+  assert.equal(page.ports[0].sent.length, 0);
+  const box = page.native(), latest = '<p>Typed before Writer was ready.</p>';
+  box.editor.innerHTML = latest;
+  box.root.previousElementSibling.remove();
+  page.ctx.GZ_WRITER.pass();
+  await page.boot(box.root.previousElementSibling);
+  page.emit({ type: 'ready' }, 1);
+  const f = await mountFromPage(page, 1, memory());
+  assert.equal(f.shown(), 'Typed before Writer was ready.');
+  assert.equal(box.editor.innerHTML, latest);
+  assert.equal(page.sets.length, 0);
+});
+
 test('a draft opened in the compact box writes nothing into Ultra\'s box until the student edits it', async () => {
   const local = memory(), said = [];
   const f = await compactDraft(local, said);
