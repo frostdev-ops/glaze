@@ -374,7 +374,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
         clearTimeout(box.backup);
         box.backup = setTimeout(() => remember(box), 1000);
       }
-      sync(box, m.html, Array.isArray(m.delta) ? m.delta : null);
+      sync(box, m.html, Array.isArray(m.delta) ? m.delta : null, box.mode === 'paper' && m.matchesOpening === true);
     }
     else if (m.type === 'send') send(box);
     else if (m.type === 'flushed') flushed(box, m);

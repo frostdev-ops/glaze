@@ -770,9 +770,8 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     let saveTimer = 0, dirty = false, edits = 0, initializing = true, sessionSafe = false, failing = 0, parked = null; // parked: another kind's viewer holds the record (hand)
     // An empty Quill box already supplies the template's one empty paragraph.
     const initialBody = view.state.doc.content.content.map((n) => n.toJSON());
-    // Once a write is attempted, only the page can verify what its native editor accepted.
+    // A recovered frame can receive buffered HTML that never reached the native editor.
     const openingProjection = host.projectionPending ? null : project(view.state.doc)?.html ?? null;
-    let inUltra = openingProjection;
     const recoveryScope = host.key || ctx.recovery || 'paper', keySlot = `gz-paper-key:${recoveryScope}`;
     // The tab's copy of a paper's unsaved edits, by the paper's key: the next frame on any page of it finds them.
     const slotOf = (k) => `gz-paper-pending:${k}`;
@@ -1908,7 +1907,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // The switch, offered when Ultra's Submit couldn't send the paper: focused, which brings the frame the focus too.
     const offer = () => switches.find((b) => b.getClientRects().length)?.focus({ preventScroll: true });
     // The compact box's text for Ultra's: once per turn of edits, as compose's change (writer.js) is.
-    const projectSoon = () => {
+    const projectSoon = (onOpen = false) => {
       if (!compact || !loaded || holding || flushing || projecting || parked || !host.say) return;
       projecting = true;
       queueMicrotask(() => {
@@ -1916,10 +1915,8 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (!compact || !loaded || holding || flushing || parked) return;
         const p = project(view.state.doc);
         if (!p) { if (saying !== 'long') tooLong(); return; }
-        if (p.html !== inUltra) {
-          inUltra = null;
-          host.say({ type: 'change', ...p });
-        }
+        const matchesOpening = p.html === openingProjection;
+        if (!onOpen || !matchesOpening) host.say({ type: 'change', ...p, matchesOpening });
         if (saying) tell('');
       });
     };
@@ -1959,7 +1956,6 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (saved && same) { tooLong(); offer(); }
         else tell('error', !saved ? (action === 'save' ? notSaved() : t('The paper could not be saved. Nothing was submitted.')) : t('The attempt page changed. Nothing was submitted.'));
       }
-      if (p) inUltra = null;
       host.say?.({ type: 'compact:flushed', request, ok: !!p, ...(p || { reason: saying === 'long' ? 'long' : 'save' }), ...(p && p.html === openingProjection && { matchesOpening: true }) });
     };
     const setView = async (full, { save: persist = false, from = null } = {}) => {
@@ -2045,7 +2041,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     }
     await load();
     loaded = true;
-    projectSoon();
+    projectSoon(true);
     view.setProps({ editable: editable || (() => true) });
 
     current = parked ? (typeof parked.kind === 'function' ? parked : null) : api;

@@ -31,7 +31,7 @@ const flushCtx = ({ save, project, capped = false }) => {
   const el = (cls = '') => ({ inert: false, textContent: '', title: '', dataset: {}, children: [], classList: { contains: (c) => cls.split(' ').includes(c) }, toggleAttribute(n, on) { this[n] = on; }, focus() { this.focused = (this.focused || 0) + 1; }, getClientRects: () => [1] });
   const bar = el('gw-bar'), body = el(), full = el('gp-full');
   const ctx = vm.createContext({ view, parked: null, compact: true, loaded: true, holding: false, switching: null, flushing: null, projecting: false,
-    root: { inert: false }, boxEl: { children: [body, bar] }, host: { say: (m) => messages.push(m) }, save, project, inUltra: null, openingProjection: null, setView() {}, queueMicrotask,
+    root: { inert: false }, boxEl: { children: [body, bar] }, host: { say: (m) => messages.push(m) }, save, project, openingProjection: null, setView() {}, queueMicrotask,
     h: () => el(), t: (k, v) => I.t(k, v, 'en'), switches: [full], PA, capped });
   vm.runInContext(`${NOT_SAVED}\n${source.slice(source.indexOf('    const said = boxEl ?'), start)}\nglobalThis.begin = flush; globalThis.end = resume; globalThis.line = () => said; globalThis.soon = projectSoon;`, ctx);
   bar.children = [ctx.line(), full];
