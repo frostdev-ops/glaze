@@ -34,6 +34,14 @@ const GZ_SIDEBAR_KINDS = [['dashboard', 'Dashboard'], ['course', 'Course home'],
 // Each LMS's own hosts, Glaze's from the start: the manifest's matches, on https with no port.
 const GZ_BUILT_IN = (kind, u) => u.protocol === 'https:' && !u.port && !!{ canvas: /(^|\.)instructure\.com$/, moodle: /(^|\.)moodlecloud\.com$/, ultra: /\.blackboard\.com$/ }[kind]?.test(u.hostname);
 
+const GZ_ULTRA_HINT = 'gz-ultra-hint';
+const GZ_ULTRA_HINT_FRESH = (days) => {
+  try {
+    const at = Number(localStorage.getItem(GZ_ULTRA_HINT)), age = Date.now() - at;
+    return at > 0 && age >= 0 && age < days * 864e5;
+  } catch { return false; }
+};
+
 // A setting of settings (writer.autocorrect): its defaults, and its spec as the rule.
 const GZ_GROUP = (spec) => [Object.fromEntries(Object.entries(spec).map(([k, [d]]) => [k, d])), spec];
 

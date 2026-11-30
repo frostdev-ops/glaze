@@ -34,22 +34,41 @@
     document.addEventListener('DOMContentLoaded', look);
     look();
   });
-  // The all-host Ultra entry can also encounter spoofed Canvas/Moodle markup. Gate the detected kind, not just Ultra.
-  const yes = (list) => Array.isArray(list) && list.includes(site === 'ultra' ? location.origin : `${location.origin}/*`);
+  // Gate the LMS found in the head.
+  const ultra = site === 'ultra';
+  const yes = (list) => Array.isArray(list) && list.includes(ultra ? location.origin : `${location.origin}/*`);
   const known = GZ_BUILT_IN(site, location) || location.protocol === 'http:' && await chrome.runtime.sendMessage({ type: 'glaze:local', kind: site }).catch(() => false);
+  let settings = GZ_DEFAULTS, settingsKnown = false;
+  let notUltra = false;
+  let canHint = ultra && !known && location.protocol === 'https:';
+  const topFrame = window.top === window;
+  const hint = (on) => {
+    if (on && !topFrame) return;
+    try {
+      if (!on || notUltra) localStorage.removeItem(GZ_ULTRA_HINT);
+      else if (!GZ_ULTRA_HINT_FRESH(1)) localStorage.setItem(GZ_ULTRA_HINT, Date.now());
+    } catch { /* refused */ }
+  };
+  if (canHint) try {
+    chrome.storage.onChanged.addListener((c, area) => {
+      if (area !== 'local' || !c.ultra) return;
+      canHint = yes(c.ultra.newValue);
+      if (!canHint || settingsKnown) hint(canHint && settings.enabled);
+    });
+  } catch { canHint = false; hint(false); }
   if (site && !isPreview && !known
     && !await new Promise((res) => { try { chrome.storage.local.get(site, (r) => res(yes(r?.[site]))); } catch { res(false); } })) {
     globalThis.GZ_SITE_ULTRA?.sheets?.splice(0).forEach((l) => l.remove());
-    if (window.top === window) try { chrome.runtime.sendMessage(site).catch(() => {}); } catch { /* reloaded */ }
+    if (canHint) hint(false);
+    if (topFrame) try { chrome.runtime.sendMessage(site).catch(() => {}); } catch { /* reloaded */ }
     await new Promise((res) => { try { chrome.storage.onChanged.addListener(function on(c, area) {
       if (area === 'local' && yes(c[site]?.newValue)) { chrome.storage.onChanged.removeListener?.(on); res(); }
     }); } catch { /* reloaded: stays out */ } });
   }
-  if (site !== 'ultra') globalThis.GZ_SITE_ULTRA?.sheets?.forEach((l) => l.remove());
+  if (!ultra) globalThis.GZ_SITE_ULTRA?.sheets?.forEach((l) => l.remove());
   if (!site) return;
   // Glaze's toolbar icon for this tab, and the guard for its crossfades in this frame (background/background.js).
   if (!isPreview) try { chrome.runtime.sendMessage({ type: 'glaze:here' }).catch(() => {}); } catch { /* reloaded */ }
-  const ultra = site === 'ultra';
   const moodle = site === 'moodle';
 
   const C = GZ_COLOR;
@@ -60,12 +79,9 @@
   // Gradients mixed in OKLab keep their midpoints bright instead of going grey (Chrome 111, Firefox 127).
   const OKLAB = CSS.supports('background-image', 'linear-gradient(in oklab, red, blue)') ? 'oklab' : '';
   const calmMQ = matchMedia('(prefers-reduced-motion: reduce)');
-  let settings = GZ_DEFAULTS;
-  let settingsKnown = false;
   let links = [];
   let observer = null;
   let timer = 0;
-  let notUltra = false; // the page isn't the site its address says (Ultra or Canvas): stays off
   let darkTheme = true;
   let accentInk = null; // dark text Glaze itself puts on accent fills; the sweep leaves it alone
   let enhanced = {};
@@ -95,7 +111,6 @@
   }
 
   // Share startup reads, with changes applied before any waiting consumer runs. Later reads go to storage.
-  const topFrame = window.top === window;
   const FIRST = ['freshDefaults', 'courseSlots', 'seenCourses', ...solo ? ['mods'] : [], ...topFrame ? [`dueWeek:${location.origin}`] : [],
     ...ultra && topFrame ? [`seenCoursesAt ${location.origin}`, 'widgetLayout'] : [], ...ultra && solo ? ['seenGrades', 'seenContent'] : []];
   let first = null;
@@ -1631,7 +1646,12 @@
     applySettings();
     onBody(async () => {
       if (!links.length) return;
-      if (!(ultra ? isUltra() : isCanvas())) { disable(); notUltra = true; return; }
+      if (!(ultra ? isUltra() : isCanvas())) {
+        notUltra = true;
+        if (canHint && topFrame) hint(false);
+        disable();
+        return;
+      }
       // The sweep fetches, records and registers the site: not on defaults.
       await ready;
       // The site's part still on its way: the theme is on already, and so is the background (its answer may never come); the
@@ -1687,10 +1707,7 @@
   // New palettes and Looks crossfade in (core/motion.js, where loaded).
   const swap = (f) => (globalThis.GZ_MOTION?.swap || ((g) => g()))(f);
 
-  // ---- the site's own part -------------------------------------------------------------------------
-  // content-ultra.js or content-canvas.js is given what it needs from here (I; live state through getters), and puts
-  // its own over X. A page that hasn't it (its host was registered for Moodle) asks for it, and the theme doesn't wait:
-  // only the sweep and the extras do (enable). Without it, the theme stays on.
+  // First paint and its hint can precede the site's part. The sweep waits for it.
   const I = { C, html, isPreview, solo, tabFrame, need, t, locale, api, capi, canvasCourseKey, canvasCourseId, courseId, celebrate, markDue, drawProgress, cardBadge, KIND,
     cardsInView, inView, tagCards, tagExtras, courseSlots, courseColors, varText, CARD, dueLabelled, setVar, setAttr, stored,
     setCourseList: (all) => { courseList = all; X.paintCourses(); syncCourseMenu(); reapply(); },
@@ -1783,9 +1800,8 @@
   try { const kept = sessionStorage.getItem(KEPT); if (kept) settings = GZ_SANITIZE(JSON.parse(kept)); } catch { /* none */ }
   // Keep quizzes light: no Glaze on a quiz being taken or a tool's page (New Quizzes; seen once the body is in).
   const on = (s) => s.enabled && (ultra || !s.enhance.quizLight || !(/\/quizzes\/\d+\/(take|history)(\/|$)|\/external_tools\//.test(location.pathname) || document.getElementById('tool_content')));
-  // Theme on before storage answers: most people leave it on, and this way the first paint is
-  // already themed. If it turns out to be off, it comes straight back off.
   const ready = load().then((s) => {
+    if (canHint) hint(s.enabled);
     settingsKnown = true;
     settings = s;
     tidyDrafts();
@@ -1856,6 +1872,7 @@
     if (isPreview || !(area === 'local' && (changes.freshDefaults || changes.lookCatalog)) && (area !== 'sync' || !Object.keys(changes).some((k) => SETTING_KEYS.includes(k) || k in GZ_SPEC))) return;
     const looksBefore = JSON.stringify(looks);
     load(changes, area).then((s) => {
+      if (canHint) hint(s.enabled);
       const was = settings.enabled && links.length > 0;
       // A write that leaves the settings as they were (this tab's own save, coming back) repaints nothing.
       const same = settingsKnown && JSON.stringify(s) === JSON.stringify(settings) && JSON.stringify(looks) === looksBefore;

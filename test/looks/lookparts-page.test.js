@@ -314,7 +314,7 @@ test('a plain palette code offer clears the previous Look parts', () => {
 const RULE = (n) => ({ p: 'ultra.course-card.title', do: 'label', t: `r${n}` });
 const loaders = async ({ lookX, mods = ['abcdefghijklmnop'], runtimes = false, enabled = true, top = true, isPreview = false } = {}) => {
   const reads = [], asked = [], messages = [];
-  const ctx = vm.createContext({ lookX, solo: true, isPreview, settings: { enabled }, ready: Promise.resolve(), window: {},
+  const ctx = vm.createContext({ lookX, solo: true, isPreview, canHint: false, settings: { enabled }, ready: Promise.resolve(), window: {},
     on: (s) => s.enabled, local: (f) => f({ get: (_, cb) => setImmediate(() => cb({ mods })) }),
     need: async (file) => { asked.push(file); ctx.GZ_XPARTS_PAGE ||= { read: () => reads.push('read') }; },
     chrome: { runtime: { sendMessage: async (m) => { messages.push(m); return {}; } }, storage: { onChanged: { addListener: (f) => { ctx.changed = f; } } } },

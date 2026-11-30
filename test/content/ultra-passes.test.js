@@ -11,13 +11,13 @@ const settle = async (n = 10) => { for (let i = 0; i < n; i++) await new Promise
 test('a failed startup read still completes consumers when the direct fallback throws', async () => {
   const source = read('content/content.js');
   let gets = 0, answered = false;
-  const c = vm.createContext({ window: {}, solo: true, ultra: true, isPreview: false, location: { origin: 'https://school.test' },
+  const c = vm.createContext({ window: {}, solo: true, ultra: true, topFrame: true, isPreview: false, location: { origin: 'https://school.test' },
     chrome: { runtime: {}, storage: { local: { get: (_, cb) => {
       if (++gets > 1) throw new Error('Extension context invalidated');
       c.chrome.runtime.lastError = { message: 'read failed' }; cb({}); delete c.chrome.runtime.lastError;
     } }, onChanged: { addListener() {} } } } });
   c.window.top = c.window;
-  const stored = vm.runInContext(`${source.slice(source.indexOf('  const topFrame ='), source.indexOf('  // ---- long tail'))}\nstored;`, c);
+  const stored = vm.runInContext(`${source.slice(source.indexOf('  const FIRST = ['), source.indexOf('  // ---- long tail'))}\nstored;`, c);
   stored('freshDefaults', () => { answered = true; });
   await settle();
   assert.equal(answered, true, 'settings readiness must settle even after extension reload');

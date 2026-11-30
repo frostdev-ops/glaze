@@ -721,8 +721,8 @@ class Node {
   append(...n) { this.kids.push(...n); } appendChild(n) { this.kids.push(n); return n; } before() {} after() {} remove() { this.removed = true; }
   getBoundingClientRect() { return { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 }; } getClientRects() { return []; }
 }
-const ultraPage = ({ origin = 'https://evil.test', local = {}, frame = false, kind = 'ultra', localHeld = false } = {}) => {
-  const sent = [], swept = [], fetched = [], writes = [], storeListeners = [];
+const ultraPage = ({ origin = 'https://evil.test', local = {}, sync = {}, frame = false, kind = 'ultra', localHeld = false, hint, readApproval, readSettings, latePart = false } = {}) => {
+  const sent = [], swept = [], fetched = [], writes = [], storeListeners = [], hints = new Map(hint === undefined ? [] : [['gz-ultra-hint', hint]]);
   const html = new Node('html'); html.lang = 'en';
   const selector = kind === 'ultra' ? 'base[href*="/ultra/"]' : kind === 'moodle' ? 'meta[name="keywords"][content^="moodle,"]' : 'link[rel~="stylesheet"][href*="/dist/brandable_css/"]';
   const head = new Node('head'); head.querySelector = (sel) => (sel.includes(selector) ? { matches: (s) => s === selector } : null);
@@ -742,26 +742,39 @@ const ultraPage = ({ origin = 'https://evil.test', local = {}, frame = false, ki
     IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
     addEventListener() {}, removeEventListener() {}, postMessage() {}, open() {},
     setTimeout: () => 1, clearTimeout() {}, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
-    performance: { now: () => 0 }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, innerHeight: 900, innerWidth: 1400,
+    performance: { now: () => 0 }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    localStorage: { getItem: (k) => (hints.has(k) ? hints.get(k) : null), setItem: (k, v) => hints.set(k, String(v)), removeItem: (k) => hints.delete(k) }, innerHeight: 900, innerWidth: 1400,
     fetch: (url) => { fetched.push(String(url)); return Promise.resolve({ ok: true, url: origin, json: () => Promise.resolve({}), text: () => Promise.resolve(''), headers: { get: () => null } }); },
     chrome: {
       runtime: { id: ID, getURL: (p) => `chrome-extension://${ID}/${p}`, lastError: undefined, sendMessage: (m) => { sent.push(m); return Promise.resolve(m?.type === 'glaze:local' ? localHeld : { ok: false }); } },
       storage: {
-        sync: { get: (k, cb) => cb({}) },
-        local: { get: (k, cb) => (cb ? cb(structuredClone(local)) : Promise.resolve(structuredClone(local))), set: (o, cb) => { writes.push(o); cb?.(); return Promise.resolve(); }, remove: (k, cb) => { cb?.(); return Promise.resolve(); } },
+        sync: { get: (k, cb) => readSettings ? readSettings(cb) : cb(structuredClone(sync)) },
+        local: { get: (k, cb) => {
+          if (k === 'ultra' && readApproval) return readApproval(cb);
+          return cb ? cb(structuredClone(local)) : Promise.resolve(structuredClone(local));
+        }, set: (o, cb) => { writes.push(o); cb?.(); return Promise.resolve(); }, remove: (k, cb) => { cb?.(); return Promise.resolve(); } },
         onChanged: { addListener: (f) => storeListeners.push(f), removeListener: (f) => storeListeners.splice(storeListeners.indexOf(f), 1) },
       },
     },
   });
   c.window = c; c.top = frame ? {} : c; c.globalThis = c;
-  for (const f of ['core/color.js', 'core/i18n.js', 'core/page.js', 'planner/grades.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'navigation/nav.js', 'content/content-ultra.js']) vm.runInContext(read(f), c, { filename: f });
+  const run = (f) => vm.runInContext(read(f), c, { filename: f });
+  for (const f of ['core/color.js', 'core/i18n.js', 'core/page.js', 'planner/grades.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js']) run(f);
+  const injectPart = () => { run('navigation/nav.js'); run('content/content-ultra.js'); };
+  let finishPart;
+  if (latePart) {
+    const send = c.chrome.runtime.sendMessage;
+    c.chrome.runtime.sendMessage = (m) => m?.type === 'glaze:load' && m.files.includes('content/content-ultra.js')
+      ? new Promise((resolve) => { finishPart = () => { injectPart(); resolve({ ok: true }); }; }) : send(m);
+  } else injectPart();
   // content-ultra.js's early sheets, as it puts them in before <body> (here, after: the test puts them in by hand).
   const early = ['content/theme.css', 'content/motion.css', 'content/extras.css', 'core/page/apps.css'].map((f) => Object.assign(new Node('link'), { href: `chrome-extension://${ID}/${f}` }));
-  c.GZ_SITE_ULTRA.sheets = [...early];
+  if (!latePart) c.GZ_SITE_ULTRA.sheets = [...early];
   vm.runInContext(read('content/content.js'), c, { filename: 'content/content.js' });
   const sheets = () => head.kids.map((l) => String(l.href || '').split('/').pop()).filter((f) => f.endsWith('.css'));
-  const approve = (list) => { for (const f of [...storeListeners]) f({ ultra: { newValue: list } }, 'local'); };
-  return { c, sent, swept, fetched, writes, sheets, early, approve };
+  const change = (edits, area) => { for (const f of [...storeListeners]) f(edits, area); };
+  const approve = (list) => { local.ultra = list; change({ ultra: { newValue: list } }, 'local'); };
+  return { c, sent, swept, fetched, writes, sheets, early, approve, change, hints, hint: () => hints.get('gz-ultra-hint') ?? null, finishPart: () => finishPart() };
 };
 
 test('CORE-2: Ultra on a site the student hasn\'t approved stays out (no theme, sweep, API, records, report) and asks once, from its top frame', async () => {
@@ -787,6 +800,43 @@ test('CORE-2: Ultra on a site the student hasn\'t approved stays out (no theme, 
   assert.deepEqual(frame.sent, [], 'a frame waits without asking');
 });
 
+test('first-paint hint: a school\'s own host writes it when Glaze themes it, and drops it when it is off, unapproved or removed', async () => {
+  const school = 'https://bb.school.edu', fresh = () => Math.abs(Number(p.hint()) - Date.now()) < 60000;
+  // Approved before and on: themed, so the next new tab can arm its sheets at document_start.
+  let p = ultraPage({ origin: school, local: { ultra: [school] } });
+  await settle();
+  assert.ok(p.sheets().includes('theme.css') && fresh(), 'themed, hinted');
+  // Removed while the tab is open: the next new tab must get no sheet.
+  p.approve(['https://other.test']);
+  assert.equal(p.hint(), null, 'the approved list no longer holds this site');
+  // Another site\'s change leaves a hint be.
+  p = ultraPage({ origin: school, local: { ultra: [school] } }); await settle();
+  p.approve([school, 'https://other.test']);
+  assert.ok(fresh(), 'still approved');
+  // Glaze off: the page is left alone and the hint goes.
+  p = ultraPage({ origin: school, local: { ultra: [school] }, sync: { enabled: false }, hint: String(Date.now() - 3600e3) });
+  await settle();
+  assert.ok(p.early.every((l) => l.removed), 'off: its early sheets go');
+  assert.equal(p.hint(), null, 'off: no hint');
+  // Not approved: asks, drops a hint a removal left behind, and starts (and hints) only once approved.
+  p = ultraPage({ origin: school, hint: String(Date.now() - 3600e3) });
+  await settle();
+  assert.deepEqual(p.sheets(), [], 'not approved: no theme');
+  assert.equal(p.hint(), null, 'not approved: no hint');
+  p.approve([school]);
+  await settle();
+  assert.ok(p.sheets().includes('theme.css') && fresh(), 'approved: themed and hinted');
+  // Blackboard\'s own hosts arm without it, so they never write one.
+  p = ultraPage({ origin: 'https://school.blackboard.com' });
+  await settle();
+  assert.ok(p.sheets().includes('theme.css'));
+  assert.equal(p.hint(), null);
+  // A frame of the page leaves it to the top frame.
+  p = ultraPage({ origin: school, local: { ultra: [school] }, frame: true });
+  await settle();
+  assert.equal(p.hint(), null, 'a frame writes none');
+});
+
 test('CORE-2: Ultra on Blackboard\'s own host, or on a site approved before, starts at once without asking', async () => {
   for (const p of [ultraPage({ origin: 'https://school.blackboard.com' }), ultraPage({ origin: 'https://bb.school.edu', local: { ultra: ['https://bb.school.edu'] } })]) {
     await settle();
@@ -794,6 +844,169 @@ test('CORE-2: Ultra on Blackboard\'s own host, or on a site approved before, sta
     assert.equal(p.swept.length, 1);
     assert.ok(!p.sent.includes('ultra'));
   }
+});
+
+test('Canvas and Moodle detected by the Ultra entry leave the origin\'s Ultra hint alone', async () => {
+  const origin = 'https://lms.school.edu', hint = String(Date.now() - 3600e3);
+  for (const kind of ['canvas', 'moodle']) {
+    const local = { [kind]: [origin + '/*'], ultra: [origin] };
+    const enabled = ultraPage({ origin, kind, local });
+    await settle();
+    assert.equal(enabled.hint(), null, kind + ' settings must not create an Ultra hint');
+
+    const shared = ultraPage({ origin, kind, local, hint });
+    await settle();
+    shared.approve([origin, 'https://other.edu']);
+    assert.equal(shared.hint(), hint, kind + ' must not interpret Ultra approval as a URL pattern');
+
+    const waiting = ultraPage({ origin, kind, local: { ultra: [origin] }, hint });
+    await settle();
+    assert.equal(waiting.hint(), hint, kind + ' needs its own approval on this origin');
+  }
+});
+
+test('a built-in Ultra host never modifies the page\'s hint key', async () => {
+  const hint = 'page-owned', origin = 'https://school.blackboard.com';
+  const p = ultraPage({ origin, hint, sync: { enabled: false } });
+  await settle();
+  assert.equal(p.hint(), hint);
+  p.approve([]);
+  assert.equal(p.hint(), hint);
+});
+
+test('an approved Ultra settings read checks the hint once and renews it after a day', async () => {
+  const origin = 'https://bb.school.edu', now = Date.now(), day = 864e5;
+  for (const [hint, renew] of [[String(now - 3600e3), false], [String(now - day), true], ['junk', true], [String(now + day), true]]) {
+    const p = ultraPage({ origin, local: { ultra: [origin] }, hint });
+    const storage = p.c.localStorage, get = storage.getItem;
+    let reads = 0;
+    storage.getItem = (key) => { if (key === 'gz-ultra-hint') reads++; return get(key); };
+    await settle();
+    assert.equal(reads, 1);
+    if (renew) assert.ok(Number(p.hint()) >= now && Number(p.hint()) <= Date.now(), hint);
+    else assert.equal(p.hint(), hint);
+  }
+});
+
+test('refused origin storage leaves Ultra theming, disabling and approval removal usable', async () => {
+  const origin = 'https://bb.school.edu', p = ultraPage({ origin, local: { ultra: [origin] } });
+  Object.defineProperty(p.c, 'localStorage', { get() { throw Error('SecurityError'); } });
+  await settle();
+  assert.ok(p.sheets().includes('theme.css'));
+  p.change({ enabled: { newValue: false } }, 'sync');
+  await settle();
+  assert.ok(p.early.every((l) => l.removed));
+  p.approve([]);
+});
+
+test('revoking Ultra approval wins over later settings loads until the origin is approved again', async () => {
+  const origin = 'https://bb.school.edu', p = ultraPage({ origin, local: { ultra: [origin] } });
+  await settle();
+  p.approve([]);
+  p.change({ freshDefaults: { newValue: { fresh: true } } }, 'local');
+  await settle();
+  assert.equal(p.hint(), null, 'a settings refresh cannot restore the removed hint');
+  p.approve([origin]);
+  await settle();
+  assert.ok(p.hint(), 'the approved, enabled page can hint again');
+  p.change({ enabled: { newValue: false } }, 'sync');
+  await settle();
+  assert.equal(p.hint(), null);
+  p.approve([]);
+  p.approve([origin]);
+  assert.equal(p.hint(), null, 'approval alone cannot restore a disabled theme');
+});
+
+test('revocation during startup wins over pending approval and settings snapshots', async () => {
+  const origin = 'https://bb.school.edu';
+  for (const pending of ['readApproval', 'readSettings']) {
+    let resume;
+    const p = ultraPage({ origin, local: { ultra: [origin] }, hint: String(Date.now()), [pending]: (cb) => { resume = cb; } });
+    await settle();
+    p.approve([]);
+    resume(pending === 'readApproval' ? { ultra: [origin] } : { enabled: true });
+    await settle();
+    assert.equal(p.hint(), null, pending);
+  }
+});
+
+test('losing the extension context during detection still clears provisional Ultra sheets and its hint', async () => {
+  const p = ultraPage({ hint: String(Date.now()) });
+  const invalid = () => { throw Error('Extension context invalidated'); };
+  p.c.chrome.storage.local.get = invalid;
+  p.c.chrome.storage.onChanged.addListener = invalid;
+  await settle();
+  assert.ok(p.early.every((sheet) => sheet.removed));
+  assert.equal(p.hint(), null);
+});
+
+test('Ultra detected by another LMS entry keeps its hint when its own part loads late', async () => {
+  const origin = 'https://lms.school.edu', local = { ultra: [origin] };
+  const p = ultraPage({ origin, local, latePart: true });
+  await settle();
+  assert.ok(p.sheets().includes('theme.css'));
+  assert.ok(p.hint(), 'a themed tab can open another Ultra tab while the site part is still pending');
+  p.finishPart();
+  await settle();
+  assert.ok(p.hint(), 'the first confirmed theme can arm the next tab');
+});
+
+test('an Ultra page can clear its hint while its part is absent', async () => {
+  const origin = 'https://lms.school.edu', hint = String(Date.now());
+  for (const local of [{}, { ultra: [origin] }]) {
+    const p = ultraPage({ origin, local, sync: { enabled: false }, hint, latePart: true });
+    await settle();
+    assert.equal(p.hint(), null, 'unapproved or disabled during startup');
+  }
+  const p = ultraPage({ origin, local: { ultra: [origin] }, hint, latePart: true });
+  await settle();
+  p.approve([]);
+  assert.equal(p.hint(), null, 'approval removed before the part arrives');
+  p.finishPart();
+  await settle();
+  assert.equal(p.hint(), null, 'the late part cannot undo revocation');
+});
+
+test('a provisional Ultra page that rejects its theme also loses the hint', async () => {
+  const origin = 'https://bb.school.edu';
+  let approveRead;
+  const p = ultraPage({ origin, hint: String(Date.now()), readApproval: (reply) => { approveRead = reply; } });
+  await settle();
+  // The head matched at document_start. Its marker is gone by the theme's body check.
+  p.c.document.head.querySelector = () => null;
+  approveRead({ ultra: [origin] });
+  await settle();
+  assert.ok(p.early.every((sheet) => sheet.removed));
+  assert.equal(p.hint(), null);
+  p.change({ enabled: { newValue: true } }, 'sync');
+  await settle();
+  assert.equal(p.hint(), null, 'the settings read must respect the rejected theme');
+});
+
+test('a late body check clears an already confirmed first-paint hint', async () => {
+  const origin = 'https://bb.school.edu', p = ultraPage({ origin, local: { ultra: [origin] } });
+  const doc = p.c.document, body = doc.body, listeners = [];
+  doc.body = null;
+  doc.addEventListener = (event, fn) => { if (event === 'DOMContentLoaded') listeners.push(fn); };
+  await settle();
+  assert.ok(p.hint());
+  doc.head.querySelector = () => null;
+  doc.body = body;
+  for (const fn of listeners) await fn();
+  assert.ok(p.early.every((sheet) => sheet.removed));
+  assert.equal(p.hint(), null);
+});
+
+test('a frame rejecting its provisional theme preserves the top page\'s hint', async () => {
+  const origin = 'https://bb.school.edu', hint = String(Date.now() - 1000);
+  let reply;
+  const p = ultraPage({ origin, hint, frame: true, readApproval: (cb) => { reply = cb; } });
+  await settle();
+  p.c.document.head.querySelector = () => null;
+  reply({ ultra: [origin] });
+  await settle();
+  assert.ok(p.early.every((sheet) => sheet.removed));
+  assert.equal(p.hint(), hint);
 });
 
 // A local Canvas or Moodle (http on localhost or 127.0.0.1) has content.js only where Glaze holds that host, and the worker
