@@ -86,6 +86,27 @@ test('a kind handoff stops a queued compact projection and a pending flush', asy
   assert.ok(!b.messages.some((m) => m.ok === true), 'a flush cannot submit the outgoing paper after a handoff');
 });
 
+for (const saved of [false, true]) test(`a paper replaced ${saved ? 'while the footer waits' : 'during the save'} cancels the old action and projects the replacement`, async () => {
+  let finish;
+  const f = flushCtx({ save: () => new Promise((resolve) => { finish = resolve; }), project: (doc) => doc.projection });
+  f.view.state.doc.projection = PROJECTED;
+  const pending = f.ctx.begin('held', 'submit');
+  if (saved) { finish({}); await pending; }
+  const replacement = { html: '<p>New revision.</p>', text: 'New revision.', delta: [{ insert: 'New revision.\n' }] };
+  f.view.state.doc = { projection: replacement };
+  f.ctx.soon(); // a stored revision replaced the editor state while typing was held
+  if (!saved) { finish({}); await pending; }
+  const cancellation = f.messages.at(-1);
+  assert.equal(cancellation?.reason, 'page');
+  f.ctx.end(cancellation.request, 'page');
+  await new Promise(setImmediate);
+  assert.deepEqual(f.messages.slice(-2).map((m) => [m.type, m.ok, m.html]), [
+    ['compact:flushed', false, undefined], ['change', undefined, replacement.html],
+  ]);
+  assert.equal(f.view.props.editable(), true);
+  assert.equal(f.line.textContent, 'The attempt page changed. Nothing was submitted.');
+});
+
 test('restoring a file version mounts its viewer before touching the paper document', async () => {
   let mounted = false;
   const begin = source.indexOf('    const restore = async (id) => {'), end = source.indexOf('    const open2 = ', begin);

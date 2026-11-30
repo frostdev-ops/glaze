@@ -386,6 +386,20 @@ for (const [label, selector] of [['Submit', SUBMIT], ['Save and Close', SAVE]]) 
   });
 }
 
+test('a replacement paper cancels a verified snapshot while the native button waits to enable', async () => {
+  const { c, press } = await attempt(false), button = c.doc.querySelector(SUBMIT);
+  c.emit({ type: 'view', full: false });
+  press(SUBMIT);
+  button.disabled = true;
+  const { request } = flushes(c.ports[0])[0];
+  c.emit({ type: 'compact:flushed', request, ...ok });
+  c.emit({ type: 'compact:flushed', request, ok: false, reason: 'page' });
+  button.disabled = false;
+  c.tick(100);
+  assert.equal(c.clicks.length, 0);
+  assert.deepEqual({ ...c.ports[0].sent.at(-1) }, { type: 'compact:resume', request, reason: 'page' });
+});
+
 for (const [label, beforeSave, afterSave, reason] of [['enable deadline', 0, 15001, 'submit'], ['flush deadline', 59000, 1001, 'save']]) {
   test(`compact: an enabled Submit cannot beat its throttled ${label}`, async () => {
     const { c, press } = await attempt(false), b = c.doc.querySelector(SUBMIT);
