@@ -16,7 +16,7 @@ class El {
     this.classList = { contains: () => false, add() {}, remove() {}, toggle() {} }; }
   get children() { return this.kids; }
   get isConnected() { let e = this; while (e.parentElement) e = e.parentElement; return !!e.root; }
-  get className() { return this.attrs.get('class') || ''; }
+  get className() { return this.attrs.get('class') || ''; } set className(v) { this.attrs.set('class', String(v)); }
   all() { return this.kids.flatMap((k) => [k, ...k.all()]); }
   setAttribute(k, v) { this.attrs.set(k, String(v)); } getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
   hasAttribute(k) { return this.attrs.has(k); } removeAttribute(k) { this.attrs.delete(k); } toggleAttribute(k, on) { if (on) this.attrs.set(k, ''); else this.attrs.delete(k); }
@@ -29,7 +29,8 @@ class El {
 
 // `site` 'ultra' (a Blackboard host, its body in) or 'canvas' (an Instructure host, still parsing its head until dcl()).
 // `answer(m)`: the worker's reply to a glaze:load; held (never answered) unless given.
-const boot = async ({ site = 'ultra', frame = '', missingPart = false, pathname = site === 'ultra' ? '/ultra/course' : '/', answer = () => new Promise(() => {}) } = {}) => {
+const boot = async ({ site = 'ultra', frame = '', bodyReady = site === 'ultra', missingPart = false, pathname = site === 'ultra' ? '/ultra/course' : '/',
+  fetch = () => Promise.reject(new Error('offline')), answer = () => new Promise(() => {}) } = {}) => {
   let now = 0;
   const timers = [], loads = [], changed = [], listeners = {}, errors = [];
   const html = new El('html'); html.lang = 'en'; html.root = true;
@@ -51,7 +52,7 @@ const boot = async ({ site = 'ultra', frame = '', missingPart = false, pathname 
     html.append(body); document.body = body; document.readyState = 'interactive';
     for (const f of listeners.DOMContentLoaded?.splice(0) || []) f({ type: 'DOMContentLoaded' });
   };
-  if (site === 'ultra') dcl();
+  if (bodyReady) dcl();
   const local = { get: (k, cb) => (cb ? cb({}) : Promise.resolve({})), set: (o, cb) => { cb?.(); return Promise.resolve(); }, remove: (k, cb) => { cb?.(); return Promise.resolve(); } };
   const location = { protocol: 'https:', origin, host: origin.slice(8), hostname: origin.slice(8), pathname, href: `${origin}${pathname}`, search: '', hash: '' };
   const c = vm.createContext({ document, console, Intl, URL, URLSearchParams, TextEncoder, structuredClone, crypto: require('node:crypto').webcrypto, location,
@@ -60,11 +61,11 @@ const boot = async ({ site = 'ultra', frame = '', missingPart = false, pathname 
     CSS: { supports: () => false, escape: (s) => s }, matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {},
     MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } },
     IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, PerformanceObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
-    addEventListener() {}, removeEventListener() {}, postMessage() {}, open() {},
+    addEventListener() {}, removeEventListener() {}, dispatchEvent: () => true, Event: class { constructor(type) { this.type = type; } }, postMessage() {}, open() {},
     setTimeout: (f, ms = 0) => { timers.push({ f, at: now + ms }); return timers.length; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     performance: { now: () => now }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, innerHeight: 900, innerWidth: 1400,
-    fetch: () => Promise.reject(new Error('offline')),
-    chrome: { runtime: { id: 'glaze', getURL: (p) => `chrome-extension://glaze/${p}`, lastError: undefined, getManifest: () => ({}),
+    fetch,
+    chrome: { runtime: { id: 'glaze', getURL: (p) => `chrome-extension://glaze/${p}`, lastError: undefined, getManifest: () => ({}), onMessage: { addListener() {}, removeListener() {} },
       sendMessage: (m) => { if (m?.type === 'glaze:load') { loads.push({ files: [...m.files], body: !!document.body }); return Promise.resolve(answer(m, c)); } return Promise.resolve({ ok: false }); } },
       storage: { sync: { get: (k, cb) => cb({}) }, local, onChanged: { addListener: (f) => changed.push(f) } } } });
   c.window = c; c.top = frame ? {} : c; c.globalThis = c; c.name = frame;
@@ -237,9 +238,31 @@ test('a consumer whose UI initialized still recovers its failed shared library',
 });
 
 test('in a course tab\'s frame the course tabs wait for its first pass: their loaded hides the frame, and a hidden frame runs none', async () => {
-  const p = await boot({ frame: 'gz-ctab:standby', pathname: '/ultra/profile' });
+  const p = await boot({ frame: 'gz-ctab:standby', pathname: '/ultra/profile', bodyReady: false });
   await p.wait(1000);
   const files = asked(p.loads);
   assert.ok(files.includes('core/page/widgets.js'), `the first wave ran (${JSON.stringify(p.loads.map((l) => l.files))})`);
   assert.ok(!files.includes('navigation/page/coursetabs.js'), `no course tabs in the frame's first wave (${JSON.stringify(p.loads.map((l) => l.files))})`);
+});
+
+test('a quiet Ultra standby reports its account after its body and settings are ready', async () => {
+  const messages = [];
+  const p = await boot({
+    frame: 'gz-ctab:standby', pathname: '/ultra/profile', bodyReady: false,
+    fetch: async (url) => ({ ok: true, text: async () => JSON.stringify(url.endsWith('/users/me') ? { id: '_42_1' } : {}) }),
+    answer(m, c) {
+      if (!m.files.includes('navigation/page/coursetabs.js')) return new Promise(() => {});
+      for (const file of ['navigation/coursetabs.js', 'navigation/page/coursetabs.js']) vm.runInContext(read(file), c);
+      return { ok: true };
+    },
+  });
+  p.c.top.postMessage = (message) => {
+    messages.push(message);
+    if (message.gzCtab === 'loaded') p.c.document.documentElement.setAttribute('data-gz-ctab-framed', '');
+  };
+  p.dcl();
+  await p.wait(5000);
+  assert.equal(p.c.GZ_CTX.on(), true, 'the frame started its sweep');
+  assert.ok(messages.some((m) => m.gzCtab === 'loaded'), 'the standby loaded its course tabs');
+  assert.ok(messages.some((m) => m.gzCtab === 'account' && m.uid === '_42_1'), 'the parent received the standby account');
 });
