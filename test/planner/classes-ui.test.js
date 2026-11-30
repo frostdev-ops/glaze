@@ -199,14 +199,14 @@ test('the worker: a Save held before the queue, then Delete all, then the Save: 
     set: (p) => { Object.assign(data, structuredClone(p)); return Promise.resolve(); },
     remove: (ks) => { for (const x of [].concat(ks)) delete data[x]; return Promise.resolve(); },
   };
-  const listeners = [];
+  const listeners = [], changed = [];
   const none = { addListener() {} };
   const ctx = vm.createContext({
     URL, console, setTimeout, clearTimeout, crypto,
     importScripts: (...files) => { for (const f of files) vm.runInContext(read(path.join('background', f)), ctx); },
     chrome: {
       runtime: { id: ID, getURL: (p = '') => `chrome-extension://${ID}/${p}`, getManifest: () => require('../../extension/manifest.json'), onMessage: { addListener: (f) => listeners.push(f) }, onInstalled: none, onStartup: none, onConnect: none },
-      storage: { local, sync: { get: () => Promise.resolve({}), set: () => Promise.resolve() }, onChanged: none },
+      storage: { local, sync: { get: () => Promise.resolve({}), set: () => Promise.resolve() }, onChanged: { addListener: (f) => changed.push(f) } },
       scripting: { executeScript: () => Promise.resolve([]) },
     },
   });
@@ -218,6 +218,8 @@ test('the worker: a Save held before the queue, then Delete all, then the Save: 
   const save = send({ type: 'glaze:classes', key: K, op: 'put', courses: [course], at: 150 }); // pressed before Delete all
   await settle();
   assert.equal(held.length, 1, 'the Save waits on its permission read');
+  // The site list changes meanwhile (another site approved): the worker reads it again, and the Save checks behind that read.
+  for (const f of changed) f({ canvas: { newValue: data.canvas } }, 'local');
   assert.equal((await send({ type: 'glaze:classes', key: K, op: 'clear', at: 200 })).ok, true);
   assert.deepEqual(data[K].courses, []);
   held.shift()();

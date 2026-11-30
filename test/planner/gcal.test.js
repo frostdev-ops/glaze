@@ -851,7 +851,7 @@ withMock('Ultra pages sync too: the page composes from Ultra\'s due items, and t
   const page = { id: 'glaze', tab: { id: 5 }, frameId: 0, url: `${ULTRA}/ultra/course` };
   const send = (src, sender) => w.send({ type: 'glaze:gcal', op: 'sync', src, events: c.events, from: c.from, first: c.first, whole: true, consent: consentOf(w, src) }, sender);
   assert.deepEqual(await send(ULTRA_SRC, page), { ok: false, error: 'sender' }, 'a host Glaze has not found Ultra on');
-  w.store.local.ultra = [ULTRA]; // as the worker keeps it once content-ultra.js says Glaze found Ultra there
+  w.change('local', { ultra: [ULTRA] }); // as the worker keeps it once content-ultra.js says Glaze found Ultra there
   assert.deepEqual(await send('https://other.example.edu/_900_1', page), { ok: false, error: 'sender' }, "another site's account");
   assert.deepEqual(await send(ULTRA_SRC, { ...page, url: 'http://bb.example.edu/ultra/course' }), { ok: false, error: 'sender' }, 'not over https');
   assert.deepEqual(await send(ULTRA_SRC, { ...page, url: `${ULTRA}/webapps/login/` }), { ok: false, error: 'sender' }, 'not an Ultra page');

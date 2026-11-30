@@ -112,7 +112,7 @@ const serviceWorker = (store) => {
     importScripts: (...files) => { for (const f of files) vm.runInContext(read(path.join('background', f)), ctx); },
     chrome: {
       runtime: { id: WORKER_ID, getURL: (p = '') => `chrome-extension://${WORKER_ID}/${p}`, getManifest: () => require('../../extension/manifest.json'), onMessage: { addListener: (f) => listeners.push(f) }, onInstalled: none, onStartup: none, onConnect: none },
-      storage: { local: store.worker, sync: empty, onChanged: none },
+      storage: { local: store.worker, sync: empty, onChanged: { addListener: (f) => store.listeners.push(f) } },
       scripting: { executeScript: () => Promise.resolve([]) },
     },
   });
@@ -1708,7 +1708,7 @@ test('an Ultra page may change only its own site’s grade records, by its own i
   const at = Date.now();
   const op = (key, cid = '_101_1') => ({ type: 'glaze:whatif', op: 'grade', key, cid, c: 90, at });
   assert.deepEqual(await send(op(UKEY), from(`${UO}/ultra/courses/_101_1/grades`)), { ok: false, error: 'sender' }, 'not a site Glaze has found to be Ultra');
-  store.data.ultra = [UO];
+  await store.worker.set({ ultra: [UO] });
   assert.deepEqual(await send(op(UKEY), from(`${UO}/ultra/courses/_101_1/grades`)), { ok: true });
   assert.deepEqual(await send(op(UKEY), from(`${UO}/webapps/portal`)), { ok: false, error: 'sender' }, 'not an Ultra page');
   assert.deepEqual(await send(op(UKEY), from('http://lms.example.edu/ultra/grades')), { ok: false, error: 'sender' }, 'not https');

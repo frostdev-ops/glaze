@@ -10,7 +10,7 @@ const vm = require('node:vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../../extension', f), 'utf8');
 
 test("the worker takes a page's notes changes for its own site's index only", async () => {
-  const listeners = [];
+  const listeners = [], changed = [];
   const store = { local: {}, sync: {} };
   const area = (s) => ({ get: async (k) => Object.fromEntries([].concat(k ?? Object.keys(s)).filter((x) => x in s).map((x) => [x, structuredClone(s[x])])), set: async (v) => { Object.assign(s, structuredClone(v)); }, remove: async () => {} });
   const context = vm.createContext({
@@ -20,7 +20,7 @@ test("the worker takes a page's notes changes for its own site's index only", as
     chrome: {
       runtime: { id: 'glaze', getURL: (f = '') => `chrome-extension://x/${f}`, getManifest: () => require('../../extension/manifest.json'), onMessage: { addListener: (f) => listeners.push(f) },
         onInstalled: { addListener() {} }, onStartup: { addListener() {} }, onConnect: { addListener() {} } },
-      storage: { local: area(store.local), sync: area(store.sync), onChanged: { addListener() {} } },
+      storage: { local: area(store.local), sync: area(store.sync), onChanged: { addListener: (f) => changed.push(f) } },
     },
   });
   vm.runInContext(read('background/background.js'), context);
@@ -44,6 +44,7 @@ test("the worker takes a page's notes changes for its own site's index only", as
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(store.local, {}, 'a page reports nothing that approves its site');
   store.local.ultra = ['https://school.blackboard.test'];
+  for (const f of changed) f({ ultra: { newValue: store.local.ultra } }, 'local');
   assert.deepEqual(await send(u, page('https://unrelated.example/ultra/course')), { ok: false, error: 'sender' }, 'a site never approved');
   assert.deepEqual(await send({ ...u, key: 'notesIdx:https://unrelated.example/_5_1' }, page('https://unrelated.example/ultra/course')), { ok: false, error: 'sender' }, 'not even for its own keys');
   for (const [url, why] of [
