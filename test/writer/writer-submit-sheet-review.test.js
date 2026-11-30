@@ -2,6 +2,38 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const sheet = require('../helpers/writer-submit-sheet.cjs');
 
+test('Ultra Submit focuses the full paper without scrolling its in-flow frame', () => {
+  const p = require('../helpers/writer-submit-page.cjs')({ full: true });
+  const calls = [];
+  p.box.frame.focus = (options) => calls.push(!!options?.preventScroll);
+  p.fire(p.button(), 'click');
+  assert.deepEqual(calls, [true]);
+  assert.equal(p.sent.at(-1).type, 'submit:open');
+});
+
+test('opening and dismissing Submit keep full-paper focus from scrolling and preserve compact file focus', async () => {
+  for (const compact of [false, true]) {
+    const s = sheet(), opener = s.doc.createElement('button'), calls = [];
+    const focus = (el) => (options) => { calls.push(!!options?.preventScroll); s.doc.activeElement = el; };
+    s.doc.body.firstElementChild.append(opener);
+    opener.focus = focus(opener);
+    s.doc.activeElement = opener;
+    const create = s.doc.createElement;
+    s.doc.createElement = (tag) => {
+      const el = create(tag);
+      if (tag === 'textarea') el.focus = focus(el);
+      return el;
+    };
+    s.api.compact = () => compact;
+    const file = compact ? new File(['draft'], 'draft.docx') : null;
+    await s.ctx.GZ_WRITER_SUBMIT_SHEET.open(s.api, file);
+    assert.equal(s.doc.activeElement.id, 'gs-note');
+    s.doc.fire(s.doc.querySelector('.gs-layer'), 'keydown', { key: 'Escape' });
+    assert.equal(s.doc.activeElement, opener);
+    assert.deepEqual(calls, [!compact, !compact], 'the full sheet alone takes the window');
+  }
+});
+
 test('a full-paper Submit waiting for its context cannot open an empty attachments-only sheet after switching to compact', async () => {
   const s = sheet();
   let compact = false, context = {};
