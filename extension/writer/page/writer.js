@@ -687,7 +687,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (!f?.isConnected || box.lifted || box.focused) return;
     const hold = document.createElement('div');
     hold.setAttribute('aria-hidden', 'true');
-    hold.style.cssText = `display:block;margin:-3px;height:${f.offsetHeight}px`;
+    hold.style.cssText = `display:block;margin:-3px;height:${PAPER_HEIGHT}`;
     f.before(hold);
     box.lifted = { style: f.style.cssText, hold };
     f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;z-index:2147483647';
