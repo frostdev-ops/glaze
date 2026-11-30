@@ -8,6 +8,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '../../extension');
+const read = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const settle = async (n = 6) => { for (let i = 0; i < n; i++) await new Promise(setImmediate); };
 const FIRST = ['core/color.js', 'core/i18n.js', 'core/page.js', 'planner/grades.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js'];
 const HEAD = { ultra: 'base[href*="/ultra/"]', canvas: 'link[rel~="stylesheet"][href*="/dist/brandable_css/"]' };
@@ -42,8 +43,7 @@ class El {
   getClientRects() { return []; }
 }
 
-const page = ({ site, preload, answer, raw = {}, local: own = {}, pathname, sourceRoot = root }) => {
-  const read = (f) => fs.readFileSync(path.join(sourceRoot, f), 'utf8');
+const page = ({ site, preload, answer, raw = {}, local: own = {}, pathname }) => {
   const sent = [], held = [], swept = [], storeListeners = [];
   // An Ultra site the student said yes to (background/background.js approved): school.test is no Blackboard host of its own.
   const local = { [site]: [site === 'ultra' ? 'https://school.test' : 'https://school.test/*'], ...own };
@@ -284,10 +284,9 @@ test('Canvas reserves the course tab strip on navigation while the tab renderer 
   assert.equal(p.html.getAttribute('data-gz-ctabs'), 'above medium');
 }));
 
-test('a course-specific Look controls the surface through a Look switch in the direct Safari project', () => noUnhandled(async () => {
+test('canvas: a course\'s own Look turns the course color on <html> off and back on', () => noUnhandled(async () => {
   const key = 'canvas:https://school.test/7';
   const p = page({ site: 'canvas', preload: true, pathname: '/courses/7',
-    sourceRoot: path.join(__dirname, '../../safari/Glaze/Glaze Extension/Resources'),
     raw: { look: { surfaceTintSource: 'course', surfaceTint: 40 } },
     local: { seenCourses: { [key]: { name: 'Biology', color: '#2e86de' } } } });
   await settle();
