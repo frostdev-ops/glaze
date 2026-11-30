@@ -29,6 +29,7 @@ const Z = require('../../extension/core/zip.js');
 const XL = require('../../extension/documents/sheets/sheet-xlsx.js'), SM = require('../../extension/documents/sheets/sheet-model.js');
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const site = 'https://bb.school.test';
+const assignmentKey = 'bb.school.test|_900_1|_101_1|_7_1';
 const QUILL = { url: 'https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js', sha256: 'c675f57388d3598637c4e0f9fe154bd61dfb1c2086271f944a0bb2b9b059b074' };
 const fixture = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
 const ATTEMPT = '/ultra/courses/_101_1/assessment/_7_1/attempt/create';
@@ -111,14 +112,13 @@ const holds = (bytes, value) => {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker'), id = new URL(worker.url()).host;
     const G = require(path.join(root, 'content/defaults.js'));
     const settings = (w) => G.GZ_SANITIZE({ navbar: { on: false }, footer: false, preset: 'Frost', enhance: { ...Object.fromEntries(Object.keys(G.GZ_DEFAULTS.enhance).map((k) => [k, false])), writer: true, writerUploads: true, drafts: true }, writer: { full: false, sheets: false, pdf: false, slides: false, ...w } });
-    const reset = (w) => worker.evaluate(async ({ s, site }) => { await chrome.storage.sync.clear(); await chrome.storage.local.clear(); await chrome.storage.sync.set(s); await chrome.storage.local.set({ ultra: [site] }); }, { s: settings(w), site });
+    const reset = (w) => worker.evaluate(async ({ s, site }) => { const H = openHistory(); await H.remove(await H.keys()); await chrome.storage.sync.clear(); await chrome.storage.local.clear(); await chrome.storage.sync.set(s); await chrome.storage.local.set({ ultra: [site] }); }, { s: settings(w), site });
     await reset({ pdf: true, slides: true });
     const opts = await context.newPage(); await opts.goto(`chrome-extension://${id}/popup.html`); await env.ultraReady(opts); await opts.close();
-    const local = () => worker.evaluate(async () => chrome.storage.local.get(null));
     // A record's file bytes: from the worker's file store (documents/doc-files.js), or a record's base64 from before it.
     const bytesOf = async (rec) => Buffer.from(await worker.evaluate(async (f) => { if (typeof f === 'string') return f; let s = ''; await openDocFiles().read(f.hash, (c) => { s += GZ_DOC_FILES.b64(c); }); return s; }, rec.file), 'base64');
-    const record = async () => { const all = await local(), k = Object.keys(all).find((x) => x.startsWith('writerPaper:')); return k ? all[k] : null; };
-    const versions = async () => { const all = await local(), k = Object.keys(all).find((x) => x.startsWith('writerVersions:')); return all[k] || []; };
+    const record = () => worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k] ?? null, `writerPaper:${assignmentKey}`);
+    const versions = () => worker.evaluate((k) => openPapers().history(k), assignmentKey);
     let opens = 0;
     const open = async () => {
       const n = ++opens, p = await context.newPage();
@@ -368,9 +368,8 @@ const holds = (bytes, value) => {
     const typed = sx === '.xlsx' ? await XL.read(new Uint8Array(body)).then((wb) => [0, 1, 2].map((r) => wb.sheets[0].rows.get(r)?.get(0)?.v).join(), () => 'unreadable') : body.toString('utf8');
     check(sx === '.xlsx' && sup.length === 1 && sup[0].name === `Rivera_Essay2${sx}` && sup[0].type === XLSX && typed === 'Trial,42,58',
       `the spreadsheet's file attached once, Ultra's Submit once (${sup.map((u) => `${u.name} ${u.type} ${u.bytes.length}`).join('; ')})`);
-    vs = await versions();
-    const submittedBook = vs.find((v) => v.kind === 'sheet' && v.reason === 'submit' && v.gz);
-    const packedText = submittedBook ? require('node:zlib').gunzipSync(Buffer.from(submittedBook.gz, 'base64')).toString('utf8') : '';
+    const submittedBook = await until(async () => (await versions()).find((v) => v.kind === 'sheet' && v.reason === 'submit' && v.gz), 'the submitted workbook');
+    const packedText = require('node:zlib').gunzipSync(Buffer.from(submittedBook.gz, 'base64')).toString('utf8');
     check(/Trial/.test(packedText) && /42/.test(packedText) && /58/.test(packedText), 'the Submitted spreadsheet version contains the workbook values');
     await p.close();
 

@@ -109,9 +109,26 @@ const until = async (f, what, timeout = 15000) => {
     await opts.evaluate(async ({ k, courses }) => {
       await chrome.storage.local.set({ [k]: { tabs: courses.map(([cid, name], i) => ({ cid, name, path: `/ultra/courses/${cid}/outline`, top: 0, at: i, pin: false })) } });
     }, { k: `ctabs:${ORIGIN}:_900_1`, courses: COURSES });
-    const copies = () => opts.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).filter(([k]) => k.startsWith('ultraCopy:')).map(([k, v]) => [k, v.at]));
-    const kept = async (key, after = 0) => (await copies()).some(([k, at]) => k === key && at > after);
-    const key = (uid, kind, cid) => `ultraCopy:${ORIGIN}/${uid}/${kind}${cid ? `/${cid}` : ''}`;
+    const prefix = (uid) => `ultraCopy:${ORIGIN}/${uid}/`;
+    const key = (uid, kind, cid) => prefix(uid) + kind + (cid ? `/${cid}` : '');
+    // A duplicate visit can advance the session clock or course index while leaving the copy untouched.
+    const copyAt = (uid, kind, cid) => opts.evaluate(async ({ k, visits, index }) => {
+      const { local, session } = chrome.storage;
+      const [saved, clocks] = await Promise.all([
+        local.get(session ? [k, index] : [k, index, visits]),
+        session?.get(visits),
+      ]);
+      return saved[k] ? Math.max(saved[k].at, saved[index]?.[k] || 0, (clocks || saved)[visits]?.[k] || 0) : 0;
+    }, { k: key(uid, kind, cid), visits: prefix(uid) + 'visits', index: prefix(uid) + 'index' });
+    const kept = async (uid, kind, cid, after = 0) => (await copyAt(uid, kind, cid)) > after;
+    const copiesGone = (origin = '') => opts.evaluate(async (prefix) => {
+      for (const store of [chrome.storage.local, chrome.storage.session]) {
+        if (!store) continue;
+        const keys = store.getKeys ? await store.getKeys() : Object.keys(await store.get(null));
+        if (keys.some((k) => k.startsWith(prefix))) return false;
+      }
+      return true;
+    }, origin ? `ultraCopy:${origin}/` : 'ultraCopy:');
 
     // A visit: Glaze styles the page; with a copy expected, it shows before Ultra's view; then Ultra's view goes in.
     const visit = async (kind, { expect, cid = '' }) => {
@@ -135,7 +152,7 @@ const until = async (f, what, timeout = 15000) => {
           strip: !!document.querySelector('#gz-instant #gz-ctabs') };
       });
       if (out && expect) await page.screenshot({ path: path.join(out, `instant-${kind}-copy.png`) });
-      const saved = (await copies()).find(([k]) => k === key(who, kind, COURSE[kind] && (cid || '_101_1')))?.[1] || 0;
+      const saved = await copyAt(who, kind, COURSE[kind] && (cid || '_101_1'));
       await page.evaluate(() => window.fill());
       if (before.copy) await page.waitForSelector('#gz-instant', { state: 'detached' });
       const after = await page.evaluate(() => ({ ...window.probe, filledAt: window.filledAt, html: document.documentElement.getAttribute('data-gz-instant') }));
@@ -150,7 +167,7 @@ const until = async (f, what, timeout = 15000) => {
     for (const kind of Object.keys(PAGES)) {
       const first = await visit(kind, { expect: false });
       check(!first.v.before.copy && first.v.copyAt == null, `${kind}: a first visit shows no copy`);
-      await until(() => kept(key(who, kind)), `${kind} kept`);
+      await until(() => kept(who, kind), `${kind} kept`);
       check(true, `${kind}: kept once Ultra's view is ready`);
       await first.page.close();
       const second = await visit(kind, { expect: true });
@@ -161,7 +178,7 @@ const until = async (f, what, timeout = 15000) => {
       check(second.v.goneAt != null && second.v.html == null, `${kind}: Ultra's view replaces it`);
       check(second.v.swapShift <= 0.01, `${kind}: layout shift from the swap <= 0.01`, { swapShift: second.v.swapShift });
       check(second.v.errors.length === 0, `${kind}: no page errors`, second.v.errors);
-      await until(() => kept(key(who, kind), second.saved), `${kind} kept again`);
+      await until(() => kept(who, kind, '', second.saved), `${kind} kept again`);
       await second.page.close();
     }
 
@@ -169,12 +186,12 @@ const until = async (f, what, timeout = 15000) => {
     for (const kind of Object.keys(COURSE)) {
       const first = await visit(kind, { expect: false });
       check(!first.v.before.copy && first.v.copyAt == null, `${kind}: a first visit shows no copy`);
-      await until(() => kept(key(who, kind, '_101_1')), `${kind} kept`);
+      await until(() => kept(who, kind, '_101_1'), `${kind} kept`);
       check(true, `${kind}: kept for its course once Ultra's view is ready`);
       await first.page.close();
       const other = await visit(kind, { expect: false, cid: '_102_1' });
       check(!other.v.before.copy && other.v.copyAt == null, `${kind}: another course's page never shows it`);
-      await until(() => kept(key(who, kind, '_102_1')), `${kind} kept for the other course`);
+      await until(() => kept(who, kind, '_102_1'), `${kind} kept for the other course`);
       await other.page.close();
       const second = await visit(kind, { expect: true });
       const b = second.v.before;
@@ -183,7 +200,7 @@ const until = async (f, what, timeout = 15000) => {
       check(second.v.copyAt < second.v.filledAt && second.v.goneAt != null && second.v.html == null, `${kind}: there before Ultra's view, which replaces it`);
       check(second.v.swapShift <= 0.01, `${kind}: layout shift from the swap <= 0.01`, { swapShift: second.v.swapShift });
       check(second.v.errors.length === 0, `${kind}: no page errors`, second.v.errors);
-      await until(() => kept(key(who, kind, '_101_1'), second.saved), `${kind} kept again`);
+      await until(() => kept(who, kind, '_101_1', second.saved), `${kind} kept again`);
       await second.page.close();
     }
 
@@ -273,26 +290,26 @@ const until = async (f, what, timeout = 15000) => {
     who = '_800_1';
     const other = await visit('grades', { expect: false });
     check(!other.v.before.copy && other.v.copyAt == null, 'another student never sees the copy');
-    await until(() => kept(key('_800_1', 'grades')), 'kept for the other student');
-    check((await copies()).some(([k]) => k === key('_900_1', 'grades')), 'and the first student\'s stays theirs');
+    await until(() => kept('_800_1', 'grades'), 'kept for the other student');
+    check(await kept('_900_1', 'grades'), 'and the first student\'s stays theirs');
     await other.page.close();
     who = '_900_1';
 
     // ---- the switch off: what's kept goes, nothing shows or is kept ----
     await opts.evaluate(async () => { const { enhance } = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...enhance, instant: false } }); });
-    await until(async () => (await copies()).length === 0, 'copies dropped with the switch off');
+    await until(() => copiesGone(), 'copies dropped with the switch off');
     check(true, 'the switch off drops every copy');
     const off = await visit('grades', { expect: false });
     await off.page.evaluate(() => new Promise((r) => requestIdleCallback(() => requestIdleCallback(r))));
-    check(!off.v.before.copy && off.v.copyAt == null && (await copies()).length === 0, 'the switch off shows and keeps nothing');
+    check(!off.v.before.copy && off.v.copyAt == null && await copiesGone(), 'the switch off shows and keeps nothing');
     await off.page.close();
     await opts.evaluate(async () => { const { enhance } = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...enhance, instant: true } }); });
 
     // ---- signing out drops this site's copies ----
     const again = await visit('courses', { expect: false });
-    await until(() => kept(key(who, 'courses')), 'kept before signing out');
+    await until(() => kept(who, 'courses'), 'kept before signing out');
     await again.page.evaluate(() => document.getElementById('signout').click());
-    await until(async () => (await copies()).length === 0, 'copies dropped on sign-out');
+    await until(() => copiesGone(ORIGIN), 'copies dropped on sign-out');
     check(true, 'signing out drops this site\'s copies');
     await again.page.close();
     evidence.meAsked = meAsked.length;

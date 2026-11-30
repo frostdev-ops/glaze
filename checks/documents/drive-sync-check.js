@@ -171,7 +171,7 @@ const fileOf = (key, role) => [...drive.files.values()].find((f) => f.meta.appPr
     drive.edit(side2.meta.id, Buffer.from(JSON.stringify({ ...c2, record: { ...c2.record, doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Drive side.' }] }] } } })));
     side2.meta.appProperties.sum = 'd'.repeat(64);
     await sw.evaluate(async (k) => { await openPapers().save(k, { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'This side.' }] }] } }); }, paper);
-    await until(async () => (await local(`writerVersions:${paper}`) || []).some((v) => v.reason === 'conflict' && JSON.stringify(v.doc).includes('Drive side.')), 'Drive\'s side kept as a version', 30000);
+    await until(async () => (await sw.evaluate((k) => openPapers().history(k), paper)).some((v) => v.reason === 'conflict' && JSON.stringify(v.doc).includes('Drive side.')), 'Drive\'s side kept as a version', 30000);
     ok(JSON.stringify((await local(`writerPaper:${paper}`)).doc).includes('This side.'), 'this device\'s stays current');
     await until(async () => fileOf(paper, 'doc').bytes.toString('utf8').includes('This side.'), 'and goes up');
 

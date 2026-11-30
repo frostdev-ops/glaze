@@ -13,6 +13,7 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const env = require('../../tools/dev/check-env.js'), root = path.resolve(process.env.EXT || path.join(__dirname, '../../extension'));
 const FX = require('../../test/fixtures/writer-paper-fixtures.js');
 const site = 'https://bb.school.test';
+const assignmentKey = 'bb.school.test|_900_1|_101_1|_7_1';
 const QUILL = { url: 'https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js', sha256: 'c675f57388d3598637c4e0f9fe154bd61dfb1c2086271f944a0bb2b9b059b074' };
 const fixture = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
 const ATTEMPT = '/ultra/courses/_101_1/assessment/_7_1/attempt/create';
@@ -407,7 +408,7 @@ const HARNESS = `(() => {
     await until(() => fr.evaluate(() => !!document.querySelector('.gi-layer[data-open] .gi-default')), 'the import card');
     await fr.click('.gi-default');
     await until(() => fr.evaluate(() => GZ_WRITER_PAPER.current().editor.view.state.doc.textContent.includes('The Clearing as Ledger')), 'imported');
-    const reasons = await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); const k = Object.keys(all).find((x) => x.startsWith('writerVersions:')); return all[k].map((v) => v.reason); });
+    const reasons = await worker.evaluate(async (k) => (await openPapers().versions(k)).map((v) => v.reason), assignmentKey);
     check(reasons[0] === 'import', `importing a .docx keeps the paper before it as a version (${reasons.join(', ')})`);
     await fr.evaluate(() => GZ_WRITER_PAPER.current().editor.run('undo'));
     await settle(fr);
@@ -443,7 +444,7 @@ const HARNESS = `(() => {
     await p.keyboard.type(' A sentence typed before the reload.', { delay: 2 });
     await until(() => fr.evaluate(() => document.querySelector('.gp-state').textContent === 'Saved'), 'autosaved');
     const key = await fr.evaluate(() => GZ_WRITER_PAPER.current().key());
-    check(key === 'bb.school.test|_900_1|_101_1|_7_1', 'paper keyed by school, student, course and assignment');
+    check(key === assignmentKey, 'paper keyed by school, student, course and assignment');
     // IndexedDB written in the frame, read from papers.html below: is it one store across the two?
     await fr.evaluate(() => new Promise((ok) => { const r = indexedDB.open('gz-paper-probe', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => { const tx = r.result.transaction('p', 'readwrite'); tx.objectStore('p').put('frame', 'k'); tx.oncomplete = () => { r.result.close(); ok(); }; }; }));
     const trashedBeforeOpen = await fr.evaluate(async () => { const P = GZ_WRITER_PAPERS.open(), k = GZ_WRITER_PAPER.current().key(); await P.trash(k); return P.get(k); });
@@ -536,7 +537,7 @@ const HARNESS = `(() => {
     check(true, 'a rename from another page shows in the open editor while it holds unsaved typing');
     await until(() => d.evaluate(() => document.querySelector('.gp-state').textContent === 'Saved'), 'saved after rename');
     rec = await stored(k2);
-    const docReasons = await worker.evaluate(async (k) => ((await chrome.storage.local.get(`writerVersions:${k}`))[`writerVersions:${k}`] || []).map((v) => v.reason), k2);
+    const docReasons = await worker.evaluate(async (k) => ((await openHistory().get(`writerVersions:${k}`))[`writerVersions:${k}`] || []).map((v) => v.reason), k2);
     check(rec.title === 'Renamed at home' && rec.named === true && JSON.stringify(rec.doc).includes('Field notes from Tuesday and more') && !docReasons.includes('conflict'), `the editor's next save keeps the rename and the typing, no conflict version (${rec.title}; ${docReasons.join(', ')})`);
     await d.click('.gp-top h1 input', { clickCount: 3 });
     await d.keyboard.type('My own title');
@@ -563,7 +564,7 @@ const HARNESS = `(() => {
 
     // ---- Open from Documents: the assignment's paper takes a standalone document, a version first, Undo in the toast
     const docShots = path.join(shots, 'documents');
-    const KEY = 'bb.school.test|_900_1|_101_1|_7_1', k3 = `doc:${crypto.randomUUID()}`;
+    const k3 = `doc:${crypto.randomUUID()}`;
     const seeder = await context.newPage();
     watch(seeder, 'seeder');
     await seeder.goto(`chrome-extension://${id}/papers.html`);
@@ -574,7 +575,7 @@ const HARNESS = `(() => {
     await seeder.evaluate(async (k) => { const P = GZ_WRITER_PAPERS.open(); await P.save(k, { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Thrown away' }] }] }, kind: 'paper', named: true, title: 'Thrown away', format: 'plain' }); await P.trash(k); }, k4);
     check(Number.isFinite((await stored(k4))?.trashed), 'a standalone document in Trash is seeded');
     await seeder.close();
-    const sourceBefore = JSON.stringify(await stored(k2)), versionsOf = (k) => worker.evaluate(async (k) => ((await chrome.storage.local.get(`writerVersions:${k}`))[`writerVersions:${k}`] || []), k);
+    const sourceBefore = JSON.stringify(await stored(k2)), versionsOf = (k) => worker.evaluate(async (k) => ((await openHistory().get(`writerVersions:${k}`))[`writerVersions:${k}`] || []), k);
     const assignmentText = await fr.evaluate(() => GZ_WRITER_PAPER.current().editor.view.state.doc.textContent);
     check(assignmentText.includes('A sentence typed before the reload.'), 'the assignment paper holds its own text before');
     const openSheet = async () => {
@@ -623,16 +624,16 @@ const HARNESS = `(() => {
     await until(() => fr.evaluate(() => document.querySelector('.gp-toast span')?.textContent === 'My own title'), 'the toast');
     check(await fr.evaluate(() => !GZ_WRITER_PAPER.current().editor.view.state.doc.textContent.includes('A sentence typed before the reload.') && GZ_WRITER_PAPER.current().format().id === 'plain' && document.querySelector('.gp-pill').textContent === 'Blank'), 'the editor shows the document, in its format');
     check(await fr.evaluate(() => document.querySelector('.gp-top h1').textContent === 'Essay 2: Memory in Beloved' && document.querySelector('.gp-toast .gp-toast-do')?.textContent === 'Undo'), 'the title stays the assignment\'s; the toast names the document and offers Undo');
-    let kept = await versionsOf(KEY);
+    let kept = await versionsOf(assignmentKey);
     check(kept[0]?.reason === 'import' && JSON.stringify(kept[0].doc).includes('A sentence typed before the reload.') && kept[0].format === 'mla9', `a version of the paper before is taken (${kept.map((v) => v.reason).join(', ')})`);
-    const after = await stored(KEY);
+    const after = await stored(assignmentKey);
     check(JSON.stringify(after.doc).includes('Field notes from Tuesday and more') && after.format === 'plain' && after.title === 'Essay 2: Memory in Beloved', 'the assignment\'s paper is saved with the document, under Ultra\'s title');
     check(JSON.stringify(await stored(k2)) === sourceBefore && (await rows()).index.some((r) => r.key === k2), 'the document stays as it was on the Documents home');
     await fr.click('.gp-toast .gp-toast-do');
     await until(() => fr.evaluate(() => GZ_WRITER_PAPER.current().editor.view.state.doc.textContent.includes('A sentence typed before the reload.') && GZ_WRITER_PAPER.current().format().id === 'mla9'), 'Undo');
     await until(() => fr.evaluate(() => document.querySelector('.gp-state').textContent === 'Saved'), 'saved after Undo');
-    kept = await versionsOf(KEY);
-    check(await fr.evaluate(() => !GZ_WRITER_PAPER.current().editor.view.state.doc.textContent.includes('Field notes from Tuesday')) && JSON.stringify((await stored(KEY)).doc).includes('A sentence typed before the reload.') && kept[0]?.reason === 'restore', `Undo restores the paper as it was (${kept.map((v) => v.reason).join(', ')})`);
+    kept = await versionsOf(assignmentKey);
+    check(await fr.evaluate(() => !GZ_WRITER_PAPER.current().editor.view.state.doc.textContent.includes('Field notes from Tuesday')) && JSON.stringify((await stored(assignmentKey)).doc).includes('A sentence typed before the reload.') && kept[0]?.reason === 'restore', `Undo restores the paper as it was (${kept.map((v) => v.reason).join(', ')})`);
     check(JSON.stringify(await stored(k2)) === sourceBefore, 'and the document is still there, unchanged');
     const indexBefore = await worker.evaluate(async () => (await chrome.storage.local.get('writerPapers')).writerPapers);
     await worker.evaluate(() => chrome.storage.local.set({ writerPapers: [] }));
@@ -646,7 +647,7 @@ const HARNESS = `(() => {
     await worker.evaluate((writerPapers) => chrome.storage.local.set({ writerPapers }), indexBefore);
     const inPapers = await context.newPage();
     watch(inPapers, 'papers assignment');
-    await inPapers.goto(`chrome-extension://${id}/papers.html?paper=${encodeURIComponent(KEY)}`);
+    await inPapers.goto(`chrome-extension://${id}/papers.html?paper=${encodeURIComponent(assignmentKey)}`);
     await until(() => inPapers.evaluate(() => !!GZ_WRITER_PAPER?.current()?.key() && document.querySelectorAll('.gp-sheet').length > 0), 'the assignment paper in papers.html');
     await inPapers.click('.gp-status button:last-child');
     await until(() => inPapers.evaluate(() => !!document.querySelector('.gp-versions')), 'status menu in papers.html');

@@ -120,7 +120,7 @@ const seeded = (key, wb = M.workbook()) => {
     const imported = await until(() => page.evaluate((kept) => [...document.querySelectorAll('.gd-card')].map((c) => c.dataset.key).find((k) => k !== kept), kept), 'the imported card');
     const irec = await until(() => local(`writerPaper:${imported}`), 'the imported record');
     check(irec.kind === 'sheet' && irec.title === 'Scores' && irec.cells === 6 && irec.grid[1][0] === 'Ada' && irec.grid[2][1] === '88', `the .csv: a sheet record, its cells and card text (${JSON.stringify({ kind: irec.kind, title: irec.title, cells: irec.cells, grid: irec.grid.slice(0, 3) })})`);
-    check(((await local(`writerVersions:${imported}`)) || []).length === 1, 'the import keeps a first version');
+    check(((await worker.evaluate(async (k) => (await openHistory().get(`writerVersions:${k}`))[`writerVersions:${k}`], imported)) || []).length === 1, 'the import keeps a first version');
 
     // ---- New → Spreadsheet: a blank workbook, nothing stored before the first edit
     const before = ((await local('writerPapers')) || []).length;

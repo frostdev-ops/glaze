@@ -721,7 +721,7 @@ const photo = () => {
     const baked = await readBack(pAfter), said = await page.evaluate(() => JSON.parse(sessionStorage.getItem('pdfcheck-says') || '[]'));
     check(baked.join('|') === 'This is page 3@90|Alpha page one|Bravo page two|Charlie page three|∅|This is page 1' && said.includes('Preparing pages…') && said.some((x) => /^Copying/.test(x)) && said.includes('Saving…'),
       `one Done applies them all: ${baked.join(' | ')}; said ${JSON.stringify([...new Set(said)])}`);
-    const fileVersions = async () => ((await local(`writerVersions:${pKey}`)) || []).filter((v) => v.file);
+    const fileVersions = async () => ((await worker.evaluate(async (k) => (await openHistory().get(`writerVersions:${k}`))[`writerVersions:${k}`], pKey)) || []).filter((v) => v.file);
     check(!(await fileVersions()).length && await page.evaluate(() => !document.querySelector('[data-act="versions"]')), 'one copy: Done keeps no version, and the viewer has no Versions');
     // Undo: the one step back, to the file Done held for it.
     await until(() => page.evaluate(() => document.querySelector('[data-act="undo"]')?.disabled === false), 'Undo on after Done');

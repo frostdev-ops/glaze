@@ -112,6 +112,8 @@ const PROBE = ({ lang }) => {
     await worker.evaluate(async ({ settings, data }) => { await chrome.storage.sync.clear(); await chrome.storage.local.clear(); await chrome.storage.sync.set(settings); await chrome.storage.local.set(data); }, { settings, data: records() });
     const HOME = `chrome-extension://${id}/papers.html`;
     const local = (k) => worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k] ?? null, k);
+    // A paper's versions, from the worker's history store (documents/doc-files.js history), as the paper store reads them.
+    const versions = (k) => worker.evaluate(async (k) => (await openHistory().get(`writerVersions:${k}`))[`writerVersions:${k}`] ?? null, k);
     const watch = (pg, tag) => {
       pg.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
       // The import cases' own refusals (a store with no room, a file that is no PDF) are logged as every failed import is.
@@ -406,14 +408,14 @@ const PROBE = ({ lang }) => {
     await until(async () => (await local(`writerPaper:${copyKey}`))?.title === 'Copy of Reading notes, revised', 'copy name back');
 
     // ---- Delete (to Trash) and Undo; the Delete key and Ctrl+Z
-    const versionsBefore = (await local(`writerVersions:${NOTES}`)).map((v) => v.id);
+    const versionsBefore = (await versions(NOTES)).map((v) => v.id);
     check(await home.evaluate(() => document.getElementById('gd-trash').closest('.gd-bin').hidden), 'with nothing in Trash the toolbar has no Trash control');
     await home.click(`${card(NOTES)} .gd-more`);
     await home.click('.gd-menu [data-act="delete"]');
     check(!(await shown()).includes(NOTES), 'Delete takes the card away at once');
     await until(async () => Number.isFinite((await local(`writerPaper:${NOTES}`))?.trashed), 'trashed in storage');
     const binnedNotes = await local(`writerPaper:${NOTES}`);
-    check(JSON.stringify(binnedNotes.doc) === JSON.stringify(renamed.doc) && binnedNotes.updated === renamed.updated && (await local(`writerVersions:${NOTES}`)).map((v) => v.id).join() === versionsBefore.join()
+    check(JSON.stringify(binnedNotes.doc) === JSON.stringify(renamed.doc) && binnedNotes.updated === renamed.updated && (await versions(NOTES)).map((v) => v.id).join() === versionsBefore.join()
       && (await local('writerPapers')).find((r) => r.key === NOTES).trashed === binnedNotes.trashed, 'Delete marks the paper and its index row trashed, its document, Last edited and versions untouched');
     check(await home.evaluate(() => document.querySelector('.gd-toast')?.textContent.startsWith('Deleted') && document.querySelector('.gd-toast button')?.textContent === 'Undo' && !document.getElementById('gd-trash').closest('.gd-bin').hidden), 'a Deleted toast offers Undo, and the Trash control shows');
     await shot(home, 'undo-1280-en.png');
@@ -427,7 +429,7 @@ const PROBE = ({ lang }) => {
     await home.evaluate(() => { chrome.runtime.sendMessage = __undoSend; });
     await home.click('.gd-toast button');
     await until(async () => (await shown()).includes(NOTES), 'undone');
-    const back = await local(`writerPaper:${NOTES}`), versionsAfter = (await local(`writerVersions:${NOTES}`) || []).map((v) => v.id);
+    const back = await local(`writerPaper:${NOTES}`), versionsAfter = (await versions(NOTES) || []).map((v) => v.id);
     check(back?.title === 'Reading notes, revised' && JSON.stringify(back.doc) === JSON.stringify(renamed.doc) && versionsBefore.every((v) => versionsAfter.includes(v)) && !('trashed' in back), `Undo takes the document out of Trash with its versions (${versionsAfter.join(', ')})`);
     check(back.updated === renamed.updated && versionsAfter.join() === versionsBefore.join(), 'Undo keeps Last edited and restores exactly the original versions, with no extra start');
     check(await focused(home) === NOTES, 'Undo returns focus to the restored document');
@@ -491,14 +493,14 @@ const PROBE = ({ lang }) => {
       && await home.evaluate(() => document.getElementById('gd-trash').closest('.gd-bin').hidden), 'both are listed again, and with Trash empty its control goes');
     // Delete forever: the record and its versions, at once, no Undo.
     const D5 = seeds.find((x) => x.title === 'Draft 05').key;
-    await worker.evaluate(async ({ k, v }) => chrome.storage.local.set({ [`writerVersions:${k}`]: v }), { k: D5, v: VERSIONS });
+    await worker.evaluate(async ({ k, v }) => openHistory().set({ [`writerVersions:${k}`]: v }), { k: D5, v: VERSIONS });
     await home.focus(`${card(D5)} .gd-title`); await home.keyboard.press('Delete');
     await until(async () => Number.isFinite((await local(`writerPaper:${D5}`))?.trashed), 'draft trashed');
     await home.click('#gd-trash');
     await until(async () => (await binned()).join() === D5, 'draft in Trash');
     await home.click(`${card(D5)} .gd-more`); await home.click('.gd-menu [data-act="forever"]');
     check(!(await binned()).includes(D5), 'Delete forever takes the card away at once');
-    await until(async () => !(await local(`writerPaper:${D5}`)) && !(await local(`writerVersions:${D5}`)) && !(await local('writerPapers')).some((r) => r.key === D5), 'gone for good');
+    await until(async () => !(await local(`writerPaper:${D5}`)) && !(await versions(D5)) && !(await local('writerPapers')).some((r) => r.key === D5), 'gone for good');
     check(await home.evaluate(() => document.activeElement?.id === 'gd-q'), 'Delete forever of the last card focuses search');
     check(!(await home.evaluate(() => !!document.querySelector('.gd-toast'))), 'Delete forever removes the paper, its versions and its row, with no Undo');
     const empty = await home.evaluate(() => ({ cards: document.getElementById('gd-docs').children.length, said: document.getElementById('gd-said').textContent, shown: !document.getElementById('gd-trash').closest('.gd-bin').hidden }));
@@ -529,7 +531,7 @@ const PROBE = ({ lang }) => {
     await until(async () => (await cards(home)).some((c) => c.title === 'River notes'), 'dropped document');
     check(!(await home.evaluate(() => document.getElementById('list').hasAttribute('data-drop'))), 'the drop state goes on drop');
     const riverKey = (await cards(home)).find((c) => c.title === 'River notes').key;
-    const river = await local(`writerPaper:${riverKey}`), riverVersions = await local(`writerVersions:${riverKey}`);
+    const river = await local(`writerPaper:${riverKey}`), riverVersions = await versions(riverKey);
     check(/^doc:/.test(riverKey) && river.kind === 'paper' && river.format === 'mla9' && JSON.stringify(river.doc).includes('the river keeps what the town forgets') && riverVersions?.length >= 1, `a dropped .docx becomes a new document in the default format, with a version (${river.format}; ${riverVersions?.map((v) => v.reason).join(', ')})`);
     check((await shown()).length === before + 1, 'one document per file');
     await drop(home, [{ name: 'notes.txt', type: 'text/plain', bytes: [104, 105] }]);
@@ -944,12 +946,12 @@ const PROBE = ({ lang }) => {
     const DAY = 864e5, OLD = `doc:${crypto.randomUUID()}`, KEPT = `doc:${crypto.randomUUID()}`;
     await worker.evaluate(async ({ recs, versions }) => {
       const rows = (await chrome.storage.local.get('writerPapers')).writerPapers, data = {};
-      for (const r of recs) { data[`writerPaper:${r.key}`] = r; data[`writerVersions:${r.key}`] = versions; rows.push({ key: r.key, kind: 'paper', named: true, title: r.title, course: '', url: '', words: r.words, format: r.format, updated: r.updated, submitted: null, trashed: r.trashed }); }
+      for (const r of recs) { data[`writerPaper:${r.key}`] = r; await openHistory().set({ [`writerVersions:${r.key}`]: versions }); rows.push({ key: r.key, kind: 'paper', named: true, title: r.title, course: '', url: '', words: r.words, format: r.format, updated: r.updated, submitted: null, trashed: r.trashed }); }
       await chrome.storage.local.set({ ...data, writerPapers: rows });
     }, { versions: VERSIONS, recs: [[OLD, 'Trashed a month ago', 31], [KEPT, 'Trashed last month', 29]].map(([key, title, days]) => ({ ...(records()[`writerPaper:${NOTES}`]), key, title, named: true, updated: NOW - 40 * DAY, trashed: Date.now() - days * DAY })) });
     const purged = await openHome('en', 'purge');
-    await until(async () => !(await local(`writerPaper:${OLD}`)) && !(await local(`writerVersions:${OLD}`)) && !(await local('writerPapers')).some((r) => r.key === OLD), 'purged on opening');
-    check(!!(await local(`writerPaper:${KEPT}`)) && !!(await local(`writerVersions:${KEPT}`)) && (await local('writerPapers')).some((r) => r.key === KEPT),
+    await until(async () => !(await local(`writerPaper:${OLD}`)) && !(await versions(OLD)) && !(await local('writerPapers')).some((r) => r.key === OLD), 'purged on opening');
+    check(!!(await local(`writerPaper:${KEPT}`)) && !!(await versions(KEPT)) && (await local('writerPapers')).some((r) => r.key === KEPT),
       'opening the page removes a document trashed 31 days ago with its versions, and keeps one trashed 29 days ago');
     check(!(await purged.evaluate(() => [...document.querySelectorAll('.gd-card')].map((c) => c.dataset.key))).includes(KEPT), 'what is in Trash is not on the home');
     await purged.click('#gd-trash');

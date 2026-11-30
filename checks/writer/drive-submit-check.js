@@ -134,7 +134,7 @@ const answer = (req, res, body) => {
       p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${tag} console: ${m.text()}`); });
     };
     const openAttempt = async () => {
-      await sw.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:') || k.startsWith('writerVersions:'))); });
+      await sw.evaluate(async () => { const all = await chrome.storage.local.get(null), H = openHistory(); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:'))); await H.remove(await H.keys()); });
       const p = await ctx.newPage();
       watch(p, 'attempt');
       await p.goto(`${site}${ATTEMPT}`);
