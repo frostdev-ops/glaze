@@ -401,6 +401,15 @@ test('sharing signature: aurora includes its surface paint and frost', () => {
   }
 });
 
+test('an aurora frame awaiting its course color keeps its own background over an accent-tinted page', () => {
+  const r = rig({ kind: 'aurora', bg: 'aurora' });
+  r.ctx.worn.look = { surfaceTint: 40, surfaceTintSource: 'accent' };
+  r.ctx.surfaceCourse = () => '';
+  const pageKey = sign(r);
+  r.ctx.worn.look.surfaceTintSource = 'course';
+  assert.notEqual(sign(r), pageKey);
+});
+
 test('sharing: an old image error cannot invalidate a replacement background', () => {
   const r = rig({ tabFrame: '', kind: 'image', bg: 'image' }), images = [];
   r.ctx.setVar = () => {};
