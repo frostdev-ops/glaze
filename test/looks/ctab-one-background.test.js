@@ -391,7 +391,7 @@ test('sharing race: disabling a frame clears the sharing marker held by its page
 test('sharing signature: aurora includes its surface paint and frost', () => {
   const r = rig({ kind: 'aurora', bg: 'aurora' });
   r.ctx.worn.look = { surfaceCustom: true, surfaceColor: '#123456', surfaceTint: 0, surfaceTintSource: 'accent', surfaceFrost: 0 };
-  r.ctx.surfaceCourse = () => '#aabbcc';
+  r.ctx.surfaceCourse = () => (r.ctx.worn.look.surfaceTintSource === 'course' ? '#aabbcc' : '');
   let key = sign(r);
   for (const [k, v] of [['surfaceColor', '#abcdef'], ['surfaceTint', 20], ['surfaceTintSource', 'course'], ['surfaceFrost', 25]]) {
     r.ctx.worn.look[k] = v;
