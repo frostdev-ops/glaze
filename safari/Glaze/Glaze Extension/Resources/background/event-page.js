@@ -91,9 +91,18 @@
     const h = hub(), add = ev.addListener;
     try { Object.assign(ev, h.api); } catch { /* checked below */ }
     if (chrome[area][event].addListener !== h.api.addListener) { console.error(`Glaze: chrome.${area}.${event} can't be held; loading routed groups`); need(...gatedGroups).catch(report); return; }
-    add.call(ev, (...a) => real(h.list, ...a));
+    // WebKit caches this wrapper weakly. Keep the patched object alive with its native listener.
+    add.call(ev, real.bind(ev, h.list));
   };
-  const plain = (groups) => (list, ...args) => { if (now(groups)) call(list, args); else later(groups, () => call(list, args)); };
+  // A revocation must reach work already running while an earlier event loads. Apply it again in order
+  // to cover work started by earlier queued events. Ordinary listeners still run exactly once.
+  const fences = new WeakSet();
+  const fenceEvent = (event) => event && ({ addListener(f) { fences.add(f); event.addListener(f); } });
+  const plain = (groups) => (list, ...args) => {
+    if (now(groups)) { call(list, args); return; }
+    call(list.filter((f) => fences.has(f)), args);
+    later(groups, () => call(list, args));
+  };
   const keyOf = (m) => (typeof m === 'string' ? m : typeof m?.type === 'string' ? m.type : null);
   const matches = (r, m) => (r.type === undefined || keyOf(m) === r.type) && (r.has === undefined || (m !== null && typeof m === 'object' && m[r.has] != null))
     && (r.includes === undefined || Object.entries(r.includes).every(([k, v]) => Array.isArray(m?.[k]) && m[k].includes(v)));
@@ -113,10 +122,9 @@
     later(groups, () => deliver(false, (v) => { if (!answered) { answered = true; respond(v); } }), () => respond());
     return true;
   });
-  // A port: at once; or a stand-in that keeps what the page posts, and its disconnect, until the worker's listeners have it.
+  // A port's messages and disconnect share the event queue, even when the connect itself can run immediately.
   wrap('runtime', 'onConnect', (list, port) => {
     const groups = own(R.ports, port?.name);
-    if (now(groups)) { call(list, [port]); return; }
     const message = hub(), gone = hub();
     let disconnected = false;
     const disconnect = () => { disconnected = true; port.disconnect(); };
@@ -129,12 +137,15 @@
     };
     port.onMessage.addListener((m) => notify(message.list, [m, stand]));
     port.onDisconnect.addListener(() => notify(gone.list, [stand]));
-    later(groups, () => { call(list, [stand]); }, disconnect);
+    if (now(groups)) call(list, [stand]);
+    else later(groups, () => { call(list, [stand]); }, disconnect);
   });
   wrap('alarms', 'onAlarm', (list, a) => plain(Object.entries(R.alarms).filter(([p]) => String(a?.name).startsWith(p)).flatMap(([, g]) => g))(list, a));
   wrap('storage', 'onChanged', (list, c, area) => plain(R.storage.filter((r) => r.area === area && r.keys.some((k) => Object.hasOwn(c || {}, k))).flatMap((r) => r.groups))(list, c, area));
   for (const event of ['onStartup', 'onInstalled']) wrap('runtime', event, plain(gatedGroups));
   for (const event of ['onAdded', 'onRemoved']) wrap('permissions', event, plain([]));
+  globalThis.GZ_LAZY.storageFence = fenceEvent(chrome.storage?.onChanged);
+  globalThis.GZ_LAZY.permissionFence = fenceEvent(chrome.permissions?.onRemoved);
   // The window's 'online', in turn with the rest.
   const online = hub(), add = globalThis.addEventListener, remove = globalThis.removeEventListener;
   if (typeof add !== 'function' || typeof remove !== 'function') return;

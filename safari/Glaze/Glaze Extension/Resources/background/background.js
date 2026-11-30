@@ -1228,10 +1228,12 @@ chrome.runtime.onConnect.addListener((p) => {
     disconnect = sessions().connect(); ready = true;
   }).catch(() => p.disconnect());
 });
+(globalThis.GZ_LAZY?.storageFence || chrome.storage.onChanged).addListener((ch, area) => {
+  if (area === 'local' && ch.shareOn && ch.shareOn.newValue !== true) sessionsWorker?.stop();
+});
 chrome.storage.onChanged.addListener((ch, area) => {
   if (area === 'sync' && ch.shareRelay) for (const p of sessionPorts) { try { p.postMessage({ changed: true }); } catch {} }
   if (!sessionsWorker) return;
-  if (area === 'local' && ch.shareOn?.newValue !== true && ch.shareOn) sessionsWorker.stop();
   // Named, so only the shares of what changed sync: a Notes or To Do account's key, or 'look' for the Look's settings.
   const keys = area === 'local' ? Object.keys(ch).filter((k) => GZ_NOTES.KEY.test(k) || GZ_TODO.STORE_KEY.test(k))
     : area === 'sync' && ['colors', 'look', 'bg', 'nav', 'card', 'cards', 'lookX'].some((k) => k in ch) ? ['look'] : [];
@@ -1858,8 +1860,10 @@ const PEARSON = [
     runAt: 'document_start', allFrames: true, persistAcrossSessions: true },
 ];
 const GRADESCOPE = { id: 'gz-gradescope', matches: ['https://www.gradescope.com/*'], js: ['core/color.js', 'core/i18n.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'planner/gradescope.js', 'planner/page/gradescope.js'], runAt: 'document_idle', persistAcrossSessions: true };
-chrome.storage.onChanged.addListener((changes, area) => {
+(globalThis.GZ_LAZY?.storageFence || chrome.storage.onChanged).addListener((changes, area) => {
   if (area === 'local' && (changes.canvas || changes.moodle || changes.ultra)) dropSiteLists();
+});
+chrome.storage.onChanged.addListener((changes, area) => {
   if ((area === 'sync' && (changes.enhance || changes.enabled)) || (area === 'local' && (changes.canvas || changes.moodle || changes.ultra))) serial(ensure);
 });
 // Gradescope's switch (or the last Pearson one) turned off (Settings, Reset everything, another device): its grant goes back, as no other part of Glaze
@@ -2586,7 +2590,7 @@ const modAccount = async (s, origin, doc) => {
 const modKept = new Map(); // storage key → { at: generation, value }: mod:<id> and modsBlocklist
 let modGen = 0;
 const modPending = new Map(); // mod id → in-flight calls, cancelled on revocation
-chrome.storage.onChanged.addListener((c, area) => {
+(globalThis.GZ_LAZY?.storageFence || chrome.storage.onChanged).addListener((c, area) => {
   if (area === 'local' && Object.keys(c).some((k) => k.startsWith('mod:') || k === 'modsBlocklist')) { modGen++; modKept.clear(); }
   const all = (area === 'sync' && c.enabled?.newValue === false) || (area === 'local' && (c.mods || c.modsBlocklist || (c.modDev && c.modDev.newValue !== true)));
   for (const [id, pending] of modPending) if (all || (area === 'local' && c[`mod:${id}`])) for (const control of pending) control.abort();
@@ -2954,10 +2958,10 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   return true;
 });
 let aiVault = null, aiLocal = null, aiRevision = 0;
-chrome.storage.onChanged.addListener((changes, area) => {
+(globalThis.GZ_LAZY?.storageFence || chrome.storage.onChanged).addListener((changes, area) => {
   if ((area === 'local' && changes.ai) || (area === 'sync' && changes.enabled)) aiRevision++;
 });
-chrome.permissions?.onRemoved?.addListener(() => { aiRevision++; });
+(globalThis.GZ_LAZY?.permissionFence || chrome.permissions?.onRemoved)?.addListener(() => { aiRevision++; });
 const aiEnv = () => ({
   settings: async () => (await chrome.storage.local.get(GZ_AI_SETTINGS.KEY))[GZ_AI_SETTINGS.KEY],
   enabled: async () => (await chrome.storage.sync.get('enabled')).enabled !== false,
@@ -3449,13 +3453,18 @@ const modelUpdatesEnv = () => ({ store: GZ_AI_STORE, settings: async () => GZ_AI
 // The alarm loads updates.js alone and stops there unless the store's mark says a Rime model is downloaded here.
 chrome.alarms?.onAlarm.addListener((a) => { if (SAFARI || !a?.name?.startsWith('gz-models:')) return;
   if (typeof GZ_AI_MODEL_UPDATES === 'undefined') importScripts('../ai/local/updates.js');
-  GZ_AI_MODEL_UPDATES.present().then((here) => { if (!here) return null; ai(); return GZ_AI_MODEL_UPDATES.alarm(modelUpdatesEnv(), a); }).catch(() => {});
+  GZ_AI_MODEL_UPDATES.present().then(async (here) => {
+    if (!here) return;
+    if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('ai');
+    ai();
+    return GZ_AI_MODEL_UPDATES.alarm(modelUpdatesEnv(), a);
+  }).catch(() => {});
 });
 // Scheduling loads updates.js alone, never the whole harness, at every browser start.
 const modelUpdatesPlan = (startup) => () => { if (SAFARI) return; if (typeof GZ_AI_MODEL_UPDATES === 'undefined') importScripts('../ai/local/updates.js'); GZ_AI_MODEL_UPDATES.schedule({ alarms: chrome.alarms }, { startup }).catch(() => {}); };
 chrome.runtime.onStartup.addListener(modelUpdatesPlan(true));
 chrome.runtime.onInstalled.addListener(modelUpdatesPlan(false));
-chrome.storage.onChanged.addListener((changes, area) => {
+(globalThis.GZ_LAZY?.storageFence || chrome.storage.onChanged).addListener((changes, area) => {
   if (area === 'local' && changes.ai?.newValue?.updates === false && typeof GZ_AI_MODEL_UPDATES !== 'undefined') GZ_AI_MODEL_UPDATES.stop();
 });
 // Glaze's own model's engine host (ai/local/link.js): Chrome's offscreen document of this extension, ai/local/host.html,
@@ -3553,7 +3562,8 @@ const mcpGrants = () => (mcpGrantStore ||= GZ_MCP_GRANTS.open());
 const MCP_KEEP = MCP_BROWSER === 'safari';
 // The assignment reads agent apps had Glaze keep (agents/tools-assign.js clear), cleared with that file alone at off, at
 // Forget all apps, and for a site removal (scope: its origin) or Reset everything, whether or not agent access was ever on.
-const mcpClearReads = (scope) => {
+const mcpClearReads = async (scope) => {
+  if (globalThis.GZ_LAZY?.gated && typeof GZ_MCP_ASSIGN === 'undefined') await GZ_LAZY.need('mcp-assign');
   if (typeof GZ_MCP_ASSIGN === 'undefined') importScripts('../agents/tools-assign.js');
   return GZ_MCP_ASSIGN.clear({ local: chrome.storage.local }, scope);
 };
@@ -3593,16 +3603,21 @@ chrome.alarms?.onAlarm.addListener((a) => { if (a?.name?.startsWith('gz-rime:'))
 const rimeWakesSync = () => { ai(); return GZ_AI_RIME_WAKES.tick(rimeWakesEnv()).catch(() => {}); };
 chrome.runtime.onStartup.addListener(rimeWakesSync);
 chrome.runtime.onInstalled.addListener(rimeWakesSync);
-chrome.storage.onChanged.addListener((changes, area) => {
+(globalThis.GZ_LAZY?.storageFence || chrome.storage.onChanged).addListener((changes, area) => {
   // Fence pending producers immediately: a queued invalidate would run after writes already waiting on that queue.
   const off = (area === 'sync' && changes.enabled?.newValue === false) || (area === 'local' && changes.ai
     && (changes.ai.newValue?.on !== true || changes.ai.newValue?.features?.ask !== true || changes.ai.newValue?.memory === false));
   if (off && typeof GZ_MEMORY !== 'undefined') GZ_MEMORY.invalidateHeld({ local: chrome.storage.local });
+});
+chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.ai) {
     const withoutMemory = (raw) => { const { memory: _memory, ...rest } = raw || {}; return JSON.stringify(rest); };
     if (withoutMemory(changes.ai.oldValue) === withoutMemory(changes.ai.newValue)) return;
   }
-  if ((area === 'local' && changes.ai) || (area === 'sync' && changes.enabled)) return rimeWakesSync();
+  if ((area === 'local' && changes.ai) || (area === 'sync' && changes.enabled)) {
+    if (globalThis.GZ_LAZY?.gated) return GZ_LAZY.need('@rime').then(rimeWakesSync).catch(console.warn);
+    return rimeWakesSync();
+  }
 });
 // The registry's state (agents/registry.js), read afresh for each call; mcpState is the last one read, for the list, which
 // the engine reads at once.
@@ -3690,7 +3705,10 @@ const mcpFeed = (c, k, text) => {
 const mcpOpen = (c, peer) => {
   const k = { peer, conn: null, queue: [], saved: '', fresh: false };
   mcpConns.set(c, k);
-  Promise.resolve().then(() => mcpCore().ready).then(() => {
+  Promise.resolve().then(async () => {
+    if (globalThis.GZ_LAZY?.gated && !mcpMade) await GZ_LAZY.need('@mcp');
+    if (mcpConns.get(c) === k) await mcpCore().ready;
+  }).then(() => {
     if (mcpConns.get(c) !== k) return;
     k.conn = mcpWire(c, k);
     const was = mcpKept.get(c);
@@ -3701,7 +3719,7 @@ const mcpOpen = (c, peer) => {
     }
     mcpSave(c, k);
     for (const text of k.queue.splice(0)) mcpFeed(c, k, text);
-  }).catch(() => { mcpLink?.close(c, 'failed'); mcpClose(c, 'failed'); });
+  }).catch(() => { if (mcpConns.get(c) === k) { mcpLink?.close(c, 'failed'); mcpClose(c, 'failed'); } });
 };
 const mcpLine = (c, text) => {
   const k = mcpConns.get(c);
@@ -3782,6 +3800,7 @@ const mcpConfig = async (m) => {
   }
   if (m.op === 'activity') { const rows = (await local.get('mcpCalls')).mcpCalls; return { ok: true, rows: Array.isArray(rows) ? rows : [] }; }
   if (!['apps', 'grant', 'revoke', 'forget'].includes(m.op)) return { ok: false, error: 'op' };
+  if (globalThis.GZ_LAZY?.gated && typeof GZ_MCP_GRANTS === 'undefined') await GZ_LAZY.need('grants');
   if (typeof GZ_MCP_GRANTS === 'undefined') grantFiles();
   const grants = mcpGrants();
   if (m.op === 'apps') return { ok: true, apps: await grants.list() };
@@ -4133,7 +4152,7 @@ let gcalQueue = Promise.resolve(), gcalStop = null, gcalEpoch = 0;
 // served before the change: the guard nearest each side effect then acts on nothing older than what it has heard.
 const GCAL_WATCH = { sync: ['enabled', 'enhance', 'todo'], local: ['gcal', 'gradescope'] };
 const gcalRuns = new Set();
-chrome.storage.onChanged.addListener((c, area) => {
+(globalThis.GZ_LAZY?.storageFence || chrome.storage.onChanged).addListener((c, area) => {
   if (GCAL_WATCH[area]?.some((k) => k in c)) for (const run of gcalRuns) run.heard = true;
 });
 const gcalTurn = (f) => { const p = gcalQueue.then(f); gcalQueue = p.catch(() => {}); return p; };

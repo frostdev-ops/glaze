@@ -63,7 +63,7 @@ var GZ_LAZY_ROUTES = (() => {
     '@sessions': ['sessions', 'media'],
     '@papers': ['papers', 'doc-files'],
     '@mcp': ['mcp', 'papers', 'doc-files'],
-    '@link': ['agents', 'grants', 'mcp', 'papers', 'doc-files'],
+    '@link': ['agents', 'grants'],
     '@rime': ['ai', 'memory-manager', 'mcp', 'papers', 'doc-files'],
     '@drive-sync': ['google', 'drive', 'drive-sync', 'memory', 'drive-store', 'broker:backup', 'media', 'zip', 'papers', 'doc-files'],
     '@channels': ['broker:mods', 'modchannel', 'sessions', 'media', 'blocklist'],
@@ -86,7 +86,7 @@ var GZ_LAZY_ROUTES = (() => {
     'glaze:sites': ['mcp-assign', 'memory'],
     'glaze:writer-lookup': ['writer-lookup'], 'glaze:writerPapers': ['@papers'], 'glaze:writerSubmit': ['@papers'], 'glaze:writer': [], 'glaze:reader': [], 'glaze:papers': [],
     'glaze:bb-preview': ['bb-preview'],
-    'glaze:memory': ['memory', '@rime'], 'glaze:rime': ['@rime'], 'glaze:ai-config': ['ai'], 'glaze:mcp-config': ['mcp-assign', '@link'], 'glaze:mcp-ask': [],
+    'glaze:memory': ['memory', 'memory-manager'], 'glaze:rime': ['@rime'], 'glaze:ai-config': ['ai'], 'glaze:mcp-config': [], 'glaze:mcp-ask': [],
     'glaze:gcal': ['google'], 'glaze:google': ['google', 'drive'], 'glaze:drive': ['google', 'drive'], 'glaze:driveSync': ['@drive-sync'],
     'glaze:quick-ticket': [], 'glaze:sessions-open': [], 'glaze:settings-ticket': [], 'glaze:settings-claim': [], 'glaze:settings-action': [], 'glaze:settings-tab': [],
     'glaze:settings-at': [], 'glaze:landed': [], 'glaze:ultraMine': [], 'glaze:ultraCopy': [], 'glaze:consent': [], 'glaze:local': [], 'glaze:allow': [],
@@ -104,13 +104,10 @@ var GZ_LAZY_ROUTES = (() => {
     'glaze:local': ['ai'], 'glaze:ai': ['ai'], 'glaze:mcp-writer': ['mcp-writer'], 'glaze:drive': ['google', 'drive', '@papers'], 'canvas-zip': [],
   };
   // alarms.onAlarm by name prefix; storage.onChanged by area and key.
-  const alarms = { 'gz-models:': ['model-updates', 'ai'], 'gz-rime:': ['@rime'] };
+  const alarms = { 'gz-models:': ['model-updates'], 'gz-rime:': ['@rime'] };
   const storage = [
     { area: 'local', keys: ['lookHistory', 'lookFavorites'], groups: ['media'] },
     { area: 'sync', keys: ['lookX', 'colors', 'preset', 'auto', 'look', 'bg', 'parts'], groups: ['media'] },
-    { area: 'local', keys: ['ai'], groups: ['@rime'] },
-    { area: 'local', keys: ['mcp'], groups: ['@link'] },
-    { area: 'sync', keys: ['enabled'], groups: ['@rime', '@link'] },
   ];
   return { groups, nested, bundles, messages, rules, ports, alarms, storage };
 })();
