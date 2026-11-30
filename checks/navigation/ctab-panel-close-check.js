@@ -48,6 +48,7 @@ const check = (value, message) => { assert.ok(value, message); results.push(mess
       await chrome.storage.local.set({ ultra: [site] });
       await chrome.storage.local.set({ [key]: { tabs: [101, 102].map((n, i) => ({ cid: `_${n}_1`, name: `Synthetic course ${i + 1}`, path: `/ultra/courses/_${n}_1/outline`, top: 0, at: i, pin: false })) } });
     }, { settings, key, site });
+    await require('../../tools/dev/check-env.js').ultraReady(opts);
     const page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e)));
     const frame = () => page.frames().find((f) => f.name() === 'gz-ctab:_102_1');
     const where = (f) => f.evaluate(() => location.pathname + location.search);
