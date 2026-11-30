@@ -41,5 +41,6 @@ test('no answer for a malformed mark, nor from a copy of Glaze inside a course t
   el.setAttribute('data-gz-seat-x', '');
   assert.equal(g.api.seat('x'), '');
   const p = page(), framed = glaze(p, {}, (c) => { c.GZ_CTX = { ...c.GZ_CTX, tabFrame: course }; c.top = {}; c.parent = c.top; });
-  assert.equal(framed.api?.seat?.(mark) ?? '', '');
+  assert.equal(typeof framed.api.seat, 'function');
+  assert.equal(framed.api.seat(mark), '');
 });
