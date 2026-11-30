@@ -4,7 +4,8 @@
 // runner: each check through `glaze-remote -o <evidence>/<name> -e TZ=UTC -t <limit> -- node checks/<script> /out`, at most
 // --jobs at once (one unless told: the runner is the owner's own PC, and seven at once took it down on 2026-11-11). mac: one at a time under `nice -n 10 lockf -k <heavy lock>` with NODE_PATH and TZ=UTC;
 // --lock (or GLAZE_HEAVY_LOCK) names the lock file every agent's heavy job takes, --node-path (or NODE_PATH) the Playwright
-// install, and the Mac refuses to start without them.
+// install, and the Mac refuses to start without them. A check's limit and duration count from when it holds the lock (a
+// marker line lockf's child prints first), never the wait for other agents' jobs; the runner's count from the dispatch.
 // A check whose needs aren't allowed here is skipped and says what it needs (runner: runner, linux, network, headed; mac:
 // runner, mac, network; --needs adds more). glaze-remote's exit 255 means the runner failed: recorded as runner-failed, and
 // nothing more goes to the runner. No retries. Exit: 1 a failure or time-out not in --known, else 2 a runner failure, else 0.
@@ -16,6 +17,7 @@ const ALLOWED = { runner: ['runner', 'linux', 'network', 'headed'], mac: ['runne
 // glaze-remote names a job by the second it starts: two started from one checkout in the same second collide ("is already
 // running", exit 255), so runner dispatches are spaced this far apart.
 const STAGGER = 1500;
+const LOCKED = 'glaze-lock-held';
 const SLOTS = 1, DEFAULT_LIMIT = 300, GRACE = 600, KILL_AFTER = 10000, EXIT_WAIT = 3000, TAIL = 25;
 const nameOf = (key) => path.basename(key).replace(/\.[^.]+$/, '');
 
@@ -90,7 +92,7 @@ const commandFor = (check, where, ctx = {}) => {
   }
   if (!lock || !nodePath) throw new Error('--where mac needs --lock <the heavy lock file> and --node-path <Playwright\'s node_modules>');
   const env = Object.entries(check.env).map(([k, v]) => `${k}=${put(v, outDir)}`);
-  return { command: 'nice', args: ['-n', '10', 'lockf', '-k', lock, 'env', `NODE_PATH=${nodePath}`, 'TZ=UTC', ...env, interpreter, script, ...check.args.map((a) => put(a, outDir))], cwd: root, outDir };
+  return { command: 'nice', args: ['-n', '10', 'lockf', '-k', lock, 'sh', '-c', `printf "%s\\n" ${LOCKED}; exec "$@"`, 'sh', 'env', `NODE_PATH=${nodePath}`, 'TZ=UTC', ...env, interpreter, script, ...check.args.map((a) => put(a, outDir))], cwd: root, outDir };
 };
 
 // ---- running -----------------------------------------------------------------------------------------------------------------
@@ -123,8 +125,9 @@ function runCheck(check, where, opts) {
   const log = fs.createWriteStream(path.join(evidence, `${check.name}.log`));
   log.write(`$ ${[cmd.command, ...cmd.args].join(' ')}\n`);
   return new Promise((resolve) => {
-    const started = Date.now(), tail = [];
-    let partial = '', timedOut = false, interrupted = false, finished = false, limitTimer, killTimer, exitTimer;
+    let started = Date.now();
+    const tail = [];
+    let partial = '', timedOut = false, interrupted = false, finished = false, limitTimer, killTimer, exitTimer, head = where === 'mac' ? '' : null;
     const take = (buf) => {
       log.write(buf);
       const lines = (partial + buf).split('\n');
@@ -137,6 +140,7 @@ function runCheck(check, where, opts) {
       finished = true;
       timers.clearTimeout(limitTimer); timers.clearTimeout(killTimer); timers.clearTimeout(exitTimer);
       signal?.removeEventListener('abort', onAbort);
+      if (head) take(head); // no marker: lockf never ran the check, its output is still the tail
       if (partial) { tail.push(partial); if (tail.length > tailLines) tail.shift(); }
       log.end(() => resolve(result(check, status, { ms: Date.now() - started, tail: [...tail], ...extra })));
     };
@@ -147,7 +151,18 @@ function runCheck(check, where, opts) {
     const onAbort = () => { interrupted = true; stop(); };
     const child = spawn(cmd.command, cmd.args, { cwd: cmd.cwd, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     child.stdout.setEncoding('utf8'); child.stderr.setEncoding('utf8');
-    child.stdout.on('data', take);
+    const startLimit = () => { started = Date.now(); limitTimer = timers.setTimeout(() => { timedOut = true; stop(); }, check.limit * 1000 + graceMs); };
+    // Mac: output before the marker is held back; the marker starts the clock and is not output.
+    child.stdout.on('data', (buf) => {
+      if (head === null) return take(buf);
+      head += buf;
+      const i = head.indexOf(`${LOCKED}\n`);
+      if (i < 0) return;
+      const rest = head.slice(i + LOCKED.length + 1);
+      head = null;
+      startLimit();
+      if (rest) take(rest);
+    });
     child.stderr.on('data', take);
     child.on('error', (e) => (where === 'runner' && e.code === 'ENOENT' ? finish('runner-failed', { detail: e.message }) : finish('fail', { detail: e.message })));
     const settle = (code, sig) => {
@@ -160,7 +175,7 @@ function runCheck(check, where, opts) {
     // 'close' waits for the pipes, and a grandchild that kept them open would hold it back: settle shortly after the exit anyway.
     child.on('exit', (code, sig) => { exitTimer = timers.setTimeout(() => settle(code, sig), exitWaitMs); });
     child.on('close', settle);
-    limitTimer = timers.setTimeout(() => { timedOut = true; stop(); }, check.limit * 1000 + graceMs);
+    if (where !== 'mac') startLimit();
     if (signal?.aborted) onAbort(); else signal?.addEventListener('abort', onAbort, { once: true });
   });
 }
