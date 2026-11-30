@@ -94,7 +94,15 @@
     // WebKit caches this wrapper weakly. Keep the patched object alive with its native listener.
     add.call(ev, real.bind(ev, h.list));
   };
-  const plain = (groups) => (list, ...args) => { if (now(groups)) call(list, args); else later(groups, () => call(list, args)); };
+  // A revocation must reach work already running while an earlier event loads. Apply it again in order
+  // to cover work started by earlier queued events. Ordinary listeners still run exactly once.
+  const fences = new WeakSet();
+  const fenceEvent = (event) => event && ({ addListener(f) { fences.add(f); event.addListener(f); } });
+  const plain = (groups) => (list, ...args) => {
+    if (now(groups)) { call(list, args); return; }
+    call(list.filter((f) => fences.has(f)), args);
+    later(groups, () => call(list, args));
+  };
   const keyOf = (m) => (typeof m === 'string' ? m : typeof m?.type === 'string' ? m.type : null);
   const matches = (r, m) => (r.type === undefined || keyOf(m) === r.type) && (r.has === undefined || (m !== null && typeof m === 'object' && m[r.has] != null))
     && (r.includes === undefined || Object.entries(r.includes).every(([k, v]) => Array.isArray(m?.[k]) && m[k].includes(v)));
@@ -136,6 +144,8 @@
   wrap('storage', 'onChanged', (list, c, area) => plain(R.storage.filter((r) => r.area === area && r.keys.some((k) => Object.hasOwn(c || {}, k))).flatMap((r) => r.groups))(list, c, area));
   for (const event of ['onStartup', 'onInstalled']) wrap('runtime', event, plain(gatedGroups));
   for (const event of ['onAdded', 'onRemoved']) wrap('permissions', event, plain([]));
+  globalThis.GZ_LAZY.storageFence = fenceEvent(chrome.storage?.onChanged);
+  globalThis.GZ_LAZY.permissionFence = fenceEvent(chrome.permissions?.onRemoved);
   // The window's 'online', in turn with the rest.
   const online = hub(), add = globalThis.addEventListener, remove = globalThis.removeEventListener;
   if (typeof add !== 'function' || typeof remove !== 'function') return;
