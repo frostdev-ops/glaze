@@ -353,8 +353,9 @@ const PAGES_FIXES = { ultra: 720, canvas: 604, moodle: 0 };
 // First features in one wave (a named raise under the owner's 2026-10-19 approval, 2026-11-29): each site's part names the
 // navigation bar's, sidebar's, widgets', To Do's and course tabs' groups and asks for them together once the settings are known
 // (Canvas and Moodle before the body), and need() waits for a file already on its way: 1,642 bytes on Ultra, 1,800 on Canvas,
-// 893 on Moodle. Measured against 9e43d2f9f.
-const FIRST_WAVE = { ultra: 1642, canvas: 1800, moodle: 893 };
+// 893 on Moodle. Measured against 9e43d2f9f. In a course tab's frame the wave starts the course tabs it brought in, 215 more
+// on Ultra (measured against 14864cd2a).
+const FIRST_WAVE = { ultra: 1642 + 215, canvas: 1800, moodle: 893 };
 // Sliced insertions, deferred route work and sheet settling add 1436 bytes to content.js against 9e43d2f9f.
 // Ultra records provisional sheet completion before core startup (66 bytes).
 const ROUTE_SCAN = { ultra: 1502, canvas: 1436, moodle: 1436 };
