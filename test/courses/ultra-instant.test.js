@@ -1207,3 +1207,58 @@ test('a visit sends its copy once when the page has not changed since its idle s
   for (const f of p.events.get('pagehide') || []) f();
   assert.equal(p.sent.filter((m) => m.op === 'put').length, 1);
 });
+
+test('an unchanged visit fences late page copies across worker restarts', async () => {
+  let w = workerEnv();
+  const sender = { id: 'glaze', frameId: 0, url: ORIGIN + '/ultra/grades', tab: { id: 4, url: ORIGIN + '/ultra/grades' } };
+  const { epoch } = await w.send({ type: 'glaze:ultraCopy', op: 'begin' }, sender);
+  const put = (at, label) => w.send({ type: 'glaze:ultraCopy', op: 'put', epoch,
+    record: { v: 1, uid: '_900_1', kind: 'grades', full: false, at, nodes: [['div', '', 0, label]] } }, sender);
+  const at = Date.now();
+  await put(at - 3, 'New');
+  await put(at, 'New');
+  w = workerEnv({ store: w.store });
+  assert.equal((await put(at - 1, 'Old')).kept, false);
+});
+
+test('revisiting an unchanged course keeps it among the newest 48, even after a worker restart', async () => {
+  const at = Date.now(), uid = '_900_1', first = L.key(ORIGIN, uid, 'outline', '_100_1');
+  const index = {}, local = { ultra: [], [`ultraCopy:${ORIGIN}/${uid}/index`]: index };
+  const rec = (course, stamp) => ({ v: 1, uid, kind: 'outline', course, at: stamp, full: false, nodes: [['div', '', 0, 'Course']] });
+  for (let i = 0; i < 48; i++) {
+    const course = `_${100 + i}_1`, key = L.key(ORIGIN, uid, 'outline', course);
+    local[key] = rec(course, at - 100 + i);
+    index[key] = local[key].at;
+  }
+  let w = workerEnv({ store: { sync: {}, local, session: {} } });
+  const sender = { id: 'glaze', frameId: 0, url: ORIGIN + '/ultra/course', tab: { id: 4, url: ORIGIN + '/ultra/course' } };
+  const { epoch } = await w.send({ type: 'glaze:ultraCopy', op: 'begin' }, sender);
+  const put = (record) => w.send({ type: 'glaze:ultraCopy', op: 'put', epoch, record }, sender);
+  await put(rec('_100_1', at));
+  w = workerEnv({ store: w.store });
+  await put(rec('_200_1', at + 1));
+  assert.ok(local[first]);
+  assert.equal(local[L.key(ORIGIN, uid, 'outline', '_101_1')], undefined);
+});
+
+test('pagehide retries a copy whose idle send failed', async () => {
+  let attempts = 0;
+  const p = site({ local: stored('_900_1', 'grades', 'ultra-instant-grades.html'),
+    send: async (m) => m.op === 'begin' ? { epoch: 'e1' } : m.op === 'put' ? { ok: ++attempts > 1 } : null });
+  p.sync(); p.answer('_900_1'); await settle();
+  p.fill('ultra-instant-grades.html'); await p.frame1(); await settle();
+  for (const f of p.idle.splice(0)) f();
+  await settle();
+  for (const f of p.events.get('pagehide') || []) f();
+  assert.equal(attempts, 2);
+});
+
+test('a matching capture replaces a stored copy with obsolete record metadata', async () => {
+  const w = workerEnv(), uid = '_900_1', key = L.key(ORIGIN, uid, 'grades');
+  const sender = { id: 'glaze', frameId: 0, url: ORIGIN + '/ultra/grades', tab: { id: 4, url: ORIGIN + '/ultra/grades' } };
+  const rec = { v: 1, uid, kind: 'grades', at: Date.now(), full: false, nodes: [['div', '', 0, 'Grade']] };
+  w.store.local[key] = { ...rec, v: 0, at: rec.at - 1 };
+  const { epoch } = await w.send({ type: 'glaze:ultraCopy', op: 'begin' }, sender);
+  await w.send({ type: 'glaze:ultraCopy', op: 'put', epoch, record: rec }, sender);
+  assert.deepEqual(w.store.local[key], rec);
+});
