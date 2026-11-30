@@ -1678,6 +1678,9 @@ GZ_UI.load().then((s) => {
         hint(t('Backing up…'));
         notes.push({ account, entries: await GZ_BACKUP.notesOut(account, sessionsOp) });
       }
+      // The papers' versions are the worker's (documents/doc-files.js history).
+      const store = GZ_WRITER_PAPERS.open();
+      for (const k of await store.histories()) all[`writerVersions:${k}`] = await store.history(k);
       const files = await GZ_BACKUP.filesOf(all);
       const entries = GZ_BACKUP.pack({ settings, tasks: { tasks, pets }, local: all, notes, keys: keys.keys, version: chrome.runtime.getManifest().version, files });
       const blob = new Blob(GZ_ZIP.zip(entries), { type: 'application/zip' });

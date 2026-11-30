@@ -444,7 +444,8 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
   // dashNotes, classes, gpa, widgets, favorites, tasks (when the settings, which bring their own, aren't restored), notes
   // (accounts a Notes import then fills), papers, writerWords, sources }, each optional. Everything is checked first; a part that can't be taken whole
   // writes nothing. → { ok } or { ok: false, error }.
-  const applyRaw = async (r, { local, files }) => {
+  // versions: the worker's store of version histories (documents/doc-files.js history), where it keeps them.
+  const applyRaw = async (r, { local, files, versions }) => {
     const W = lib('GZ_WIDGETS'), C = lib('GZ_CLASSES'), G = lib('GZ_GPA');
     const H = lib('GZ_HISTORY'), N = lib('GZ_NOTES');
     let parts, papers, memories;
@@ -562,7 +563,8 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
     }
     if (r.papers !== undefined) {
       const { P } = await paperLibraries();
-      await P.open({ ...local, set: async (v) => { if (await local.set(v) === false) throw fail('write'); } }, () => Date.now(), { files }).merge(papers);
+      const strict = (area) => ({ ...area, set: async (v) => { if (await area.set(v) === false) throw fail('write'); } });
+      await P.open(strict(local), () => Date.now(), { files, ...(versions && { history: strict(versions) }) }).merge(papers);
     }
     return !Object.keys(patch).length || await local.set(patch) ? { ok: true } : { ok: false, error: 'write' };
   };
@@ -616,8 +618,9 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
     disk ||= { get: async (k) => memory.get(k), put: async (k, v) => { memory.set(k, structuredClone(v)); } };
     const changes = [], areas = {}, databases = {};
     const check = (r) => { if (!r?.ok) throw fail(r?.error || 'write'); return r; };
-    for (const name of ['local', 'sync']) {
+    for (const name of ['local', 'sync', 'versions']) {
       const source = env[name], patch = new Map();
+      if (!source) continue;
       const view = async (keys) => {
         const out = { ...await source.get(keys) };
         for (const [k, v] of patch) if (keys === null || [].concat(keys).includes(k)) { if (v === undefined) delete out[k]; else out[k] = structuredClone(v); }
@@ -710,7 +713,7 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
       // On failure these are the rolled-back records; on success they are the published ones. Reconcile both, so a
       // failed replay cannot pin its unused uploads forever. A cleanup refusal only keeps bytes longer.
       if (files) for (const k of owners) try {
-        const saved = await env.local.get([`writerPaper:${k}`, `writerVersions:${k}`]);
+        const saved = { ...await env.local.get([`writerPaper:${k}`, `writerVersions:${k}`]), ...(env.versions && await env.versions.get(`writerVersions:${k}`)) };
         await env.files.own(k, [...new Set([...refsOf(saved[`writerPaper:${k}`]), ...refsOf(saved[`writerVersions:${k}`])].map((f) => f.hash))]);
         // Replay only adds claims. Release an obsolete Undo after publication, using actual saved state so a rollback
         // keeps the original hold. A versions-only restore or an unchanged file leaves it alone.

@@ -762,11 +762,14 @@ const MEDIA_FILES = {
 // worker opens. writer.html, papers.html and Settings' backup put and get them over its port, a chunk at a time; the paper
 // store (openPapers) tells it which files each document holds.
 globalThis.addEventListener?.('install', () => importScripts('../documents/doc-files.js'));
-let docFiles = null;
-const openDocFiles = () => {
-  if (!docFiles) { if (!globalThis.GZ_DOC_FILES) importScripts('../documents/doc-files.js'); docFiles = GZ_DOC_FILES.store(GZ_DOC_FILES.idb(globalThis.indexedDB, 'glaze-docs')); }
-  return docFiles;
+let docFiles = null, docDb = null, docHistory = null;
+const openDocDb = () => {
+  if (!docDb) { if (!globalThis.GZ_DOC_FILES) importScripts('../documents/doc-files.js'); docDb = GZ_DOC_FILES.idb(globalThis.indexedDB, 'glaze-docs'); }
+  return docDb;
 };
+const openDocFiles = () => (docFiles ||= (openDocDb(), GZ_DOC_FILES.store(docDb)));
+// The papers' version histories, in the same database (documents/doc-files.js history).
+const openHistory = () => (docHistory ||= (openDocDb(), GZ_DOC_FILES.history(docDb, chrome.storage.local)));
 chrome.runtime.onConnect.addListener((p) => {
   if (p.name !== 'glaze:docFiles') return;
   const s = p.sender || {}, page = s.url?.split(/[?#]/)[0], papers = page === chrome.runtime.getURL('papers.html'), framed = papers && s.frameId !== 0;
@@ -898,7 +901,7 @@ BROKER.backup = (() => {
     },
     run: async (m, area, sender) => {
       const r = m.restore, owner = ownerOf(sender);
-      if (!r.op) return GZ_BACKUP.apply(r, { ...area, files: openDocFiles() });
+      if (!r.op) return GZ_BACKUP.apply(r, { ...area, files: openDocFiles(), versions: openHistory() });
       if (pending && Date.now() - pending.at > 10 * 60e3) await close();
       // An event page doesn't hear its tab close: a restore whose tab is gone ends when another begins.
       if (pending && r.op === 'begin' && Number.isInteger(pending.tab) && chrome.tabs?.get
@@ -934,7 +937,7 @@ BROKER.backup = (() => {
         const db = GZ_SESSIONS.database();
         const shares = { ...db, keys: async (s) => (await db.all(s)).map((r) => r.st.sid), del: async (s, ks) => { for (const k of ks) await db.del(s, k); } };
         const steps = (async function* () { for (let i = 1; i <= p.count; i++) yield await p.disk.get(`command:${i}`); })();
-        return await GZ_BACKUP.atomic(steps, { ...area, notes: NOTES_DB, shares, files: openDocFiles(), sessions: (env) => GZ_SESSIONS.make(env),
+        return await GZ_BACKUP.atomic(steps, { ...area, notes: NOTES_DB, shares, files: openDocFiles(), versions: openHistory(), sessions: (env) => GZ_SESSIONS.make(env),
           settings: async (v, target) => {
             const result = await BROKER.todo.run({ restore: v.restore }, target);
             if (!result.ok) return result;
@@ -2613,9 +2616,9 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   const framed = papers && s.frameId !== 0;
   if (s.id !== chrome.runtime.id || (s.origin !== undefined && !ownOrigin(s.origin))
     || !(page === chrome.runtime.getURL('writer.html') || (papers && (framed || !!s.tab))
-      // Settings → Writer's Clear papers, from Settings' own tab only (never a frame a school's page holds).
-      || (m.op === 'remove' && page === chrome.runtime.getURL('options.html') && s.frameId === 0 && !!s.tab))
-    || !['save', 'restore', 'remove', 'savePreset', 'removePreset', 'trash', 'untrash', 'purge', 'migrate'].includes(m.op) || !Array.isArray(m.args)) { reply({ ok: false, error: 'sender' }); return; }
+      // Settings → Writer's Clear papers and Back up…'s versions, from Settings' own tab only (never a frame a school's page holds).
+      || (['remove', 'history', 'histories'].includes(m.op) && page === chrome.runtime.getURL('options.html') && s.frameId === 0 && !!s.tab))
+    || !['save', 'restore', 'remove', 'savePreset', 'removePreset', 'trash', 'untrash', 'purge', 'migrate', 'versions', 'version', 'history', 'histories'].includes(m.op) || !Array.isArray(m.args)) { reply({ ok: false, error: 'sender' }); return; }
   (framed ? settingsFramesLoaded.then(() => trustedFrame(s, 'papers')) : Promise.resolve(true)).then((ok) => (ok ? queuePapers(m, () => !framed || trustedFrame(s, 'papers')) : { ok: false, error: 'sender' }))
     .then(reply, (e) => reply({ ok: false, error: e.message }));
   return true;
@@ -2629,7 +2632,7 @@ const openPapers = () => {
       if (!GZ_WRITER_PAPERS.valid(k) || !k.includes('|')) return false;
       const permits = await chrome.storage.local.get(['https', 'http'].map((scheme) => `writerSubmit:${scheme}://${k}`));
       return Object.values(permits).some((p) => !!p?.run);
-    }, files: openDocFiles() });
+    }, files: openDocFiles(), history: openHistory() });
   }
   return paperStore;
 };
@@ -2650,15 +2653,27 @@ const moveDocFiles = async () => {
   let failed = false;
   for (const k of keys) {
     try { await turn(() => P.migrate(k)); } catch { failed = true; }
-    const got = await chrome.storage.local.get([`writerPaper:${k}`, `writerVersions:${k}`]);
-    for (const h of GZ_WRITER_PAPERS.refs(got[`writerPaper:${k}`], Array.isArray(got[`writerVersions:${k}`]) ? got[`writerVersions:${k}`] : [])) live.add(h);
+    const got = await chrome.storage.local.get(`writerPaper:${k}`);
+    for (const h of GZ_WRITER_PAPERS.refs(got[`writerPaper:${k}`], await P.history(k))) live.add(h);
     await turn(() => P.reown(k)).catch(() => { failed = true; });
   }
   await F.sweep(whole && !failed ? { live } : {});
   if (!failed) await chrome.storage.local.set({ docFilesMoved: version });
 };
-chrome.runtime.onInstalled.addListener(() => { moveDocFiles().catch(() => {}); });
-chrome.runtime.onStartup.addListener(() => { moveDocFiles().catch(() => {}); });
+// Once: each version history storage.local still holds (from before the file store kept them) moves into it, one paper per
+// turn of the queue. Until then a read joins both; a pass a stop or a refusal cut short runs again at the next start.
+const moveVersions = async () => {
+  if ((await chrome.storage.local.get('versionsMoved')).versionsMoved === true || !await openHistory().ready()) return;
+  const P = openPapers(), turn = (f) => (brokerTurn ||= GZ_CARDS.queue())(f);
+  const keys = typeof chrome.storage.local.getKeys === 'function' ? (await chrome.storage.local.getKeys()).filter((k) => k.startsWith('writerVersions:')).map((k) => k.slice(15))
+    : ((await chrome.storage.local.get('writerPapers')).writerPapers || []).map((r) => r?.key).filter((k) => typeof k === 'string');
+  let failed = false;
+  for (const k of keys) { try { await turn(() => P.moveHistory(k)); } catch (e) { console.warn(e); failed = true; } }
+  if (!failed) await chrome.storage.local.set({ versionsMoved: true });
+};
+const moveStores = () => moveVersions().catch(() => {}).then(moveDocFiles).catch(() => {});
+chrome.runtime.onInstalled.addListener(moveStores);
+chrome.runtime.onStartup.addListener(moveStores);
 const queuePapers = (m, allowed = () => true) => {
   const task = (brokerTurn ||= GZ_CARDS.queue())(async () => {
     if (!allowed()) return { ok: false, error: 'sender' };
@@ -4419,7 +4434,7 @@ const openDriveSync = () => {
       brokerIn('backup');
       // The zip (and Notes' export, which builds on it) is loaded only by a document's export: a restarted worker may have none.
       if (!globalThis.GZ_ZIP) importScripts('../core/zip.js');
-      const all = await chrome.storage.local.get(null), raw = await chrome.storage.sync.get(null);
+      const all = { ...await chrome.storage.local.get(null), ...await openHistory().get(null) }, raw = await chrome.storage.sync.get(null);
       const tasks = Object.fromEntries(Object.entries(all).filter(([k]) => GZ_TODO.STORE_KEY.test(k)));
       const pets = GZ_PET.backup(Object.fromEntries(Object.entries(all).filter(([k]) => GZ_PET.KEY.test(k)))) || {};
       const s0 = GZ_SANITIZE(raw, all.freshDefaults?.fresh === true);

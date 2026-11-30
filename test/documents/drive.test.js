@@ -455,7 +455,7 @@ test('the worker cancels an upload when its page disconnects while the token is 
     globals: {
       GZ_DRIVE: D, GZ_GOOGLE_CONFIG: {},
       GZ_GOOGLE: { ON: true, flowOf: () => 'chrome', create: () => ({ account: async () => 'student@school.edu', token: async () => pending }) },
-      GZ_DOC_FILES: { idb: () => null, store: () => ({}) },
+      GZ_DOC_FILES: { idb: () => null, store: () => ({}), history: () => ({}) },
     },
     fetch: async () => { sent++; return json(200, SAVED.file); },
   });
