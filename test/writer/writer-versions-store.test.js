@@ -168,3 +168,46 @@ test('the worker keeps Writer\'s versions in its file store, answers reads, and 
   assert.equal((await w.send({ type: 'glaze:writerPapers', op: 'history', args: [K] }, settingsTab)).value.length, ids.length);
   assert.deepEqual(await w.send({ type: 'glaze:writerPapers', op: 'history', args: [K] }, { ...settingsTab, frameId: 2 }), { ok: false, error: 'sender' });
 });
+
+test('a refused record write or a worker stop before publication leaves every prior version intact', async () => {
+  const before = legacyList(2), s = setup({ [PK]: { key: K, kind: 'paper', doc: doc('old'), updated: 1, revision: 1 } });
+  await s.history.set({ [VK]: before });
+  const P = PA.open(s.l, () => 2e12, { versions: () => 2, history: s.history });
+  const set = s.l.set;
+  let stopped;
+  s.l.set = async (values) => {
+    if (!Object.hasOwn(values, PK)) return set(values);
+    const cold = F.history(s.db, s.l);
+    stopped = (await cold.get(VK))[VK];
+    throw Error('quota');
+  };
+  await assert.rejects(P.save(K, { doc: doc('new') }, { reason: 'submit' }), /quota/);
+  assert.deepEqual(stopped, before, 'restart between the history write and the record commit');
+  assert.deepEqual(await P.history(K), before);
+  assert.equal((await P.get(K)).revision, 1);
+});
+
+test('a refused history deletion keeps the paper and its history recoverable together', async () => {
+  const before = legacyList(2), s = setup(), P = PA.open(s.l, () => 2e12, { history: s.history });
+  await P.save(K, { doc: doc('Kept') });
+  await s.history.set({ [VK]: before });
+  const record = await P.get(K);
+  s.db.write = async () => { throw Error('disk unavailable'); };
+  await assert.rejects(P.remove(K), /unavailable/);
+  assert.deepEqual(await P.get(K), record);
+  assert.deepEqual(await P.history(K), before);
+  assert.deepEqual((await P.list()).map((row) => row.key), [K]);
+});
+
+test('a temporary database outage cannot export an empty history or overwrite versions after recovery', async () => {
+  const before = legacyList(2), s = setup();
+  await s.history.set({ [VK]: before });
+  let available = false;
+  s.db.ready = async () => available;
+  const H = F.history(s.db, s.l);
+  await assert.rejects(H.get(null));
+  await assert.rejects(H.keys());
+  await assert.rejects(H.get(VK));
+  available = true;
+  assert.deepEqual((await F.history(s.db, s.l).get(VK))[VK], before);
+});
