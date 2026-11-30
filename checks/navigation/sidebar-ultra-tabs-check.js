@@ -142,12 +142,18 @@ const hiddenCounts = () => page.evaluate(() => globalThis.__gzSbCounts);
     // Hidden documents do no sidebar work through resizes.
     await tab('_102_1').click();
     await oneDock('frame on screen', 'gz-ctab:_102_1');
+    // Narrow enough that the column becomes a drawer and back: the document on screen changes its mode both times (a pass
+    // that changes nothing writes nothing), the hidden ones nothing.
+    const mode = async () => (await onScreen())[0]?.mode;
+    const wide = await mode();
     await watchHidden();
-    await page.setViewportSize({ width: 1200, height: 900 }); await page.waitForTimeout(2000);
-    await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(1200);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await wait(mode, (m) => m === 'drawer', 'the document on screen a drawer at 1000 px'); await page.waitForTimeout(1200);
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await wait(mode, (m) => m === wide, `the document on screen ${wide} again at 1600 px`); await page.waitForTimeout(1200);
     const counts = await hiddenCounts();
     for (const [name, c] of Object.entries(counts)) if (c.hidden) probe(c.n === 0, `hidden ${name}: no sidebar or dock changes through two resizes (${c.n}${c.what.length ? ': ' + c.what.join(', ') : ''})`);
-    probe(Object.values(counts).some((c) => !c.hidden && c.n > 0), 'the document on screen did lay out (the watch works)');
+    probe(wide !== 'drawer' && Object.values(counts).some((c) => !c.hidden && c.n > 0), `the document on screen did lay out (the watch works; ${wide} to drawer and back)`);
     // Rapid switching, then Back and Forward.
     for (const cid of ['_103_1', '_101_1', '_102_1', '_103_1', '_101_1']) await tab(cid).click();
     await oneDock('rapid switching', 'top');
