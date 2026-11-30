@@ -128,7 +128,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     s.stop?.();
     s.layer.remove();
     for (const [el, was] of s.inert) el.inert = was;
-    if (s.back?.isConnected) s.back.focus();
+    if (s.back?.isConnected) s.back.focus({ preventScroll: !s.api.compact?.() });
   };
   // The compact box sends text through Ultra's own Submit: the sheet there is a brought file's (writer-import.js), or the
   // documents attached from Documents alone (opts.attach: the first one picked).
@@ -194,15 +194,16 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
           review ? h('div', { class: 'gs-open' }, h('span', { class: 'gs-dot' }), h('span', { class: 'gs-grow', text: t('{n} checks open', { n: issues }) }), review) : null,
           err, h('div', { class: 'gs-fix' }, replaceB, native)),
           h('div', { class: 'gs-foot' }, cancel, submit))));
+    const back = document.activeElement !== document.body ? document.activeElement : document.querySelector('.gp-submit');
     const inert = [...document.body.children].map((el) => [el, el.inert]);
     for (const [el] of inert) el.inert = true;
     document.body.append(layer);
-    sheet = { layer, first: note, back: document.activeElement !== document.body ? document.activeElement : document.querySelector('.gp-submit'), inert, busy: false };
+    sheet = { layer, first: note, back, api, inert, busy: false };
     const mine = sheet;
     layer.getBoundingClientRect();
     layer.setAttribute('data-open', '');
     // Before the page has lifted the frame (writer/page/writer.js lift), a focus here would scroll the page to the field's old place.
-    note.focus({ preventScroll: true });
+    note.focus({ preventScroll: !compact });
 
     // The file's size, once it's built (nothing leaves the frame until Submit); a brought file's pages, when it says.
     let built = null;

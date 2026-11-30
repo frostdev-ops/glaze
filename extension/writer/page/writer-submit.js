@@ -76,7 +76,7 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
         mark();
         if (!box.ready || !box.port) { setTimeout(open, 100); return; }
         box.opening = null; busy(marked, false);
-        box.frame?.focus(); say(box, { type: 'submit:open', ...(box.unsent && { again: true }) });
+        box.frame?.focus({ preventScroll: true }); say(box, { type: 'submit:open', ...(box.unsent && { again: true }) });
       };
       busy(b, true);
       open();
@@ -426,7 +426,7 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
     let claimed = false;
     const here = () => live().has(box) && armed.get(box)() && box.ready && box.frame === frame && box.port === port && L().paperKey(box.context?.paper) === u.key;
     const permit = async (op) => (await chrome.runtime.sendMessage({ type: 'glaze:writerSubmit', op, token: u.token, user: u.user, page: location.href, ...(op === 'commit' && u.version && { version: u.version }) }))?.ok === true;
-    const open = () => { if (here()) { box.frame?.focus(); say(box, { type: 'submit:open' }); } };
+    const open = () => { if (here()) { box.frame?.focus({ preventScroll: true }); say(box, { type: 'submit:open' }); } };
     try {
       if (!here() || !await permit('claim')) { open(); return; }
       claimed = true;
