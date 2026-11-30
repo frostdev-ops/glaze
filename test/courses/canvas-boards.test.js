@@ -253,7 +253,7 @@ test('Canvas notes-only floats keep the widgets loader on course pages, without 
   const I = { settings: { enhance: { notes: true, widgets: false, pet: false } }, links: [1], need: async (file) => loads.push(file) };
   const site = factory(I);
   site.syncWidgets(); await settle();
-  assert.deepEqual(calls, [true]); assert.deepEqual(loads, ['core/page/widgets.js']);
+  assert.deepEqual(calls, [true]); assert.deepEqual(JSON.parse(JSON.stringify(loads)), [['core/widgets.js', 'core/page/widgets.js']]);
   c.top = {}; site.syncWidgets(); await settle(); assert.equal(calls.at(-1), false);
   c.top = c; I.settings.enhance.notes = false; site.syncWidgets(); await settle(); assert.equal(calls.at(-1), false);
 });

@@ -92,7 +92,7 @@ test('the Canvas widgets loader permits Dashboard page frames and rejects course
   const input = { links: [{}], tabFrame: '31', settings: { enhance: { widgets: true } }, need: async (f) => loads.push(f) };
   const site = vm.runInContext(read('content/content-canvas.js'), p.context)(input);
   site.syncWidgets(); await settle(); assert.deepEqual(calls, [false]); assert.deepEqual(loads, []);
-  input.tabFrame = 'page'; site.syncWidgets(); await settle(); assert.deepEqual(calls, [false, true]); assert.deepEqual(loads, ['core/page/widgets.js']);
+  input.tabFrame = 'page'; site.syncWidgets(); await settle(); assert.deepEqual(calls, [false, true]); assert.deepEqual(JSON.parse(JSON.stringify(loads)), [['core/widgets.js', 'core/page/widgets.js']]);
 });
 
 const courseWidget = () => {
