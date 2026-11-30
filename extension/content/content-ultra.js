@@ -722,7 +722,7 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
   };
   discoverNav(document);
   addEventListener('pagehide', () => navObserver.disconnect(), { once: true });
-  // Reserve the route's navbar space until the renderer takes over.
+  // First-paint room, as GZ_NAVBAR.layout words it.
   const reserveLayout = () => {
     if ((!isPreview && window.top !== window) || globalThis.GZ_NAVBAR_UI?.live()) return;
     const b = I.settings.navbar, c = /^\/ultra\/courses\//.test(location.pathname) ? b?.course : 'same';

@@ -74,7 +74,7 @@
   // What only one site does: its part puts its own over these (the site's part, below). Moodle's: nothing.
   const no = () => {};
   const X = { record: () => Promise.resolve(), planner: no, tagCards: no, tagExtras: no, lift: no, gate: no, stop: no, renderProgress: no,
-    renderNew: no, renderCalc: no, openNew: no, paintCourses: no, tintOf: no, courseColor: no, paintNav: no, paintTabs: no, syncNav: no, nickOf: () => '', syncNames: no,
+    renderNew: no, renderCalc: no, openNew: no, paintCourses: no, tintOf: no, courseColor: no, paintNav: no, reserveLayout: no, paintTabs: no, syncNav: no, nickOf: () => '', syncNames: no,
     unname: no, holding: () => false, wave: no, syncTodo: no, syncCardTasks: no, syncWidgets: no, syncRemind: no, syncSyl: no, syncInsights: no, fetch: null, ctx: {} };
 
   const hasText = (e) => { for (const n of e.childNodes) if (n.nodeType === 3 && n.textContent.trim()) return true; return false; };
@@ -556,7 +556,7 @@
     const moved = path !== passPath;
     const routed = all || reshaped || moved;
     reshaped = false;
-    if (moved) X.reserveLayout?.();
+    if (moved) X.reserveLayout();
     passPath = path;
     if (full) { full = false; if (ultra) X.gate(document.body); sweepAll(); } else sweepRoots(roots, alone);
     if (said) { tagExtras(all ? [document.body] : [...roots, ...alone]); wordsLate = false; } else wordsLate = true;
