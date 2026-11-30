@@ -695,10 +695,11 @@ const identEnd = (text, at) => {
   }
   return at;
 };
-const cssName = (text) => text.replace(/\\([0-9a-f]{1,6})(?:\r\n|[\t\n\f\r ])?|\\([\s\S])/gi, (_, hex, c) => {
+const unescapeCss = (text) => text.replace(/\\([0-9a-f]{1,6})(?:\r\n|[\t\n\f\r ])?|\\([\s\S])/gi, (_, hex, c) => {
   const n = parseInt(hex, 16);
   return hex ? String.fromCodePoint(!n || n > 0x10ffff || n >= 0xd800 && n <= 0xdfff ? 0xfffd : n) : c;
-}).toLowerCase();
+});
+const cssName = (text) => unescapeCss(text).toLowerCase();
 const closeCss = (text, at) => {
   const stack = []; let q = null;
   for (let j = at; j < text.length; j++) {
@@ -775,7 +776,9 @@ const simplesOf = (comp) => {
   const ident = (j) => identEnd(comp, j);
   while (i < comp.length) {
     const c = comp[i];
-    if (c === '*') { out.push({ kind: '*' }); i++; } else if (c === '.' || c === '#') { out.push({ kind: c }); i = ident(i + 1); } else if (c === '[') {
+    if (c === '*') { out.push({ kind: '*' }); i++; } else if (c === '.' || c === '#') {
+      const end = ident(i + 1); out.push({ kind: c, name: unescapeCss(comp.slice(i + 1, end)) }); i = end;
+    } else if (c === '[') {
       const end = closeCss(comp, i); let at = i + 1;
       while (/\s/.test(comp[at] || '')) at++;
       let j = comp[at] === '*' ? at + 1 : ident(at);
@@ -785,7 +788,9 @@ const simplesOf = (comp) => {
     } else if (c === ':') {
       const element = comp[i + 1] === ':', j = ident(i + (element ? 2 : 1)), name = cssName(comp.slice(i + (element ? 2 : 1), j));
       if (comp[j] === '(') { const k = closeCss(comp, j); out.push({ kind: element ? '::' : ':', name, arg: comp.slice(j + 1, k) }); i = k + 1; } else { out.push({ kind: element ? '::' : ':', name }); i = j; }
-    } else if (/[\w-]|\\/.test(c) || comp.charCodeAt(i) >= 128) { out.push({ kind: 'tag' }); i = ident(i); } else i++;
+    } else if (/[\w-]|\\/.test(c) || comp.charCodeAt(i) >= 128) {
+      const end = ident(i); out.push({ kind: 'tag', name: cssName(comp.slice(i, end)) }); i = end;
+    } else i++;
   }
   return out;
 };
@@ -834,16 +839,25 @@ test('Ultra\'s sheets: rules tried on every element, [class*=…] and :has() onl
 // multi-argument :is() there, or a `:where(x *)` holding the subject, gives them nothing, so every element the subject fits
 // (any element, or a common tag) walks the page up for it. `#site-wrap :where(bb-ui-username *)` cost ~5 ms of each Ultra
 // recalc in Chrome (perf audit, 2026-11-28). Give the list a key its arguments share (`:where(nav):is(nav#a, nav.b)`), one
-// selector per argument, or move the tag out (`:where(x) *`). #site-wrap, #application, html and body are on every path.
-const ANCESTOR_WALK_MAX = { ultra: 55, canvas: 46 };
-const PATH_ROOTS = /^(html|body|:root|#site-wrap|#application)$/i;
+// selector per argument, or put independent ancestor tests on the subject (`:where(x) :is(#site-wrap *)`).
+// #site-wrap, #application, html and body are on every path.
+// Canvas includes the overlay rule rooted at body:has(...). Only body can enter the ancestor filter there.
+const ANCESTOR_WALK_MAX = { ultra: 55, canvas: 47 };
+// Singleton :is() and :where() expose the same key as their subject compound.
+const filterKeys = (comp) => simplesOf(comp).flatMap((s) => oneArg(s) ? filterKeys(lastOf(s.arg)) : [s]);
+const pathRoot = (s) => s.kind === 'tag' && ['html', 'body'].includes(s.name)
+  || s.kind === '#' && ['site-wrap', 'application'].includes(s.name) || s.kind === ':' && s.name === 'root';
+const selectiveAncestor = (comp) => {
+  const keys = filterKeys(comp), root = keys.some(pathRoot);
+  return keys.some((s) => ['.', '#', 'tag'].includes(s.kind) && !pathRoot(s) || s.kind === '[' && s.name !== 'class' && !root);
+};
 const walksUp = (sel) => {
   const parts = compoundsOf(sel), last = parts.at(-1)?.text || '';
   const own = (c) => simplesOf(c).some((s) => ['#', '.', '['].includes(s.kind) || (oneArg(s) && own(lastOf(s.arg))));
   if (own(last)) return false;
   const listed = parts.slice(0, -1).some((p, i) => parts[i + 1].comb === ' ' && !hashedComp(p.text) && listedKeys(p.text));
   const inner = !hashedComp(last) && simplesOf(last).some((s) => ['is', 'where'].includes(s.name) && s.arg != null && selectorList(s.arg).some((a) => compoundsOf(a).length > 1));
-  const filtered = parts.slice(0, -1).some((p) => hashedComp(p.text) && !PATH_ROOTS.test(p.text.replace(/\[[^\]]*\]|:(not|where|is)\([^)]*\)/g, '').trim() || 'x'));
+  const filtered = parts.slice(0, -1).some((p, i) => [' ', '>'].includes(parts[i + 1].comb) && selectiveAncestor(p.text));
   return (listed || inner) && !filtered;
 };
 test('Ultra\'s and Canvas\'s sheets: rules whose ancestor test the filter can\'t drop only fall', () => {
