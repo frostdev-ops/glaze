@@ -770,6 +770,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     let saveTimer = 0, dirty = false, edits = 0, initializing = true, sessionSafe = false, failing = 0, parked = null; // parked: another kind's viewer holds the record (hand)
     // An empty Quill box already supplies the template's one empty paragraph.
     const initialBody = view.state.doc.content.content.map((n) => n.toJSON());
+    // Once a write is attempted, only the page can verify what its native editor accepted.
     let inUltra = project(view.state.doc)?.html ?? null;
     const recoveryScope = host.key || ctx.recovery || 'paper', keySlot = `gz-paper-key:${recoveryScope}`;
     // The tab's copy of a paper's unsaved edits, by the paper's key: the next frame on any page of it finds them.
@@ -1910,7 +1911,12 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         projecting = false;
         if (!compact || !loaded || holding || flushing || parked) return;
         const p = project(view.state.doc);
-        if (p) { if (p.html !== inUltra) { inUltra = p.html; host.say({ type: 'change', ...p }); } if (saying) tell(''); } else if (saying !== 'long') tooLong();
+        if (!p) { if (saying !== 'long') tooLong(); return; }
+        if (p.html !== inUltra) {
+          inUltra = null;
+          host.say({ type: 'change', ...p });
+        }
+        if (saying) tell('');
       });
     };
     // While Ultra's button waits, the box takes no input; the bar's line stays out of that, so it is still read out.
@@ -1949,7 +1955,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (saved && same) { tooLong(); offer(); }
         else tell('error', !saved ? (action === 'save' ? notSaved() : t('The paper could not be saved. Nothing was submitted.')) : t('The attempt page changed. Nothing was submitted.'));
       }
-      if (p) inUltra = p.html;
+      if (p) inUltra = null;
       host.say?.({ type: 'compact:flushed', request, ok: !!p, ...(p || { reason: saying === 'long' ? 'long' : 'save' }) });
     };
     const setView = async (full, { save: persist = false, from = null } = {}) => {
