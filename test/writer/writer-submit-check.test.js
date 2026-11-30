@@ -61,3 +61,23 @@ test('the course-tab Submit check waits for the worker to record a confirmed cli
   });
   assert.equal(reads, 2);
 });
+
+test('the course-tab Submit check presses the sheet\'s Submit again until the sheet hears it', async () => {
+  // Under load headless Chromium can give a press over a frame inside a frame to something else (checks/mocks/frame-tap.js):
+  // the sheet then never starts, and the check would wait out its whole bound for an outcome.
+  const source = fs.readFileSync(require.resolve('../../checks/writer/writer-submit-check.js'), 'utf8');
+  const start = source.indexOf('      const send = async (wf) => {'), end = source.indexOf('      const wfr = await mounted(cfr);', start);
+  assert.ok(start >= 0 && end > start);
+  let presses = 0, busy = 'false';
+  const el = (attrs = {}) => ({ click() {}, textContent: '', getAttribute: (k) => attrs[k] ?? null, ...attrs });
+  const doc = vm.createContext({ document: { querySelector: (s) => ({
+    '.gp-submit': el(), '.gs-file small': el({ textContent: '12 KB' }), '.gs-layer': el(), '.gs-err': el(),
+    '.gs-sheet': { getAttribute: (k) => (k === 'aria-busy' ? busy : null) } })[s] ?? null } });
+  const wf = { evaluate: async (fn) => vm.runInContext(`(${fn})()`, doc),
+    locator: () => ({ click: async () => { if (++presses === 2) busy = 'true'; } }) };
+  const until = async (fn, label, ms = 15000) => { for (let i = 0; i < 3; i++) { const v = await fn(); if (v) return v; } throw Error(`${label} timed out after ${ms} ms`); };
+  const scope = vm.createContext({ sheetOpen: async () => true, until, Error });
+  vm.runInContext(source.slice(start, end) + '\nglobalThis.send = send;', scope);
+  await scope.send(wf);
+  assert.equal(presses, 2, 'an unheard press is made again, once the sheet hears one no more');
+});
