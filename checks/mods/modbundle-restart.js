@@ -30,7 +30,11 @@ module.exports = async function listAfterRestart(context, editor, workerURL, sen
       await waitFor(() => states.includes('stopped', before), 'stopped');
       stoppedAt = states.indexOf('stopped', before);
     }
-    const reply = await Promise.race([send({ op: 'list' }), new Promise((resolve) => setTimeout(() => resolve('no answer in 15 s'), 15000))]);
+    let timer;
+    const reply = await Promise.race([
+      send({ op: 'list' }),
+      new Promise((resolve) => { timer = setTimeout(() => resolve('no answer in 15 s'), 15000); }),
+    ]).finally(() => clearTimeout(timer));
     await waitFor(() => states.includes('running', stoppedAt + 1), 'running');
     return reply;
   } finally {
