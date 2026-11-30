@@ -22,3 +22,42 @@ test('the Submit check presses a reopening frame before readiness even when its 
   await new Promise(setImmediate);
   assert.equal(ready, true, 'the press releases boot so the real scenario can continue');
 });
+
+test('the course-tab Submit fixture serves its linked stylesheet as CSS', async () => {
+  const source = fs.readFileSync(require.resolve('../../checks/writer/writer-submit-check.js'), 'utf8');
+  const start = source.indexOf("    await context.route('**/*'"), end = source.indexOf('    const worker =', start);
+  assert.ok(start >= 0 && end > start);
+  const site = 'https://bb.school.test', STREAM = '/ultra/stream';
+  let route;
+  const context = { route: (_, handler) => { route = handler; } };
+  const fixture = (name) => fs.readFileSync(require.resolve(`../fixtures/${name}`), 'utf8');
+  await vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, {
+    context, URL, site, STREAM, ATTEMPT: '/attempt', OUTLINE: '/outline', TEST: '/test', requests: [], fixture,
+  });
+  const get = (url, nav) => route({ request: () => ({ url: () => url, method: () => 'GET', isNavigationRequest: () => nav }), fulfill: (response) => response });
+  const html = await get(site + STREAM, true), link = /<link rel="stylesheet" href="([^"]+)"/.exec(html.body);
+  assert.ok(link);
+  const css = await get(new URL(link[1], site).href, false);
+  assert.equal(css.contentType, 'text/css');
+  assert.match(css.body, /\.course-content-container\s*\{/);
+});
+
+test('the course-tab Submit check waits for the worker to record a confirmed click', async () => {
+  const source = fs.readFileSync(require.resolve('../../checks/writer/writer-submit-check.js'), 'utf8');
+  const start = source.indexOf('      const outcome = ', source.indexOf('const wfr = await mounted(cfr)'));
+  const end = source.indexOf('      await worker.evaluate(async () => { const all', start);
+  assert.ok(start >= 0 && end > start);
+  const confirmed = { confirm: true, uploads: 1, clicks: ['assignment.attempt.authoring.footer.submit'] };
+  const pending = [{ run: { token: 'claim' }, sent: [] }], committed = [{ run: null, sent: [{ token: 'claim' }] }];
+  let reads = 0;
+  const until = async (fn, label) => {
+    for (let i = 0; i < 2; i++) { const value = await fn(); if (value) return value; }
+    assert.fail(label);
+  };
+  await vm.runInNewContext(`(async () => { ${source.slice(start, end)} })()`, {
+    cfr: { evaluate: async () => confirmed }, wfr: { evaluate: async () => '' }, p: { evaluate: async () => true },
+    worker: { evaluate: async () => 1 }, permits: async () => reads++ ? committed : pending,
+    until, check: assert.ok, ATTEMPT: '/attempt', t0: 0,
+  });
+  assert.equal(reads, 2);
+});

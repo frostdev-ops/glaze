@@ -233,7 +233,10 @@ test('a course tab\'s frame on an assignment claims, commits and reviews its Sub
   assert.deepEqual(await w.send(ctab.kind('assignment'), sender(24)), { ok: true }, 'the frame\'s evidence that this is an assignment');
   const a = ctab.token();
   assert.deepEqual(await w.send(ctab.submit('claim', a), sender(24)), { ok: true }, 'the claim from the course tab');
+  tab.frames[31] = { doc: 'sibling-doc', href: ctab.ATTEMPT };
+  for (const op of ['release', 'commit']) assert.deepEqual(await w.send(ctab.submit(op, a), sender(31)), { ok: false }, op);
   assert.deepEqual(await w.send(ctab.submit('commit', a), sender(24)), { ok: true }, 'its dispatch is recorded');
+  assert.deepEqual(await w.send(ctab.submit('reopen', a), sender(31)), { ok: false }, 'only the dispatching document may reopen');
   assert.deepEqual(await w.send(ctab.submit('claim', ctab.token()), sender(24)), { ok: false }, 'and fences the attempt');
   assert.equal([...tab.frames[24].element.attrs.keys()].length, 0, 'no mark is left on the course tab');
   // Another course tab's attempt: a run that may have uploaded, then the student's review in Blackboard's editor.
@@ -276,8 +279,9 @@ test('a course tab\'s frame on a test gets no AI for its Writer and claims no Su
   assert.deepEqual(await w.send(ctab.kind('test', ctab.TEST), sender(24)), { ok: true });
   const ai = (feature) => vm.runInContext('aiSender', w.context)(writer, { op: 'run', feature });
   for (const feature of ['completion', 'writing']) assert.equal(await ai(feature), 'attempt', `${feature}: a test is never known to be an assignment`);
-  assert.deepEqual(await w.send(ctab.kind('assignment', ctab.TEST), sender(24)), { ok: true }, 'a report the page contradicts is kept as said…');
-  for (const feature of ['completion', 'writing']) assert.equal(await ai(feature), 'attempt', `${feature}: …but the live page reads as a test`);
+  assert.deepEqual(await w.send(ctab.kind('assignment', ctab.TEST), sender(24)), { ok: false }, 'the live test cannot give assignment evidence');
+  assert.notEqual(w.store.session.aiAttempts?.['5|ctab-doc']?.kind, 'assignment');
+  for (const feature of ['completion', 'writing']) assert.equal(await ai(feature), 'attempt', feature);
   assert.deepEqual(await w.send(ctab.submit('claim', ctab.token(), ctab.TEST), sender(24)), { ok: false });
   // The same course tab on an assignment: Writer's AI may run there.
   Object.assign(tab.frames[24], { href: ctab.ATTEMPT, kind: 'assignment', doc: 'ctab-doc-2' });
@@ -303,4 +307,76 @@ test('a course tab\'s attempt evidence holds for its own document at its own pag
   assert.deepEqual(await w.send(ctab.submit('claim', ctab.token()), sender(24)), { ok: true }, 'its own report admits it');
   // Nor does a course tab's evidence count for the tab's page, or the page's for a course tab.
   assert.deepEqual(await w.send(ctab.submit('claim', ctab.token()), { ...sender(0), url: ctab.ATTEMPT }), { ok: false });
+});
+
+test('checking a course-tab document leaves no public mark, including when the top page cannot answer', async () => {
+  for (const interrupted of [true, false]) {
+    const { w, sender, tab, element } = ctab.world();
+    const el = element(tab.frames[24]), seen = new Set();
+    const script = w.context.chrome.scripting.executeScript;
+    w.context.chrome.scripting.executeScript = async (args) => {
+      if (interrupted && args.target.frameIds?.[0] === 0) throw Error('top page unavailable');
+      const result = await script(args);
+      for (const name of el.attrs.keys()) seen.add(name);
+      return result;
+    };
+    assert.deepEqual(await w.send(ctab.kind('assignment'), sender(24)), { ok: !interrupted });
+    assert.equal(el.attrs.size, 0, 'no leftover attribute');
+    assert.equal(seen.size, 0, 'the page never sees a credential in the DOM');
+  }
+});
+
+for (const op of ['report', 'claim', 'review']) test(`a course-tab ${op} checks the document and route after the owner lookup`, async () => {
+  for (const change of [{ doc: 'replacement' }, { href: ctab.TEST, kind: 'test' }, { kind: 'test' }, { name: 'gz-ctab:standby' }]) {
+    const { w, sender, tab } = ctab.world();
+    const from = sender(24), token = ctab.token();
+    if (op !== 'report') assert.deepEqual(await w.send(ctab.kind('assignment'), from), { ok: true });
+    if (op === 'review') assert.deepEqual(await w.send(ctab.submit('claim', token), from), { ok: true });
+    const script = w.context.chrome.scripting.executeScript;
+    w.context.chrome.scripting.executeScript = async (args) => {
+      const result = await script(args);
+      if (args.target.frameIds?.[0] === 0) Object.assign(tab.frames[24], change);
+      return result;
+    };
+    const m = op === 'report' ? ctab.kind('assignment') : ctab.submit(op, token);
+    assert.deepEqual(await w.send(m, from), { ok: false }, JSON.stringify(change));
+    if (op === 'report') assert.equal(w.store.session.aiAttempts?.['5|ctab-doc']?.kind === 'assignment', false);
+  }
+});
+
+test('a course tab can only authorize the course Glaze holds it for', async () => {
+  const { w, sender, tab } = ctab.world();
+  const other = ctab.ATTEMPT.replace('_101_1', '_102_1');
+  tab.frames[24].href = other;
+  assert.deepEqual(await w.send(ctab.kind('assignment', other), sender(24)), { ok: false });
+});
+
+test('a framed claim and review recheck the top page after it routes to an assessment', async () => {
+  for (const op of ['claim', 'review']) {
+    const { w, sender, tab } = ctab.world();
+    const token = ctab.token();
+    assert.deepEqual(await w.send(ctab.kind('assignment'), sender(24)), { ok: true });
+    if (op === 'review') assert.deepEqual(await w.send(ctab.submit('claim', token), sender(24)), { ok: true });
+    tab.top.url = ctab.TEST;
+    assert.deepEqual(await w.send(ctab.submit(op, token), sender(24)), { ok: false }, op);
+  }
+});
+
+test('stored assignment evidence stops admitting AI when the course tab returns to standby', async () => {
+  const { w, sender, tab } = ctab.world();
+  const f = tab.frames[24];
+  f.loadedAt = ctab.STREAM.replace('/stream', '/profile');
+  const writer = { id: 'glaze', frameId: 40, documentId: 'writer-doc', url: 'chrome-extension://x/writer.html', origin: 'chrome-extension://x', tab: sender(24).tab };
+  await vm.runInContext('aiFrameHost', w.context)(writer, sender(24));
+  const gate = vm.runInContext('aiSender', w.context);
+  assert.deepEqual(await w.send(ctab.kind('assignment'), sender(24)), { ok: true }, 'adopted from the profile');
+  const token = ctab.token();
+  assert.deepEqual(await w.send(ctab.submit('claim', token), sender(24)), { ok: true });
+  const features = ['writing', 'completion'];
+  assert.deepEqual(await Promise.all(features.map((feature) => gate(writer, { op: 'run', feature }))), [true, true]);
+  assert.equal(await gate(sender(24), { op: 'run', feature: 'ask' }), true);
+  f.name = 'gz-ctab:standby';
+  for (const feature of features) assert.equal(await gate(writer, { op: 'run', feature }), 'attempt', feature);
+  assert.equal(await gate(sender(24), { op: 'run', feature: 'ask' }), false);
+  assert.deepEqual(await w.send(ctab.submit('release', token), sender(24)), { ok: true }, 'the document can settle its own claim');
 });

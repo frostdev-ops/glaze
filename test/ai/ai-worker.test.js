@@ -304,7 +304,6 @@ const writerOn = (fetch) => {
 // Glaze's course tabs (background.js ctabFrame), unless it says `ctab: false`.
 const live2 = (w) => {
   w.frames = {};
-  let marked = null;
   w.context.chrome.tabs.get = async (id) => ({ id, url: w.page });
   w.context.chrome.scripting.executeScript = async ({ target, func, args }) => {
     const documentId = target.documentIds?.[0];
@@ -313,11 +312,9 @@ const live2 = (w) => {
     const f = id === 0 ? { href: w.page, ancestors: [] } : w.frames[id];
     if (!f) return [];
     const origin = new URL(f.href).origin;
-    const result = func?.name === 'ctabMark'
-      ? (id !== 0 && f.ancestors.length === 1 && new URL(f.ancestors[0]).origin === origin ? ((marked = f.ctab === false ? null : args[0]), { origin }) : null)
-      : func?.name === 'ctabOwner' ? { cid: id === 0 && args[0] === marked ? '_101_1' : '', href: f.href, origin }
-        : { href: f.href, origin, ancestors: f.ancestors, attemptKind: 'assignment' };
-    if (func?.name === 'ctabOwner') marked = null;
+    const result = func?.name === 'ctabOwner'
+      ? { ids: Object.entries(w.frames).filter(([, f]) => f.ctab !== false && f.ancestors.length === 1 && args[0] === '_101_1').map(([id]) => Number(id)), href: f.href, origin }
+      : { href: f.href, origin, ancestors: f.ancestors, attemptKind: 'assignment' };
     return [{ frameId: id, documentId: id === 0 ? (w.topDocument || 'top-doc') : (f.documentId || `doc-${id}`), result }];
   };
   return w;

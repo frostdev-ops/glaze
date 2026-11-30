@@ -6,7 +6,7 @@
 //     default 0), owned (its element is one the page's Glaze made and holds; default true), name (that element's name;
 //     default gz-ctab:_101_1), loadedAt (the address its document loaded at: Chrome's sender.url; default href) }
 // A frame on another origin than its parent has no frameElement, as in a browser. The top's GZ_CTABS.seat keeps the
-// contract of the real one (test/navigation/coursetabs-seat.test.js): the cid of an element it holds that bears the mark.
+// contract of the real one (test/navigation/coursetabs-seat.test.js): the identities of the frames it holds for a course.
 const vm = require('node:vm');
 
 module.exports = (w, tab) => {
@@ -28,16 +28,12 @@ module.exports = (w, tab) => {
     return v;
   };
   const top = view(0);
-  const seat = (mark) => {
-    const name = `data-gz-seat-${mark}`;
-    const mine = Object.values(tab.frames).filter((f) => (f.parent ?? 0) === 0 && f.owned !== false).map(element);
-    const found = mine.find((e) => e.hasAttribute(name));
-    for (const f of Object.values(tab.frames)) element(f).removeAttribute(name);
-    return found && /^gz-ctab:_\d+_\d+$/.test(found.name) ? found.name.slice(8) : '';
-  };
+  const seat = (cid) => Object.entries(tab.frames)
+    .filter(([, f]) => (f.parent ?? 0) === 0 && f.owned !== false && (f.course ?? '_101_1') === cid && element(f).name === `gz-ctab:${cid}`)
+    .map(([, f]) => `glaze-${f.doc}`);
   const run = async (id, func, args = []) => {
     const f = frameOf(id), own = new URL(f.href).origin;
-    const g = vm.createContext({ URL, location: { href: f.href, origin: own }, origin: own, document: {},
+    const g = vm.createContext({ URL, location: { href: f.href, origin: own }, origin: own, document: {}, __gzDoc: `glaze-${f.doc}`,
       GZ_WRITER_ULTRA: { pageKind: () => (id === 0 ? tab.top.kind ?? '' : f.kind ?? 'assignment') } });
     vm.runInContext('globalThis.window = globalThis', g);
     g.top = id === 0 ? g : top;
