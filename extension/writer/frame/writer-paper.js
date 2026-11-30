@@ -775,7 +775,8 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     const matchesOpening = (doc, html) => {
       if (host.projectionPending) return false;
       if (doc.content.eq(openingDoc.content)) return true;
-      if (openingHTML === undefined) openingHTML = project(openingDoc)?.html ?? null;
+      // Projecting both sides would equate a soft break in the native draft with two stored paragraphs.
+      openingHTML ??= S.serialize(S.paper, openingDoc);
       return html === openingHTML;
     };
     const recoveryScope = host.key || ctx.recovery || 'paper', keySlot = `gz-paper-key:${recoveryScope}`;
