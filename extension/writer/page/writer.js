@@ -276,12 +276,13 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     worn = JSON.stringify(l);
     const native = A().read(ed);
     if (!box.recovered || A().HOLD && !box.owns && !box.snapshot) { box.latest = native.html; box.delta = null; }
+    else if (box.mode === 'paper' && native.html !== box.nativeHTML) box.unsynced = true;
     box.nativeHTML = native.html;
     box.ready = box.owns = true;
     const selection = typing && box.mode === 'compose' && !box.recovered ? A().selection?.(box, main) : null;
     if (box.mode === 'paper') box.context = { ...box.context, recovery: location.origin + location.pathname };
     const offer = box.offer && { html: box.offer.html, text: GZ_DRAFT_UI.offerText(box.offer) };
-    box.port.postMessage({ type: 'init', site: X.site, mode: box.mode, kind: box.kind, askOwner: box.askOwner, html: box.latest, selection, placeholder: ed.getAttribute('data-placeholder') || '', look: l, context: box.context, locale: X.locale(), ...(offer && { offer }) });
+    box.port.postMessage({ type: 'init', site: X.site, mode: box.mode, kind: box.kind, askOwner: box.askOwner, html: box.latest, selection, placeholder: ed.getAttribute('data-placeholder') || '', look: l, context: box.context, locale: X.locale(), ...(offer && { offer }), ...(box.mode === 'paper' && box.unsynced && { projectionPending: true }) });
     if (box.carried) { box.carried = false; sync(box, box.latest, null); }
     if (X.site === 'ultra' && ['post', 'reply', 'message', 'journal'].includes(box.kind)) X.need('writer/writer-context-discussion.js', () => globalThis.GZ_WRITER_CONTEXT_DISCUSSION).then(() => globalThis.GZ_WRITER_CONTEXT_DISCUSSION?.watch(box, X), () => {});
     // A Canvas reply's targets, as Ultra's discussions have theirs: what its prompt states (writer/writer-target.js), for the

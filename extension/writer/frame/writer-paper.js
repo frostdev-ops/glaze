@@ -771,7 +771,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // An empty Quill box already supplies the template's one empty paragraph.
     const initialBody = view.state.doc.content.content.map((n) => n.toJSON());
     // Once a write is attempted, only the page can verify what its native editor accepted.
-    let inUltra = project(view.state.doc)?.html ?? null;
+    let inUltra = host.projectionPending ? null : project(view.state.doc)?.html ?? null;
     const recoveryScope = host.key || ctx.recovery || 'paper', keySlot = `gz-paper-key:${recoveryScope}`;
     // The tab's copy of a paper's unsaved edits, by the paper's key: the next frame on any page of it finds them.
     const slotOf = (k) => `gz-paper-pending:${k}`;
@@ -2061,13 +2061,13 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     frame.handle('compact:flush', async (m) => { const api = current || await mounted(); return api ? api.flush(m.request, m.action === 'save' ? 'save' : 'submit') : frame.say({ type: 'compact:flushed', request: m.request, ok: false }); });
     frame.handle('compact:resume', (m) => current?.resume(m.request, typeof m.reason === 'string' ? m.reason : null));
     frame.handle('focus-mode', (m) => current?.focused(m.on === true));
-    frame.on('ready', (editor) => {
+    frame.on('ready', (editor, init) => {
       if (frame.mode() !== 'paper') return;
       // Compact unless Full writer is on (writer.js read the settings before ready), shown before the paper loads.
       const full = globalThis.GZ_WRITER_SETTINGS?.now()?.full === true;
       document.documentElement.dataset.view = full ? 'full' : 'compact';
       frame.say({ type: 'view', full });
-      mount({ editor, t: frame.t, say: frame.say, item: frame.item, context: frame.context, onContext: (fn) => listeners.push(fn) }).catch((e) => console.error(e));
+      mount({ editor, t: frame.t, say: frame.say, item: frame.item, context: frame.context, onContext: (fn) => listeners.push(fn), projectionPending: init?.projectionPending === true }).catch((e) => console.error(e));
     });
   }
   return self;
