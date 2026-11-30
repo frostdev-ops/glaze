@@ -53,6 +53,44 @@ test('Focus: the frame fills the window over a dim until the frame ends it', asy
   assert.ok(!dim.isConnected);
 });
 
+test('the submit sheet lifts the frame to the window and gives its place back', async () => {
+  const { c, frame } = await paper();
+  const was = frame.style.cssText, hidden = () => [...frame.parentNode.children].filter((e) => e.getAttribute('aria-hidden') === 'true').length, none = hidden();
+  c.emit({ type: 'lift', on: true });
+  assert.match(frame.style.cssText, /position:\s*fixed/);
+  assert.match(frame.style.cssText, /z-index:\s*2147483647/);
+  const hold = frame.previousElementSibling;
+  assert.ok(hold && hold !== frame.nextElementSibling && hold.style.cssText.includes('margin:-3px'), 'a hold keeps its place in the page');
+  c.emit({ type: 'lift', on: true });
+  assert.equal(hidden(), none + 1, 'asked twice, one hold');
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.cssText, was);
+  assert.ok(!hold.isConnected && hidden() === none);
+});
+
+test('the submit sheet leaves Focus\'s window alone and a compact box asks for none', async () => {
+  const { c, frame } = await paper();
+  c.emit({ type: 'focus-mode', on: true });
+  const focused = frame.style.cssText;
+  c.emit({ type: 'lift', on: true });
+  assert.equal(frame.style.cssText, focused, 'in Focus the frame already fills the window');
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.cssText, focused, 'and Focus keeps it');
+  const compact = await paper(false);
+  const was = compact.frame.style.cssText;
+  compact.c.emit({ type: 'lift', on: true });
+  assert.equal(compact.frame.style.cssText, was);
+});
+
+test('a lifted frame that goes takes its hold with it', async () => {
+  const { c, box, frame } = await paper();
+  c.emit({ type: 'lift', on: true });
+  const hold = frame.previousElementSibling;
+  c.emit({ type: 'native' });
+  assert.ok(!frame.isConnected && !hold.isConnected);
+  assert.ok(!box.root.hasAttribute('data-gz-writer'));
+});
+
 test('"Blackboard editor" from a paper gives the box back as it was, writing nothing', async () => {
   const { c, box, frame } = await paper();
   const before = box.editor.innerHTML;
