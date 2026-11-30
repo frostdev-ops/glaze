@@ -768,7 +768,12 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     const values = () => ({ name: ctx.user?.name || '', instructor: ctx.instructor || '', course: ctx.course?.name || '', date: ST.dateText(format), dueDate: Number.isFinite(Date.parse(ctx.assignment?.due || paper?.due)) ? ST.dateText(format, new Date(ctx.assignment?.due || paper.due)) : '', title: ctx.assignment?.title || '' });
     // failing: autosaves refused in a row (storage full or unavailable): each tries again later, longer each time.
     let saveTimer = 0, dirty = false, edits = 0, initializing = true, sessionSafe = false, failing = 0, parked = null; // parked: another kind's viewer holds the record (hand)
-    const initialBody = view.state.doc.content.content.filter((n) => n.textContent.trim() || n.type.name !== 'paragraph').map((n) => n.toJSON());
+    // Ultra's box as it was, empty lines and all; an empty box (Quill's one empty line) none. inUltra: what the box holds,
+    // as the compact box projects it, until a projection goes in: one the same writes nothing (Ultra would save the draft
+    // again, its way).
+    const opened = view.state.doc.content.content;
+    const initialBody = opened.some((n) => n.textContent.trim() || n.type.name !== 'paragraph') ? opened.map((n) => n.toJSON()) : [];
+    let inUltra = project(view.state.doc)?.html ?? null;
     const recoveryScope = host.key || ctx.recovery || 'paper', keySlot = `gz-paper-key:${recoveryScope}`;
     // The tab's copy of a paper's unsaved edits, by the paper's key: the next frame on any page of it finds them.
     const slotOf = (k) => `gz-paper-pending:${k}`;
@@ -1908,7 +1913,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         projecting = false;
         if (!compact || !loaded || holding || flushing || parked) return;
         const p = project(view.state.doc);
-        if (p) { host.say({ type: 'change', ...p }); if (saying) tell(''); } else if (saying !== 'long') tooLong();
+        if (p) { if (p.html !== inUltra) { inUltra = p.html; host.say({ type: 'change', ...p }); } if (saying) tell(''); } else if (saying !== 'long') tooLong();
       });
     };
     // While Ultra's button waits, the box takes no input; the bar's line stays out of that, so it is still read out.
@@ -1947,6 +1952,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (saved && same) { tooLong(); offer(); }
         else tell('error', !saved ? (action === 'save' ? notSaved() : t('The paper could not be saved. Nothing was submitted.')) : t('The attempt page changed. Nothing was submitted.'));
       }
+      if (p) inUltra = p.html;
       host.say?.({ type: 'compact:flushed', request, ok: !!p, ...(p || { reason: saying === 'long' ? 'long' : 'save' }) });
     };
     const setView = async (full, { save: persist = false, from = null } = {}) => {
