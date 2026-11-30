@@ -1243,7 +1243,7 @@
   });
   const sceneNeed = (file, ready) => {
     if (ready()) return Promise.resolve();
-    const p = need(file, ready, false), gone = () => { if (loading.get(file) === p) loading.delete(file); };
+    const p = need(file, ready, false), gone = () => { if (loading.get(file) === p) { loading.delete(file); flying.delete(file); } };
     return sceneWait(p, gone);
   };
   // A late answer or a page back on screen can start now; keep its retry count.
