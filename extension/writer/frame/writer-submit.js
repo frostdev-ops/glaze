@@ -453,6 +453,12 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
       submit.textContent = on ? t('Submitting…') : t('Submit');
       if (on) cancel.focus();
     };
+    const finish = () => {
+      mine.back = null;
+      if (!api.compact?.()) api.focus?.(false); // Ultra's confirmation now needs the window.
+      lock(false);
+      close();
+    };
     // The page's steps, bounded: its answer, or 'page' after 85 seconds.
     // Each attached file has a minute more.
     const send = (run, m) => new Promise((resolve) => {
@@ -498,9 +504,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
           if (mine.cancelled || sheet !== mine) return;
           if (!r.ok) throw r;
           sent = { api, key: snapshot.key, asis: true };
-          mine.back = null;
-          lock(false);
-          close();
+          finish();
           return;
         }
         if (mine.cancelled || sheet !== mine || !same()) throw 'page';
@@ -514,7 +518,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
           const r = await send(run, { key: snapshot.key, note: x.note, text: null, ...ultra, keep: false, append: true, files: x.files, kind: 'paper', version: sending.version?.id ?? null });
           if (mine.cancelled || sheet !== mine) return;
           if (!r.ok) throw r;
-          mine.back = null; lock(false); close();
+          finish();
           return;
         }
         let out;
@@ -531,9 +535,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
         if (mine.cancelled || sheet !== mine) return;
         if (!r.ok) throw r;
         sent = { api, key: snapshot.key, doc: snapshot.doc, format: snapshot.format };
-        mine.back = null;
-        lock(false);
-        close();
+        finish();
       } catch (code) {
         if (waiting?.run === run) waiting = null;
         const detail = code && typeof code === 'object' ? code : null;
