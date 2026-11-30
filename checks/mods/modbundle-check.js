@@ -70,8 +70,9 @@ const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Dat
     // Chrome's own reports of the worker's state (no Playwright handle on a stopped worker: touching one can stall it).
     const cdp = await context.newCDPSession(editor), states = [];
     cdp.on('ServiceWorker.workerVersionUpdated', (e) => { for (const v of e.versions) if (v.scriptURL.endsWith('/background/background.js')) states.push(v.runningStatus); });
-    // Settings' previews load after its first paint and message the worker: in before the stop, so they don't restart it.
-    await editor.waitForFunction(() => ['preview', 'backdrop'].every((id) => { const f = document.getElementById(id); return f.getAttribute('src') && f.contentDocument?.readyState === 'complete'; }));
+    // Both previews mark their documents after their startup scripts have run.
+    await editor.waitForFunction(() => ['preview', 'backdrop'].every((id) =>
+      document.getElementById(id)?.contentDocument?.documentElement?.dataset.previewReady === 'true'));
     await cdp.send('ServiceWorker.enable');
     const before = states.length;
     await cdp.send('ServiceWorker.stopAllWorkers');
