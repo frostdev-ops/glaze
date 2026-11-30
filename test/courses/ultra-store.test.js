@@ -512,3 +512,14 @@ test('a newer stored gradebook wins over an older request still in flight', asyn
   assert.deepEqual(await old, rows);
   assert.deepEqual(s.store[key]._101_1.rows, rows);
 });
+
+test('the agenda retries a failed publication of the same Ultra answer', async () => {
+  const s = site({ answers: ANSWERS(), prefs: PREFS }), send = s.env.send;
+  let attempts = 0;
+  s.env.send = (m) => m.type === 'glaze:todo' ? { ok: ++attempts > 1 } : send(m);
+  for (let i = 0; i < 3; i++) {
+    await s.page.planned(LATER, LATER + 3600000, null);
+    await settle();
+  }
+  assert.equal(attempts, 2);
+});

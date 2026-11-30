@@ -702,3 +702,18 @@ test('Better To Do keeps an Ultra answer only when no other part of the page kep
     assert.equal(p.sent.filter((m) => m.type === 'glaze:todo' && m.cache).length, claimed ? 0 : 1, claimed ? 'kept already' : 'kept once');
   }
 });
+
+test('an unmounted To Do list cannot claim a still-pending read from the agenda', async () => {
+  const p = page(), shared = p.c.GZ_ULTRA.page;
+  let finish, claimed = 0;
+  shared.due = () => new Promise((resolve) => { finish = resolve; });
+  shared.claim = () => { claimed++; return true; };
+  shared.publish = () => { claimed++; return Promise.resolve({ ok: true }); };
+  vm.runInContext(probe(read('planner/page/todo.js'), 'get: () => ({ box })'), p.c);
+  p.c.GZ_TODO_UI.sync(true);
+  await settle();
+  p.c.GZ_TODO_UI.sync(false);
+  finish({ items: [], at: NOW });
+  await settle();
+  assert.equal(claimed, 0);
+});
