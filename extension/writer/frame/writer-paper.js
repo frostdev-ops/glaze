@@ -764,11 +764,21 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     const outlineScope = () => { const verified = PA.local(key) ? key : PA.keyOf(ctx.paper || paper || {}); return verified === key ? verified : ''; };
     // A new paper: the format's opening and list page around what Ultra's box held; in the compact box that alone (the
     // pages' checks offer the opening).
-    const newPaper = () => F.template(compact ? ST.FORMATS.plain : format, values(), initialBody);
+    const newPaper = () => F.template(compact ? ST.FORMATS.plain : format, values(), openingDoc.content.toJSON());
     const values = () => ({ name: ctx.user?.name || '', instructor: ctx.instructor || '', course: ctx.course?.name || '', date: ST.dateText(format), dueDate: Number.isFinite(Date.parse(ctx.assignment?.due || paper?.due)) ? ST.dateText(format, new Date(ctx.assignment?.due || paper.due)) : '', title: ctx.assignment?.title || '' });
     // failing: autosaves refused in a row (storage full or unavailable): each tries again later, longer each time.
     let saveTimer = 0, dirty = false, edits = 0, initializing = true, sessionSafe = false, failing = 0, parked = null; // parked: another kind's viewer holds the record (hand)
-    const initialBody = view.state.doc.content.content.filter((n) => n.textContent.trim() || n.type.name !== 'paragraph').map((n) => n.toJSON());
+    // An empty Quill box already supplies the template's one empty paragraph.
+    const openingDoc = view.state.doc;
+    // A recovered frame can receive buffered HTML that never reached the native editor.
+    let openingHTML;
+    const matchesOpening = (doc, html) => {
+      if (host.projectionPending) return false;
+      if (doc.content.eq(openingDoc.content)) return true;
+      // Projecting both sides would equate a soft break in the native draft with two stored paragraphs.
+      openingHTML ??= S.serialize(S.paper, openingDoc);
+      return html === openingHTML;
+    };
     const recoveryScope = host.key || ctx.recovery || 'paper', keySlot = `gz-paper-key:${recoveryScope}`;
     // The tab's copy of a paper's unsaved edits, by the paper's key: the next frame on any page of it finds them.
     const slotOf = (k) => `gz-paper-pending:${k}`;
@@ -924,8 +934,11 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     const setDoc = (json, fresh = false) => {
       const doc = S.paper.nodeFromJSON(json);
       formatIssues = []; picked = null;
-      if (fresh) view.updateState(PM.state.EditorState.create({ doc, plugins: view.state.plugins }));
-      else {
+      if (fresh) {
+        view.updateState(PM.state.EditorState.create({ doc, plugins: view.state.plugins }));
+        // The new state recreates the plugin views, so the document watcher receives no update.
+        projectSoon();
+      } else {
         const tr = view.state.tr.replaceWith(0, view.state.doc.content.size, doc.content);
         for (const [name, value] of Object.entries(doc.attrs)) tr.setDocAttribute(name, value);
         view.dispatch(PM.history.closeHistory(tr).scrollIntoView());
@@ -1901,14 +1914,26 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // The switch, offered when Ultra's Submit couldn't send the paper: focused, which brings the frame the focus too.
     const offer = () => switches.find((b) => b.getClientRects().length)?.focus({ preventScroll: true });
     // The compact box's text for Ultra's: once per turn of edits, as compose's change (writer.js) is.
-    const projectSoon = () => {
-      if (!compact || !loaded || holding || flushing || projecting || parked || !host.say) return;
+    const projectSoon = ({ onOpen = false, keepStatus = false } = {}) => {
+      if (!compact || !loaded || holding || parked || !host.say) return;
+      if (flushing) {
+        // Typing is held, but storage or a late assignment key can still replace the paper.
+        if (flushing.doc !== view.state.doc && !flushing.replaced) {
+          flushing.replaced = true;
+          host.say({ type: 'compact:flushed', request: flushing.request, ok: false, reason: 'page' });
+        }
+        return;
+      }
+      if (projecting) return;
       projecting = true;
       queueMicrotask(() => {
         projecting = false;
         if (!compact || !loaded || holding || flushing || parked) return;
         const p = project(view.state.doc);
-        if (p) { host.say({ type: 'change', ...p }); if (saying) tell(''); } else if (saying !== 'long') tooLong();
+        if (!p) { if (saying !== 'long') tooLong(); return; }
+        const same = matchesOpening(view.state.doc, p.html);
+        if (!onOpen || !same) host.say({ type: 'change', ...p, matchesOpening: same });
+        if (saying && !keepStatus) tell('');
       });
     };
     // While Ultra's button waits, the box takes no input; the bar's line stays out of that, so it is still read out.
@@ -1923,23 +1948,25 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // reason (the page's, writer/page/writer.js): Ultra's button didn't go after a save.
     const resume = (request, reason) => {
       if (!flushing || flushing.request !== request) return;
-      const action = flushing.action;
+      const { action, replaced } = flushing;
       release(flushing);
       const why = { save: () => action === 'save' ? t('Not saved. Try again in a moment.') : t('The paper could not be saved. Nothing was submitted.'), text: () => t('The text didn’t go into Ultra’s text box. Nothing was submitted.'), submit: () => t('Ultra’s Submit didn’t turn on. Nothing was submitted.'), page: () => t('The attempt page changed. Nothing was submitted.') }[reason];
       if (why) tell('error', why()); else if (saying === 'saving') tell('');
+      if (replaced) projectSoon({ keepStatus: !!why });
     };
     // action: 'submit' or 'save' (Ultra's Save and Close).
     const flush = async (request, action) => {
       if (typeof request !== 'string' || flushing || switching || !compact || !loaded || holding || parked || view.composing) {
         host.say?.({ type: 'compact:flushed', request, ok: false }); return;
       }
-      const f = flushing = { request, action, editable: view.props.editable, root: root.inert, held: held().map((x) => [x, x.inert]) }, doc = view.state.doc;
+      const doc = view.state.doc;
+      const f = flushing = { request, action, doc, editable: view.props.editable, root: root.inert, held: held().map((x) => [x, x.inert]) };
       view.setProps({ editable: () => false }); root.inert = true;
       for (const [x] of f.held) x.inert = true;
       tell('saving', t('Saving…'));
       let saved;
       try { saved = await save(); } catch { saved = null; }
-      if (flushing !== f) return; // closed or replaced
+      if (flushing !== f || f.replaced) return;
       const same = doc === view.state.doc && !parked, p = saved && same && project(doc);
       if (!p) {
         // Nothing goes to Ultra: the box back to the student at once, and why.
@@ -1947,7 +1974,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (saved && same) { tooLong(); offer(); }
         else tell('error', !saved ? (action === 'save' ? notSaved() : t('The paper could not be saved. Nothing was submitted.')) : t('The attempt page changed. Nothing was submitted.'));
       }
-      host.say?.({ type: 'compact:flushed', request, ok: !!p, ...(p || { reason: saying === 'long' ? 'long' : 'save' }) });
+      host.say?.({ type: 'compact:flushed', request, ok: !!p, ...(p || { reason: saying === 'long' ? 'long' : 'save' }), ...(p && matchesOpening(doc, p.html) && { matchesOpening: true }) });
     };
     const setView = async (full, { save: persist = false, from = null } = {}) => {
       if (parked) return;
@@ -2032,7 +2059,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     }
     await load();
     loaded = true;
-    projectSoon();
+    projectSoon({ onOpen: true });
     view.setProps({ editable: editable || (() => true) });
 
     current = parked ? (typeof parked.kind === 'function' ? parked : null) : api;
@@ -2052,13 +2079,13 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     frame.handle('compact:flush', async (m) => { const api = current || await mounted(); return api ? api.flush(m.request, m.action === 'save' ? 'save' : 'submit') : frame.say({ type: 'compact:flushed', request: m.request, ok: false }); });
     frame.handle('compact:resume', (m) => current?.resume(m.request, typeof m.reason === 'string' ? m.reason : null));
     frame.handle('focus-mode', (m) => current?.focused(m.on === true));
-    frame.on('ready', (editor) => {
+    frame.on('ready', (editor, init) => {
       if (frame.mode() !== 'paper') return;
       // Compact unless Full writer is on (writer.js read the settings before ready), shown before the paper loads.
       const full = globalThis.GZ_WRITER_SETTINGS?.now()?.full === true;
       document.documentElement.dataset.view = full ? 'full' : 'compact';
       frame.say({ type: 'view', full });
-      mount({ editor, t: frame.t, say: frame.say, item: frame.item, context: frame.context, onContext: (fn) => listeners.push(fn) }).catch((e) => console.error(e));
+      mount({ editor, t: frame.t, say: frame.say, item: frame.item, context: frame.context, onContext: (fn) => listeners.push(fn), projectionPending: init?.projectionPending === true }).catch((e) => console.error(e));
     });
   }
   return self;

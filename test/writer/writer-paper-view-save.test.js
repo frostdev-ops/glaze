@@ -31,13 +31,46 @@ const flushCtx = ({ save, project, capped = false }) => {
   const el = (cls = '') => ({ inert: false, textContent: '', title: '', dataset: {}, children: [], classList: { contains: (c) => cls.split(' ').includes(c) }, toggleAttribute(n, on) { this[n] = on; }, focus() { this.focused = (this.focused || 0) + 1; }, getClientRects: () => [1] });
   const bar = el('gw-bar'), body = el(), full = el('gp-full');
   const ctx = vm.createContext({ view, parked: null, compact: true, loaded: true, holding: false, switching: null, flushing: null, projecting: false,
-    root: { inert: false }, boxEl: { children: [body, bar] }, host: { say: (m) => messages.push(m) }, save, project, setView() {}, queueMicrotask,
+    root: { inert: false }, boxEl: { children: [body, bar] }, host: { say: (m) => messages.push(m) }, save, project, matchesOpening: () => false, setView() {}, queueMicrotask,
     h: () => el(), t: (k, v) => I.t(k, v, 'en'), switches: [full], PA, capped });
   vm.runInContext(`${NOT_SAVED}\n${source.slice(source.indexOf('    const said = boxEl ?'), start)}\nglobalThis.begin = flush; globalThis.end = resume; globalThis.line = () => said; globalThis.soon = projectSoon;`, ctx);
   bar.children = [ctx.line(), full];
   return { ctx, messages, view, body, bar, full, line: ctx.line() };
 };
 const PROJECTED = { html: '<p>Last edit.</p>', text: 'Last edit.', delta: [{ insert: 'Last edit.\n' }] };
+
+for (const action of ['change', 'submit', 'save']) test(`compact: a failed ${action} sync does not suppress the next matching projection`, async () => {
+  const page = require('../helpers/writer-content.cjs')({ fixture: 'attempt', helper: 'fail',
+    pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  await page.start();
+  page.emit({ type: 'view', full: false });
+  const f = flushCtx({ save: async () => ({}), project: () => PROJECTED });
+  f.ctx.host.say = (message) => page.emit(message);
+  if (action === 'change') {
+    f.ctx.soon();
+    await new Promise(setImmediate);
+  } else {
+    const id = action === 'submit' ? 'assignment.attempt.authoring.footer.submit' : 'course.content.assessment.footer.buttons.saveAndClose';
+    const button = page.doc.querySelector(`[data-analytics-id="${id}"]`);
+    page.doc.dispatchEvent({ type: 'click', target: button, preventDefault() {}, stopImmediatePropagation() {} });
+    const { request } = page.ports[0].sent.at(-1);
+    await f.ctx.begin(request, action);
+    const resume = page.ports[0].sent.at(-1);
+    assert.equal(resume.reason, 'text');
+    f.ctx.end(request, resume.reason);
+  }
+  assert.equal(page.sets.length, 1);
+  assert.notEqual(page.native().editor.innerHTML, PROJECTED.html);
+  page.helper('ok');
+  // An edit to a paper-only attribute, or a return from full view, produces the same compact HTML.
+  f.ctx.soon();
+  await new Promise(setImmediate);
+  assert.equal(page.native().editor.innerHTML, PROJECTED.html);
+  assert.equal(page.clicks.length, 0);
+  f.ctx.soon();
+  await new Promise(setImmediate);
+  assert.equal(page.sets.length, 2, 'the verified copy needs no third native write');
+});
 
 test('a kind handoff stops a queued compact projection and a pending flush', async () => {
   const a = flushCtx({ save: async () => ({}), project: () => PROJECTED });
@@ -51,6 +84,27 @@ test('a kind handoff stops a queued compact projection and a pending flush', asy
   b.ctx.parked = { holding: true };
   done({}); await pending;
   assert.ok(!b.messages.some((m) => m.ok === true), 'a flush cannot submit the outgoing paper after a handoff');
+});
+
+for (const saved of [false, true]) test(`a paper replaced ${saved ? 'while the footer waits' : 'during the save'} cancels the old action and projects the replacement`, async () => {
+  let finish;
+  const f = flushCtx({ save: () => new Promise((resolve) => { finish = resolve; }), project: (doc) => doc.projection });
+  f.view.state.doc.projection = PROJECTED;
+  const pending = f.ctx.begin('held', 'submit');
+  if (saved) { finish({}); await pending; }
+  const replacement = { html: '<p>New revision.</p>', text: 'New revision.', delta: [{ insert: 'New revision.\n' }] };
+  f.view.state.doc = { projection: replacement };
+  f.ctx.soon(); // a stored revision replaced the editor state while typing was held
+  if (!saved) { finish({}); await pending; }
+  const cancellation = f.messages.at(-1);
+  assert.equal(cancellation?.reason, 'page');
+  f.ctx.end(cancellation.request, 'page');
+  await new Promise(setImmediate);
+  assert.deepEqual(f.messages.slice(-2).map((m) => [m.type, m.ok, m.html]), [
+    ['compact:flushed', false, undefined], ['change', undefined, replacement.html],
+  ]);
+  assert.equal(f.view.props.editable(), true);
+  assert.equal(f.line.textContent, 'The attempt page changed. Nothing was submitted.');
 });
 
 test('restoring a file version mounts its viewer before touching the paper document', async () => {

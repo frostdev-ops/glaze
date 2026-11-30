@@ -5,7 +5,7 @@
 // text saved a moment after each edit, the footer's status a spinner until "Last saved" is drawn anew; and a first save made
 // by a file (no draft yet) redrawing the whole submission editor, Writer's frame with it, as live Ultra does; its footer's Save and Close and Submit disabled
 // (Mui-style) while there's no text and no file, and recording clicks; a Submit click shows a stand-in confirmation.
-// ?mode=: empty, noinput, gone, never, stuck (writer-submit-check.js says what each does). Served as /gz-check/harness.js.
+// ?mode=: empty, noinput, gone, never, stuck, blanks (writer-submit-check.js says what each does). Served as /gz-check/harness.js.
 const SUBMIT = '[data-analytics-id="assignment.attempt.authoring.footer.submit"]', SAVE = '[data-analytics-id="course.content.assessment.footer.buttons.saveAndClose"]';
 const HARNESS = `(() => {
   const mode = new URLSearchParams(location.search).get('mode') || '';
@@ -22,7 +22,7 @@ const HARNESS = `(() => {
     window.__text = () => q.getText();
   };
   for (const c of document.querySelectorAll('.ql-container:not(.is-read-only)')) {
-    const html = mode.includes('empty') ? '' : c.querySelector('.ql-editor').innerHTML;
+    const html = mode.includes('empty') ? '' : mode.includes('blanks') ? window.__draft || '' : c.querySelector('.ql-editor').innerHTML;
     mount(c, html);
     draft = /[^\\s]/.test(html.replace(/<[^>]*>/g, ''));
   }

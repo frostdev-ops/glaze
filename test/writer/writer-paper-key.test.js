@@ -12,11 +12,17 @@ const ST = require('../../extension/writer/writer-styles.js');
 const F = require('../../extension/writer/writer-format.js');
 const PA = require('../../extension/writer/writer-papers.js');
 const I = require('../../extension/core/i18n.js');
+globalThis.GZ_WRITER_SCHEMA ||= S;
+const P = require('../../extension/writer/frame/writer-paper.js');
+const content = require('../helpers/writer-content.cjs');
 
 const source = fs.readFileSync(process.env.WRITER_PAPER_SOURCE || path.join(__dirname, '../../extension/writer/frame/writer-paper.js'), 'utf8');
 const cut = (a, b) => { const i = source.indexOf(a), j = source.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return source.slice(i, j); };
 // Open from Documents' pick, with the format change and the restore its Undo runs ('' in a source without it).
 const PICK = source.includes('    // ---- Open from Documents') ? cut('    // ---- Open from Documents', '    let docsSheet') : '';
+// The compact box's projection into Ultra's box (frame({ views: true })): projectSoon and what it keeps.
+const VIEWS = cut('    // ---- the two views', '    // Settings → Writer → Full writer changed');
+const finishLoad = cut('    await load();\n    loaded = true;', '    view.setProps({ editable: editable');
 const BLOCKS = `${cut('    // ---- saving', '    const setFormat = async')}\n${cut('    // ---- what the page says', '    const api = {')}\n${cut('    const setFormat = async', '    // ---- toolbar actions')}\n${cut('    const restore = async', '    const open2 =')}\n${PICK}`;
 
 const memory = () => {
@@ -32,9 +38,9 @@ let clock = 1e12;
 
 // One frame: its blocks in a sandbox, a view over a real paper state, and the page's context handed over by context(c).
 // extra: names over the sandbox's (a standalone document's host, own, titleIn and location).
-const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = [], timers = [], windowEvents = {}, extra = {} }) => {
+const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = [], timers = [], windowEvents = {}, extra = {}, html = '', views = false, said = [] }) => {
   let onContext = null;
-  const view = { state: E.state({ mode: 'paper' }), props: { editable: () => true }, updateState(s) { this.state = s; }, dispatch(tr) { this.state = this.state.apply(tr); }, setProps(p) { Object.assign(this.props, p); }, focus() {} };
+  const view = { state: E.state({ mode: 'paper', html }), props: { editable: () => true }, updateState(s) { this.state = s; }, dispatch(tr) { this.state = this.state.apply(tr); }, setProps(p) { Object.assign(this.props, p); }, focus() {} };
   const sandbox = vm.createContext({
     recoveryMessages: [], toast: (m) => sandbox.recoveryMessages.push(m),
     console, crypto, TextEncoder, Uint8Array, JSON, Date, Number, Object, Promise, Map, Set, Error, RangeError, structuredClone,
@@ -43,19 +49,27 @@ const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = []
     sessionStorage: ss, Intl, importing: false, chrome: { storage: { onChanged: { addListener: (fn) => changed.push(fn) } } },
     S, ST, F, PA, PM: S.PM || globalThis.GZ_PM, view, ed: { words: () => E.words(S.text(view.state.doc).text) },
     store: PA.open(local, () => (clock += 1000), { versions: async () => 40 }),
-    host: { context: () => context, onContext: (fn) => { onContext = fn; } }, ctx: context, prefs: {},
+    host: { context: () => context, onContext: (fn) => { onContext = fn; }, say: (m) => said.push(m) }, boxEl: null, project: P.project, queueMicrotask, ctx: context, prefs: {},
     format: ST.FORMATS.mla9, paper: null, keep: false, presets: [], zoom: 'fit', formatIssues: [], picked: null,
     t: (k) => k, state: { textContent: '' }, title: {}, due: {},
     restyleCSS() {}, counts() {}, setZoom() {}, PG: { relayout() {} }, runChecks() {}, runChecksSoon() {}, outlineDraw() {}, outlineAI: { stop() {} }, sourcesPanel: null,
-    own: false, titleIn: null, URLSearchParams, location: { search: '' }, compact: false, ...extra,
+    own: false, titleIn: null, URLSearchParams, location: { search: '' }, compact: false, projectSoon() {}, ...extra,
   });
-  vm.runInContext(`${BLOCKS}\nglobalThis.__ = { load, changed, save, restore, key: () => key, keep: () => keep, edits: () => edits, format: () => format, dirty: () => dirty, fromDocs: typeof fromDocs === 'function' ? fromDocs : null, notSaved: typeof notSaved === 'function' ? notSaved : null };`, sandbox);
+  // mounted(): mount()'s last steps after load(), the paper loaded and its projection due.
+  const viewAPI = views ? `${VIEWS}
+    globalThis.__mounted = async () => { ${finishLoad} };
+    globalThis.__projectSoon = projectSoon;
+    globalThis.__flush = flush;
+    globalThis.__setView = setView;` : '';
+  vm.runInContext(`${BLOCKS}\n${viewAPI}\nglobalThis.__ = { load, changed, save, restore, key: () => key, keep: () => keep, edits: () => edits, format: () => format, dirty: () => dirty, fromDocs: typeof fromDocs === 'function' ? fromDocs : null, notSaved: typeof notSaved === 'function' ? notSaved : null };`, sandbox);
   const $ = sandbox.__;
   await $.load();
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(setImmediate); };
   return {
     $, view, sandbox,
     shown: () => view.state.doc.textContent,
+    // views: mount()'s end, and a turn of the student's edits (the editor's update runs projectSoon), each let settle.
+    mounted: async () => { await sandbox.__mounted(); await settle(); }, projected: async () => { sandbox.__projectSoon(); await settle(); },
     type: (text) => { view.dispatch(view.state.tr.insertText(text, view.state.doc.content.size - 1)); $.changed(); },
     context: async (c) => { onContext({ recovery: RECOVERY, assignment: { title: 'Essay 2' }, ...c }); await settle(); },
   };
@@ -698,4 +712,209 @@ test('Open from Documents at the cap says Documents is full; with room, a failed
   const roomy = await capped({ room: true });
   assert.equal(await roomy.f.$.fromDocs(DOC, 'Gone'), null);
   assert.deepEqual(roomy.toasts, ['Not saved. Try again in a moment.']);
+});
+
+// An existing Ultra draft opened in the compact box (live, 2026-11-30: opening a 1,301-word draft re-saved it to Ultra
+// without its five empty lines). test/fixtures/ultra-writer-draft-blanks.json: the draft as Ultra's Quill draws it.
+const DRAFT = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/ultra-writer-draft-blanks.json'), 'utf8'));
+const EMPTY = '<p><br></p>';
+const empties = (html) => html.split(EMPTY).length - 1;
+const linksOf = (delta) => delta.filter((op) => op.attributes?.link).map((op) => op.attributes.link);
+const DRAFT_LINKS = [...DRAFT.editor.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]);
+const compactDraft = async (local, said = []) => {
+  const f = await frame({ local, ss: session(), context: { recovery: RECOVERY, paper: PARTS }, extra: { compact: true, noteCache: new Map() }, html: DRAFT.editor, views: true, said });
+  await f.mounted();
+  return f;
+};
+
+// Connect the real page port and paper ready handler to the frame's storage and projection harness.
+const mountFromPage = async (page, index, local) => {
+  const init = page.ports[index].sent.find((m) => m.type === 'init'), events = {};
+  let mounted;
+  const port = { mode: () => init.mode, context: () => init.context, handle() {},
+    on: (event, fn) => { events[event] = fn; }, say: (message) => page.emit(message, index) };
+  vm.runInNewContext(cut('  const frame = globalThis.GZ_WRITER_FRAME;', '  return self;'), {
+    GZ_WRITER_FRAME: port, document: { documentElement: { dataset: {} } }, console,
+    mount: (host) => (mounted = frame({ local, ss: session(), context: init.context, html: init.html,
+      extra: { compact: true, host, boxEl: { children: [], insertBefore() {}, querySelector() {} }, root: {}, h: () => ({ dataset: {} }), switches: [],
+        caret: {}, focus: false, close() {}, document: { addEventListener() {}, documentElement: { dataset: {} }, getElementById() {} },
+        drawn: [], flow: { append() {}, style: {} }, PG: { key: () => 'page', relayout() {} } }, views: true })),
+  });
+  events.ready({}, init);
+  const f = await mounted;
+  f.view.hasFocus = () => false;
+  await f.mounted();
+  return f;
+};
+
+test('opening projects an untouched compact draft once and a full paper zero times', async () => {
+  for (const compact of [false, true]) {
+    let projections = 0;
+    const f = await frame({ local: memory(), ss: session(), context: { recovery: RECOVERY, paper: PARTS },
+      html: DRAFT.editor, views: true, extra: { compact, project(doc) { projections++; return P.project(doc); } } });
+    await f.mounted();
+    assert.equal(projections, compact ? 1 : 0, compact ? 'compact' : 'full');
+  }
+});
+
+test('returning to compact rechecks the native editor and writes only if its draft changed', async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  const native = page.native().editor, original = '<p><span>My draft.</span></p>';
+  native.innerHTML = original;
+  await page.start();
+  const f = await mountFromPage(page, 0, memory());
+  await f.sandbox.__setView(true);
+  await f.sandbox.__setView(false);
+  assert.equal(native.innerHTML, original);
+  assert.equal(page.sets.length, 0);
+  await f.sandbox.__setView(true);
+  native.innerHTML = '<p><em>My draft.</em></p>';
+  await f.sandbox.__setView(false);
+  assert.equal(native.innerHTML, P.project(f.view.state.doc).html);
+  assert.equal(page.sets.length, 1, 'identical text with different native formatting needs a write');
+  await f.sandbox.__setView(true);
+  f.type(' Edited in full.');
+  await f.projected();
+  assert.equal(page.sets.length, 1, 'the full view keeps its edits local');
+  await f.sandbox.__setView(false);
+  assert.equal(native.innerHTML, '<p>My draft. Edited in full.</p>');
+});
+
+for (const action of ['submit', 'save']) test(`an untouched draft keeps its native formatting through ${action}`, async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  const native = page.native().editor, original = '<p style="text-align: center;">My draft.</p>';
+  native.innerHTML = original;
+  await page.start();
+  const f = await mountFromPage(page, 0, memory());
+  assert.equal(page.sets.length, 0, 'quiet on open');
+  const id = action === 'submit' ? 'assignment.attempt.authoring.footer.submit' : 'course.content.assessment.footer.buttons.saveAndClose';
+  const button = page.doc.querySelector(`[data-analytics-id="${id}"]`);
+  page.doc.dispatchEvent({ type: 'click', target: button, preventDefault() {}, stopImmediatePropagation() {} });
+  const message = page.ports[0].sent.at(-1);
+  assert.equal(message.type, 'compact:flush');
+  await f.sandbox.__flush(message.request, message.action);
+  assert.deepEqual(page.clicks, [button]);
+  assert.equal(native.innerHTML, original);
+  assert.equal(page.sets.length, 0);
+});
+
+test('a stored paragraph boundary replaces a native soft break even when both project to the same lines', async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  const native = page.native().editor;
+  native.innerHTML = '<p>One<br>Two</p>';
+  await page.start();
+  const local = memory(), key = PA.keyOf(page.ports[0].sent[0].context.paper);
+  await PA.open(local).save(key, { doc: docOf('One', 'Two'), format: 'plain' });
+  await mountFromPage(page, 0, local);
+  assert.equal(native.innerHTML, '<p>One</p><p>Two</p>');
+  assert.equal(page.sets.length, 1);
+});
+
+for (const late of [true, false]) test(`compact projects a stored paper when ${late ? 'the assignment key arrives late' : 'another frame saves it'}`, async () => {
+  const local = memory(), said = [], changed = [];
+  const f = await frame({ local, ss: session(), context: late ? { recovery: RECOVERY } : { recovery: RECOVERY, paper: PARTS },
+    extra: { compact: true }, html: '<p>Opening draft.</p>', views: true, said, changed });
+  await f.mounted();
+  assert.equal(said.length, 0);
+  const previous = f.view.state;
+  await seed(local, { doc: docOf('Stored revision.') });
+  if (late) await f.context({ paper: PARTS });
+  else {
+    for (const notify of changed) notify({ [PA.KEYS.PAPER + KEY]: { newValue: (await stored(local)).paper } }, 'local');
+    await new Promise(setImmediate);
+  }
+  assert.equal(f.shown(), 'Stored revision.');
+  assert.notEqual(f.view.state.plugins, previous.plugins, 'a fresh editor state recreates the plugin views');
+  assert.deepEqual(said.map((m) => m.html), ['<p>Stored revision.</p>']);
+});
+
+for (const failed of [true, false]) test(`reopening a compact paper repairs ${failed ? 'a refused write' : 'a native formatting change'}`, async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  await page.start();
+  const local = memory(), text = 'My stored paper.', html = `<p>${text}</p>`;
+  const key = PA.keyOf(page.ports[0].sent[0].context.paper);
+  await PA.open(local).save(key, { doc: docOf(text), format: 'plain' });
+  page.helper(failed ? 'fail' : 'ok');
+  await mountFromPage(page, 0, local);
+  assert.equal(page.sets.length, 1, 'a different stored paper projects on first open');
+  if (!failed) page.native().editor.innerHTML = `<p><em>${text}</em></p>`;
+  assert.notEqual(page.native().editor.innerHTML, html);
+  page.native().root.previousElementSibling.remove();
+  page.ctx.GZ_WRITER.pass();
+  await page.boot(page.native().root.previousElementSibling);
+  page.emit({ type: 'ready' }, 1);
+  page.helper('ok');
+  await mountFromPage(page, 1, local);
+  assert.equal(page.native().editor.innerHTML, html, 'the buffered projection still needs to go into the actual editor');
+  assert.equal(page.sets.length, 2);
+});
+
+test('a frame replaced before readiness takes the draft still being edited on the page', async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  page.ctx.GZ_WRITER.pass();
+  await new Promise(setImmediate);
+  assert.equal(page.ports[0].sent.length, 0);
+  const box = page.native(), latest = '<p>Typed before Writer was ready.</p>';
+  box.editor.innerHTML = latest;
+  box.root.previousElementSibling.remove();
+  page.ctx.GZ_WRITER.pass();
+  await page.boot(box.root.previousElementSibling);
+  page.emit({ type: 'ready' }, 1);
+  const f = await mountFromPage(page, 1, memory());
+  assert.equal(f.shown(), 'Typed before Writer was ready.');
+  assert.equal(box.editor.innerHTML, latest);
+  assert.equal(page.sets.length, 0);
+});
+
+test('a draft opened in the compact box writes nothing into Ultra\'s box until the student edits it', async () => {
+  const local = memory(), said = [];
+  const f = await compactDraft(local, said);
+  assert.deepEqual(said.map((m) => m.type), [], 'no change goes to the page on open');
+  assert.equal(f.shown(), S.parse(S.paper, DRAFT.editor).textContent);
+  f.type(' A new last line.');
+  await f.projected();
+  assert.deepEqual(said.map((m) => m.type), ['change'], 'an edit goes in');
+});
+
+test('opening a paper preserves a blank draft exactly, including intentional lines, spaces and alignment', async () => {
+  for (const html of [EMPTY, EMPTY.repeat(3), '<p>&nbsp;</p>', '<p class="ql-align-right"><br></p>']) {
+    const local = memory(), said = [];
+    const f = await frame({ local, ss: session(), context: { recovery: RECOVERY, paper: PARTS },
+      extra: { compact: true }, html, views: true, said });
+    await f.mounted();
+    assert.equal(S.serialize(S.paper, f.view.state.doc), S.serialize(S.paper, S.parse(S.paper, html)), html);
+    assert.ok(f.view.state.doc.eq(S.paper.nodeFromJSON((await stored(local)).paper.doc)), html);
+    assert.deepEqual(said, [], html);
+  }
+});
+
+test('a draft\'s empty lines and links are the paper\'s, and go back into Ultra\'s box with the student\'s edit', async () => {
+  const local = memory(), said = [];
+  const f = await compactDraft(local, said);
+  assert.equal(empties(S.serialize(S.paper, f.view.state.doc)), 5, 'the paper keeps the draft\'s five empty lines');
+  assert.equal(empties(S.serialize(S.paper, S.paper.nodeFromJSON((await stored(local)).paper.doc))), 5, 'and so does its stored copy');
+  f.type(' A new last line.');
+  await f.projected();
+  const [change] = said;
+  assert.equal(empties(change.html), 5, 'Ultra\'s box gets the five empty lines back');
+  assert.ok(change.html.startsWith(`<p>Sam Student</p><p>Professor Lane</p><p>ENG 1100</p><p>30 November 2026</p>${EMPTY}<p class="ql-align-center">`), change.html.slice(0, 200));
+  assert.ok(change.html.includes(`${EMPTY.repeat(4)}<p class="ql-align-center">Works Cited</p>`), 'four empty lines before Works Cited');
+  assert.deepEqual(linksOf(change.delta), DRAFT_LINKS, 'every reference keeps its link');
+  assert.match(change.text, /30 November 2026\n\nSleep/);
+});
+
+test('a version restored in the compact box keeps the draft\'s empty lines, and Ultra\'s box gets them', async () => {
+  const local = memory(), said = [];
+  const f = await compactDraft(local, said);
+  f.type(' A new last line.');
+  await f.$.save();
+  await f.projected();
+  const store = PA.open(local, () => (clock += 1000), { versions: async () => 40 });
+  const first = (await store.versions(KEY)).at(-1);
+  await f.$.restore(first.id);
+  await f.projected();
+  const back = said.at(-1);
+  assert.ok(!back.html.includes('A new last line.'), 'the version restored');
+  assert.equal(empties(back.html), 5);
+  assert.deepEqual(linksOf(back.delta), DRAFT_LINKS);
 });

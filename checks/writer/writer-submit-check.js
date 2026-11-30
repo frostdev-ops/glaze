@@ -2,7 +2,8 @@
 // ultra-writer-attempt.html, the probed shape) running the real Quill 1.3.7, with a stand-in for Ultra's React around it:
 // its file area takes files at its root (input's change, or a drop), records them and lists each after a moment; its
 // footer's Save and Close and Submit stay disabled (Mui-style) while there's no text and no file, and record clicks; a
-// Submit click shows a stand-in confirmation. ?mode= changes it: empty (no text in Ultra's box), noinput (the file area
+// Submit click shows a stand-in confirmation. ?mode= changes it: empty (no text in Ultra's box), blanks (a saved draft with
+// empty lines and links, test/fixtures/ultra-writer-draft-blanks.json), noinput (the file area
 // without its input), gone (no file area), never (files never listed), stuck (Submit never enables).
 // Checked: the sheet's look (screenshots beside the mockup), focus trap, Escape and Cancel changing nothing, Ultra's
 // Submit (disabled or not) and Save and Close caught, the .docx landing in the input with its name, type and bytes (read
@@ -37,6 +38,7 @@ const site = 'https://bb.school.test';
 const assignmentKey = 'bb.school.test|_900_1|_101_1|_7_1';
 const QUILL = { url: 'https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js', sha256: 'c675f57388d3598637c4e0f9fe154bd61dfb1c2086271f944a0bb2b9b059b074' };
 const fixture = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
+const BLANKS = JSON.parse(fixture('ultra-writer-draft-blanks.json'));
 const ATTEMPT = '/ultra/courses/_101_1/assessment/_7_1/attempt/create', TEST = '/ultra/courses/_101_1/assessment/_8_1/attempt/_31_1';
 const MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const SUBMIT = '[data-analytics-id="assignment.attempt.authoring.footer.submit"]', SAVE = '[data-analytics-id="course.content.assessment.footer.buttons.saveAndClose"]';
@@ -99,7 +101,9 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
       if (u.pathname === '/gz-check/quill.js') return r.fulfill({ contentType: 'text/javascript', body: quill });
       if (u.pathname === '/gz-check/harness.js') return r.fulfill({ contentType: 'text/javascript', body: HARNESS });
       const page = { [ATTEMPT]: 'ultra-writer-attempt.html', [TEST]: 'ultra-writer-test.html' }[u.pathname];
-      if (req.isNavigationRequest() && page) return r.fulfill({ contentType: 'text/html', body: fixture(page).replace('<head>', '<head><base href="/ultra/">').replace('</body>', '<script src="/gz-check/quill.js"></script><script src="/gz-check/harness.js"></script></body>') });
+      // ?mode=blanks: Ultra's box opens on the saved draft, as Ultra stores it.
+      const draft = u.searchParams.get('mode')?.includes('blanks') ? `<script>window.__draft = ${JSON.stringify(BLANKS.studentSubmission).replace(/</g, '\\u003c')};</script>` : '';
+      if (req.isNavigationRequest() && page) return r.fulfill({ contentType: 'text/html', body: fixture(page).replace('<head>', '<head><base href="/ultra/">').replace('</body>', `${draft}<script src="/gz-check/quill.js"></script><script src="/gz-check/harness.js"></script></body>`) });
       if (req.isNavigationRequest()) return r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Blank</title>' });
       let data = { results: [] };
       if (u.pathname.endsWith('/users/me')) data = { id: '_900_1', userName: 'synthetic', givenName: 'Alex', familyName: 'Rivera' };
@@ -710,6 +714,33 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
     });
     const inUltra = (p, fr, ok, label) => until(async () => ok(await p.evaluate(() => __text())), label, SYNC_MS, boxState(p, fr));
     await setFull(false);
+    // A saved draft with empty lines and links (live, 2026-11-30: opening one re-saved it without its empty lines): opening
+    // it writes nothing into Ultra's box, so Ultra saves nothing; an edit and Save and Close keep the lines and links.
+    {
+      await blankPaper();
+      const d = await openCompact('blanks');
+      const ultraOf = () => d.p.evaluate(() => { const r = document.querySelector('.ql-editor[role="textbox"]'); return { html: r.innerHTML, empty: r.querySelectorAll(':scope > p').length - [...r.querySelectorAll(':scope > p')].filter((x) => x.textContent).length, links: [...r.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')), log: [...__log] }; });
+      const hrefs = [...BLANKS.studentSubmission.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]);
+      const opened = await ultraOf();
+      check(opened.empty === 5 && opened.links.join() === hrefs.join(), `Ultra's box opens on the draft: 5 empty lines, ${hrefs.length} links`);
+      await settle(d.fr);
+      await quiet(async () => (await ultraOf()).log.includes('saved'), 'Ultra saved the draft on open', 2000);
+      const after = await ultraOf();
+      check(after.html === opened.html && !after.log.includes('saved'), 'opening the draft in Writer writes nothing into Ultra\'s box: no draft save');
+      await tap(d.fr, '#gw .ProseMirror');
+      await boxFocused(d.fr);
+      await d.fr.evaluate(() => { const v = GZ_WRITER_PAPER.current().editor.view; v.dispatch(v.state.tr.setSelection(GZ_PM.state.TextSelection.atEnd(v.state.doc))); });
+      await d.p.keyboard.type(' Edited.', { delay: 2 });
+      await inUltra(d.p, d.fr, (x) => x.includes('Edited.'), 'the edit in Ultra\'s box');
+      await until(async () => (await ultraOf()).log.includes('saved'), 'Ultra saved the edit');
+      const edited = await ultraOf();
+      check(edited.log.includes('saved') && edited.empty === 5 && edited.links.join() === hrefs.join(), `an edit goes into Ultra's box with the draft's 5 empty lines and ${hrefs.length} links (${edited.empty}, ${edited.links.length})`);
+      await d.p.click(SAVE);
+      await until(() => d.p.evaluate(() => __clicks.includes('course.content.assessment.footer.buttons.saveAndClose')), 'Save and Close went');
+      const closed = await ultraOf();
+      check(closed.empty === 5 && closed.links.join() === hrefs.join() && closed.html.includes('Edited.'), 'Save and Close sends the draft with its empty lines and links');
+      await d.p.close();
+    }
     await blankPaper();
     await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:'))); });
     ({ p, el, fr } = await openCompact('empty'));
