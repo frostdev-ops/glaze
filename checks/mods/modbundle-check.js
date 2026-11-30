@@ -7,6 +7,7 @@
 // One browser at a time (wait while another agent's run is up); it deletes its own profile when it is done.
 const { chromium } = require('playwright');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+const listAfterRestart = require('./modbundle-restart.js');
 const LMS = 'https://school.example.test';
 // A staged copy holding the LMS fixture's host, as a student's grant would: the check runs a script in its tab.
 const ext = require('../../tools/dev/check-env.js').staged(process.env.EXT || path.resolve(__dirname, '../../extension'), [`${LMS}/*`]);
@@ -14,7 +15,6 @@ const M = require(path.join(ext, 'mods/modbundle.js'));
 const chromeLaunch = require('../../tools/dev/check-env.js').chromeLaunch();
 const enc = new TextEncoder();
 const std = (b) => Buffer.from(b).toString('base64');
-const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Date.now() < end && !fn()) await new Promise((r) => setTimeout(r, 40)); };
 
 (async () => {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'glaze-modbundle-'));
@@ -43,7 +43,7 @@ const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Dat
       external.push(url); return route.abort();
     });
     const sw = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
-    const id = new URL(sw.url()).host;
+    const workerURL = sw.url(), id = new URL(workerURL).host;
     const version = await sw.evaluate(() => navigator.userAgent.match(/Chrome\/([\d.]+)/)?.[1]);
     console.log(`Chrome ${version}`);
     const ed = await sw.evaluate(() => crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']).then(() => true, (e) => String(e)));
@@ -66,19 +66,10 @@ const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Dat
     r = await send({ op: 'install', zip: std(changed), hash: mod.hash, grants: [], source: 'file' });
     check('a changed file is refused in the worker', r.ok === false && r.error === 'bundle' && /signature/.test(r.why), JSON.stringify(r));
 
-    // Stop the worker; the next message starts a fresh one, which must import the broker files again (cached at install).
-    // Chrome's own reports of the worker's state (no Playwright handle on a stopped worker: touching one can stall it).
-    const cdp = await context.newCDPSession(editor), states = [];
-    cdp.on('ServiceWorker.workerVersionUpdated', (e) => { for (const v of e.versions) if (v.scriptURL.endsWith('/background/background.js')) states.push(v.runningStatus); });
-    await cdp.send('ServiceWorker.enable');
-    await cdp.send('ServiceWorker.stopAllWorkers');
-    await until(() => states.at(-1) === 'stopped');
-    const stoppedAt = states.length;
     // The new worker starts without GZ_MODBUNDLE: allow() reads GZ_MODBUNDLE.OPS, so an answer means the import worked.
-    r = await Promise.race([send({ op: 'list' }), new Promise((res) => setTimeout(() => res('no answer in 15 s'), 15000))]);
-    const restarted = states.slice(stoppedAt).includes('running');
-    check('after a worker restart the broker still loads and lists', states[stoppedAt - 1] === 'stopped' && restarted && r.ok === true && r.mods.length === 1 && !('files' in r.mods[0]),
-      `${states.join(',')} ${JSON.stringify(r).slice(0, 300)}`);
+    r = await listAfterRestart(context, editor, workerURL, send);
+    check('after a worker restart the broker still loads and lists', r.ok === true && r.mods.length === 1 && !('files' in r.mods[0]),
+      JSON.stringify(r).slice(0, 300));
     // Extension pages have the same storage and tabs APIs as the worker; the restarted worker has no handle here.
     const ask = (f, arg) => editor.evaluate(f, arg);
 
