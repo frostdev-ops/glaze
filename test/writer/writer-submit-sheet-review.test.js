@@ -11,6 +11,26 @@ test('Ultra Submit focuses the full paper without scrolling its in-flow frame', 
   assert.equal(p.sent.at(-1).type, 'submit:open');
 });
 
+test('the legacy dialog releases Ultra for one native click and stays usable if the final check fails', async () => {
+  for (const changed of [false, true]) {
+    const p = require('../helpers/writer-submit-page.cjs')();
+    let closes = 0;
+    const dialog = p.box.sheetDialog = {
+      open: true, isConnected: true,
+      close() { closes++; this.open = false; if (changed) p.setEnabled(false); },
+      showModal() { this.open = true; },
+    };
+    p.box.lifted = true;
+    const modalAtClick = [];
+    p.doc.addEventListener('click', (e) => { if (e.target === p.button()) modalAtClick.push(dialog.open); });
+    await p.go();
+    assert.equal(closes, 1);
+    assert.deepEqual(modalAtClick, changed ? [] : [false]);
+    assert.equal(dialog.open, changed);
+    assert.equal(p.sent.find((m) => m.type === 'submit:done').ok, !changed);
+  }
+});
+
 test('opening and dismissing Submit keep full-paper focus from scrolling and preserve compact file focus', async () => {
   for (const compact of [false, true]) {
     const s = sheet(), opener = s.doc.createElement('button'), calls = [];

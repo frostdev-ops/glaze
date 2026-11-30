@@ -140,6 +140,24 @@ test('a transformed attempt panel cannot contain the lifted frame, including acr
   assert.ok(!nextHold.isConnected && !fresh.hasAttribute('popover'));
 });
 
+test('a browser without popovers can lift the original paper out of a transformed panel and hand it back', async () => {
+  const c = content({ fixture: 'attempt', writer: { full: true } });
+  c.ctx.HTMLDialogElement = c.ctx.Element;
+  await c.start();
+  const frame = c.doc.querySelector('iframe.gz-writer');
+  frame.closest('bb-assignment-attempt-authoring-panel').style.transform = 'translateY(96px)';
+  c.emit({ type: 'lift', on: true });
+  const dialog = frame.closest('dialog');
+  assert.ok(dialog?.open, 'the same iframe must be in the document top layer on older browsers too');
+  const hold = dialog.previousElementSibling;
+  assert.equal(hold.getAttribute('aria-hidden'), 'true', 'the placeholder stays outside the top layer');
+  c.emit({ type: 'lift', on: false });
+  assert.ok(!dialog.open && !hold.isConnected && frame.isConnected && c.ports.length === 1);
+  c.emit({ type: 'lift', on: true });
+  c.emit({ type: 'native' });
+  assert.ok(!dialog.isConnected && !frame.isConnected);
+});
+
 test('a lifted frame that goes takes its hold with it', async () => {
   const { c, box, frame } = await paper();
   c.emit({ type: 'lift', on: true });
