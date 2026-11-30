@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { chain, matches } = require('../helpers/css-cascade.cjs');
 
 // A sheet's rules as [selector, body], comments removed, @media and @supports blocks flattened, in file order.
 const cssRules = (file) => {
@@ -182,6 +183,16 @@ test('on a dark palette, words in an instructor\'s highlight are dark, and nothi
   assert.match(text, /:not\(\[style\*="transparent" i\], \[data-gz-light\]\)/, 'not a see-through background, nor a light one the sweep repaints');
   assert.ok(!/\b(td|th|p|div|table)\b/.test(text), 'no blocks or cells: their dark fills keep the light ink');
   assert.equal(mark, `${scope}:where(mark):is(mark, ${text})`, 'and <mark>');
+  const original = `${scope}:is(mark, ${text}) a`;
+  for (const container of ['div.bb-editor-container.is-read-only', 'div.bbml-content', 'div.bb-editor-container', 'div.other']) {
+    for (const [tag, attrs] of [['mark', {}], ['span', { style: 'background: yellow' }], ['span', { style: 'background: transparent' }], ['div', {}]]) {
+      const anchor = chain('html', 'div#site-wrap', container, tag, 'a');
+      anchor.parent.attrs = attrs;
+      anchor.parent.parent.parent.parent.attrs = { 'data-gz-dark-theme': '' };
+      const actual = matches(anchor, link) ? specificity(link) : 0;
+      assert.equal(actual, matches(anchor, original) ? specificity(original) : 0, `${container} > ${tag} > a ${attrs.style || ''}`);
+    }
+  }
   assert.equal(link, `${scope}:is(mark, ${text}) a`, 'a link in a highlight too');
   // It outranks the page's inherited ink and link colour.
   for (const j of [rule('#site-wrap :where(*:not(a', COLOR), rule('#site-wrap :where(a),\n#site-wrap :where(.MuiLink-root) {', COLOR)]) assert.ok(beats(i, j), `beats ${theme[j][0].slice(0, 60)}`);
