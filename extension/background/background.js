@@ -2718,11 +2718,11 @@ const queuePapers = (m, allowed = () => true) => {
 const SUBMIT_RUN = 90e3;
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:writerSubmit') return;
-  // The pages on the assignment as a commit arrives, before it waits its turn: one opened after the submit went out is
-  // the next attempt's. (A worker just woken reads them back from the session first.)
   // The tab's page, or a frame by its document (a course tab's: a claim and a review check it is one, ctabFrame; the rest
   // settle only what that document claimed).
   const page = s.frameId === 0 || (s.frameId > 0 && typeof s.documentId === 'string' && !!s.documentId);
+  // The pages on the assignment as a commit arrives, before it waits its turn: one opened after the submit went out is
+  // the next attempt's. (A worker just woken reads them back from the session first.)
   const present = m.op === 'commit' ? new Set(aiAttempts.keys()) : null;
   const restoring = present && !aiHydrated && s.id === chrome.runtime.id && s.tab && page ? aiKept() : null;
   const task = (brokerTurn ||= GZ_CARDS.queue())(async () => {
