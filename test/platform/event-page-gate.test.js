@@ -351,15 +351,20 @@ test('no onMessage listener is async: its promise would answer every message', (
   }
 });
 
-test('the list is the head, the worker\'s eager imports and every group not yet deferred, in the worker\'s order', () => {
+test('the list is the head and the worker\'s eager imports, in the worker\'s order, with every routed group deferred', async () => {
   const head = [...E.HEAD, ...E.eager(source)];
   const of = (gated) => new Set([...head, ...Object.values(R.groups).filter((g) => g.stage > 2 && !gated).flatMap((g) => g.files.flatMap((f) => [f, ...(R.nested[f] || [])])), E.WORKER]);
-  assert.deepEqual(new Set(E.scripts(source)), of(false));
-  assert.deepEqual(new Set(E.scripts(source, { gated: true })), of(true));
-  assert.equal(E.DEFER_GATED_GROUPS, false, 'stages 3–4 stay in the list until the Safari rig answers');
-  const p = eventPage();
-  assert.equal(p.eval('GZ_LAZY.gated'), false, 'so the gate stays off');
-  assert.ok(p.events['runtime.onMessage'].length > 40, 'and the browser holds the worker\'s own listeners');
+  assert.deepEqual(new Set(E.scripts(source)), of(true));
+  assert.deepEqual(new Set(E.scripts(source, { gated: false })), of(false));
+  assert.equal(E.DEFER_GATED_GROUPS, true, 'stages 3–4 leave the list');
+  const p = eventPage({ scripts: E.scripts(source) });
+  assert.equal(p.eval('GZ_LAZY.gated'), true, 'so the gate is on');
+  assert.ok(p.events['runtime.onMessage'].length < 40, 'and the browser holds the shim\'s listener in place of the worker\'s');
+  const sender = { id: 'glaze', url: 'safari-web-extension://glaze/options.html', origin: 'safari-web-extension://glaze', frameId: 0, documentId: 'd0', tab: { id: 10, url: 'safari-web-extension://glaze/options.html' } };
+  await settle();
+  assert.deepEqual(R.groups['broker:mods'].files.filter((f) => p.appended.includes(f)), [], 'the mods broker waits for its message');
+  assert.deepEqual(JSON.parse(JSON.stringify(await p.send({ type: 'glaze:mods', op: 'list' }, sender))), { ok: true, mods: [] }, 'a routed message reaches the worker\'s listener');
+  assert.deepEqual(R.groups['broker:mods'].files.filter((f) => !p.appended.includes(f)), [], 'once its group loaded');
   const order = E.imports(source).filter((f) => E.scripts(source).includes(f));
   assert.deepEqual(E.scripts(source).filter((f) => order.includes(f) && !E.HEAD.includes(f)), [...new Set(order)].filter((f) => !E.HEAD.includes(f)));
 });
