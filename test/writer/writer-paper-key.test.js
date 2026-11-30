@@ -21,7 +21,7 @@ const cut = (a, b) => { const i = source.indexOf(a), j = source.indexOf(b, i); a
 // Open from Documents' pick, with the format change and the restore its Undo runs ('' in a source without it).
 const PICK = source.includes('    // ---- Open from Documents') ? cut('    // ---- Open from Documents', '    let docsSheet') : '';
 // The compact box's projection into Ultra's box (frame({ views: true })): projectSoon and what it keeps.
-const VIEWS = cut('    // ---- the two views', '    // While Ultra');
+const VIEWS = cut('    // ---- the two views', '    const setView = async');
 const BLOCKS = `${cut('    // ---- saving', '    const setFormat = async')}\n${cut('    // ---- what the page says', '    const api = {')}\n${cut('    const setFormat = async', '    // ---- toolbar actions')}\n${cut('    const restore = async', '    const open2 =')}\n${PICK}`;
 
 const memory = () => {
@@ -55,7 +55,7 @@ const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = []
     own: false, titleIn: null, URLSearchParams, location: { search: '' }, compact: false, projectSoon() {}, ...extra,
   });
   // mounted(): mount()'s last steps after load(), the paper loaded and its projection due.
-  vm.runInContext(`${BLOCKS}\n${views ? `${VIEWS}\nglobalThis.__mounted = () => { loaded = true; projectSoon(); }; globalThis.__projectSoon = () => projectSoon();` : ''}\nglobalThis.__ = { load, changed, save, restore, key: () => key, keep: () => keep, edits: () => edits, format: () => format, dirty: () => dirty, fromDocs: typeof fromDocs === 'function' ? fromDocs : null, notSaved: typeof notSaved === 'function' ? notSaved : null };`, sandbox);
+  vm.runInContext(`${BLOCKS}\n${views ? `${VIEWS}\nglobalThis.__mounted = () => { loaded = true; projectSoon(); }; globalThis.__projectSoon = () => projectSoon(); globalThis.__flush = flush;` : ''}\nglobalThis.__ = { load, changed, save, restore, key: () => key, keep: () => keep, edits: () => edits, format: () => format, dirty: () => dirty, fromDocs: typeof fromDocs === 'function' ? fromDocs : null, notSaved: typeof notSaved === 'function' ? notSaved : null };`, sandbox);
   const $ = sandbox.__;
   await $.load();
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(setImmediate); };
@@ -730,13 +730,31 @@ const mountFromPage = async (page, index, local) => {
   vm.runInNewContext(cut('  const frame = globalThis.GZ_WRITER_FRAME;', '  return self;'), {
     GZ_WRITER_FRAME: port, document: { documentElement: { dataset: {} } }, console,
     mount: (host) => (mounted = frame({ local, ss: session(), context: init.context, html: init.html,
-      extra: { compact: true, host }, views: true })),
+      extra: { compact: true, host, boxEl: { children: [] }, root: {}, h: () => ({ dataset: {} }), switches: [] }, views: true })),
   });
   events.ready({}, init);
   const f = await mounted;
   await f.mounted();
   return f;
 };
+
+for (const action of ['submit', 'save']) test(`an untouched draft keeps its native formatting through ${action}`, async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  const native = page.native().editor, original = '<p><span style="color: #c00000">My draft.</span></p>';
+  native.innerHTML = original;
+  await page.start();
+  const f = await mountFromPage(page, 0, memory());
+  assert.equal(page.sets.length, 0, 'quiet on open');
+  const id = action === 'submit' ? 'assignment.attempt.authoring.footer.submit' : 'course.content.assessment.footer.buttons.saveAndClose';
+  const button = page.doc.querySelector(`[data-analytics-id="${id}"]`);
+  page.doc.dispatchEvent({ type: 'click', target: button, preventDefault() {}, stopImmediatePropagation() {} });
+  const message = page.ports[0].sent.at(-1);
+  assert.equal(message.type, 'compact:flush');
+  await f.sandbox.__flush(message.request, message.action);
+  assert.deepEqual(page.clicks, [button]);
+  assert.equal(native.innerHTML, original);
+  assert.equal(page.sets.length, 0);
+});
 
 for (const late of [true, false]) test(`compact projects a stored paper when ${late ? 'the assignment key arrives late' : 'another frame saves it'}`, async () => {
   const local = memory(), said = [], changed = [];
