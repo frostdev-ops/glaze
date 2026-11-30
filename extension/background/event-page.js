@@ -91,7 +91,8 @@
     const h = hub(), add = ev.addListener;
     try { Object.assign(ev, h.api); } catch { /* checked below */ }
     if (chrome[area][event].addListener !== h.api.addListener) { console.error(`Glaze: chrome.${area}.${event} can't be held; loading routed groups`); need(...gatedGroups).catch(report); return; }
-    add.call(ev, (...a) => real(h.list, ...a));
+    // WebKit caches this wrapper weakly. Keep the patched object alive with its native listener.
+    add.call(ev, real.bind(ev, h.list));
   };
   const plain = (groups) => (list, ...args) => { if (now(groups)) call(list, args); else later(groups, () => call(list, args)); };
   const keyOf = (m) => (typeof m === 'string' ? m : typeof m?.type === 'string' ? m.type : null);
