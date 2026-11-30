@@ -400,6 +400,22 @@ test('a replacement paper cancels a verified snapshot while the native button wa
   assert.deepEqual({ ...c.ports[0].sent.at(-1) }, { type: 'compact:resume', request, reason: 'page' });
 });
 
+// Ultra's Quill tidies its markup after a sync (writer/page/writer.js's watch): the same words still go.
+for (const [label, selector] of [['Submit', SUBMIT], ['Save and Close', SAVE]]) {
+  test(`compact: ${label} still goes when Ultra only tidies the verified draft's markup while its button is disabled`, async () => {
+    const { c, press } = await attempt(false), button = c.doc.querySelector(selector);
+    c.emit({ type: 'view', full: false });
+    press(selector);
+    button.disabled = true; button.setAttribute('disabled', '');
+    const { request } = flushes(c.ports[0])[0];
+    c.emit({ type: 'compact:flushed', request, ...ok });
+    c.native().editor.innerHTML = '<p class="tidy">Last words.</p>';
+    button.disabled = false; button.removeAttribute('disabled');
+    c.tick(100);
+    assert.deepEqual(c.clicks, [button]);
+  });
+}
+
 for (const [label, beforeSave, afterSave, reason] of [['enable deadline', 0, 15001, 'submit'], ['flush deadline', 59000, 1001, 'save']]) {
   test(`compact: an enabled Submit cannot beat its throttled ${label}`, async () => {
     const { c, press } = await attempt(false), b = c.doc.querySelector(SUBMIT);
