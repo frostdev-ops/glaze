@@ -263,7 +263,7 @@ var GZ_AI_TASK_WRITER_FEEDBACK = globalThis.GZ_AI_TASK_WRITER_FEEDBACK || (() =>
         else if (typeof module !== 'undefined' && module.exports) return require('../../core/i18n.js');
       }
       if (typeof GZ_I18N === 'undefined') return null;
-      if (lang !== 'en' && LANGS.includes(lang) && !globalThis.GZ_LANGS?.[lang] && typeof importScripts === 'function') importScripts(`../i18n/${lang}.js`);
+      if (!globalThis.GZ_LAZY && lang !== 'en' && LANGS.includes(lang) && !globalThis.GZ_LANGS?.[lang] && typeof importScripts === 'function') importScripts(`../i18n/${lang}.js`);
       return GZ_I18N;
     } catch { return null; }
   };
@@ -774,6 +774,7 @@ var GZ_AI_TASK_WRITER_FEEDBACK = globalThis.GZ_AI_TASK_WRITER_FEEDBACK || (() =>
   const knownResponseLimit = (e, tokens) => e?.code === 'request-rejected' && e.reason === 'response-limit' && e.phase === 'response'
     && Number.isSafeInteger(e.actual) && Number.isSafeInteger(e.limit) && e.limit >= 4 && e.limit % 4 === 0 && e.limit <= tokens * 4 && e.actual > e.limit;
   const orchestrate = async (inp, { caps, text, ask, fits, signal, limits, imageCache }) => {
+    if (globalThis.GZ_LAZY) await GZ_LAZY.need(`i18n:${inp.lang}`).catch(() => {});
     const a = inp.context.assignment;
     const contextError = () => Object.assign(sizeError('feedback-context'), { context: caps.context || 16000 });
     let repairs = 0, used = 0, responseRegenerated = false, decisionReconsidered = false;

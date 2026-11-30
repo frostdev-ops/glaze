@@ -609,7 +609,8 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
     // the copy goes up though its save's storage event was never heard.
     const keepOther = async (key, l, got) => {
       const apart = async () => {
-        const title = env.copyName(String(got.record.title || l?.rec.title || (got.kind === 'pdf' ? 'PDF' : '')));
+        const name = env.copyName(String(got.record.title || l?.rec.title || (got.kind === 'pdf' ? 'PDF' : '')));
+        const title = globalThis.GZ_LAZY ? await name : name;
         const record = { ...got.record, title, named: true }, wanted = canon(body(key, record, got.parts));
         let seed = `copy:${await hk(key)}:${canon(body(key, { ...got.record, kind: got.kind }, got.parts))}`;
         for (;;) {

@@ -155,6 +155,7 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
   };
   const paperLibraries = async () => {
     if (typeof module !== 'undefined') return { P: require('../writer/writer-papers.js'), S: require('../writer/writer-schema.js'), ST: require('../writer/writer-styles.js'), SR: require('../writer/writer-sources.js') };
+    if (globalThis.GZ_LAZY) await GZ_LAZY.need('backup-papers');
     if (!globalThis.GZ_WRITER_SCHEMA || !globalThis.GZ_WRITER_PAPERS || !globalThis.GZ_WRITER_STYLES || !globalThis.GZ_WRITER_SOURCES) {
       const files = ['vendor/pm.js', 'writer/writer-schema.js', 'writer/writer-styles.js', 'writer/writer-papers.js', 'writer/writer-sources.js'];
       if (typeof importScripts === 'function') importScripts(...files.map((f) => chrome.runtime.getURL(f)));

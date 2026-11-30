@@ -20,7 +20,12 @@ test('package-firefox.sh builds a Firefox manifest whose background scripts all 
     assert.equal(m.default_locale, 'en');
     for (const lang of ['en', 'de', 'es', 'fr', 'nl', 'pt_BR']) assert.ok(files.has(`_locales/${lang}/messages.json`));
     assert.equal(m.background.service_worker, undefined);
-    assert.deepEqual(m.background.scripts.slice(0, 1), ['background/firefox-background.js']);
+    // Safari's event page: the same shim and list (tools/build/event-page.js), the catalogues packaged but not loaded.
+    const E = require('../../tools/build/event-page.js');
+    assert.deepEqual(m.background, E.background(execFileSync('unzip', ['-p', zip, 'background/background.js'], { encoding: 'utf8' })));
+    assert.ok(!files.has('background/firefox-background.js'));
+    for (const f of ['i18n/de.js', 'background/lazy-routes.js', 'background/event-page.js']) assert.ok(files.has(f), f);
+    assert.ok(!m.background.scripts.includes('i18n/de.js'));
     assert.equal(m.background.scripts.at(-1), 'background/background.js');
     for (const f of m.background.scripts) assert.ok(files.has(f), `${f} is a background script but isn't packaged`);
     for (const f of ['sharing/relay.js', 'sharing/sessions.js', 'content/defaults.js', 'navigation/sidebar.js', 'planner/gcal-auth.js']) assert.ok(m.background.scripts.includes(f), f);

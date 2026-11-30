@@ -1127,20 +1127,25 @@ const QUICK_OPS = new Set(['list', 'create', 'join', 'link', 'attach', 'leave', 
 const SESSION_OPS = new Set(['list', 'read', 'create', 'join', 'link', 'attach', 'useLook', 'pause', 'resume', 'sync', 'leave', 'delete', 'expiry', 'reupload', 'exportKeys', 'importKeys', 'backupNotes', 'notesRead', 'notesGetFile', 'notesFile', 'notesImport', 'relaySave', 'relayTest']);
 const SESSION_NETWORK = new Set(['create', 'join', 'resume', 'sync', 'reupload', 'expiry', 'delete', 'relayTest']);
 // Conflict copies are created here, not by a page with catalogues. Read the current UI language for each copy; imports
-// are synchronous, packaged and allowlisted, so a language change cannot race a pending sync or select arbitrary code.
+// use packaged catalogues. An event page can still be loading the language chosen for this copy.
 let sessionWords = null;
 globalThis.addEventListener?.('install', () => {
   if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js');
   importScripts('../i18n/de.js', '../i18n/es.js', '../i18n/fr.js', '../i18n/nl.js', '../i18n/pt-BR.js');
 });
-const conflictTitle = (title) => {
+const copyTitle = (title, key) => {
   try {
     if (!sessionWords) { if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js'); sessionWords = GZ_I18N; }
     const lang = chrome.i18n.getUILanguage(), file = sessionWords.file(lang);
-    if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) importScripts(`../${file}`);
-    return sessionWords.t('{title} (conflict copy)', { title }, lang);
-  } catch { return `${title} (conflict copy)`; }
+    const translated = () => sessionWords.t(key, { title }, lang);
+    if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) {
+      if (globalThis.GZ_LAZY) return GZ_LAZY.need(`i18n:${lang}`).then(translated, translated);
+      importScripts(`../${file}`);
+    }
+    return translated();
+  } catch { return key.replace('{title}', () => title); }
 };
+const conflictTitle = (title) => copyTitle(title, '{title} (conflict copy)');
 const sessions = () => {
   if (!sessionsWorker) {
     if (!globalThis.GZ_MEDIA) importScripts('../looks/media.js'); // a Look share carries its media file
@@ -3677,6 +3682,7 @@ const mcpEnsure = async () => {
     for (const c of [...mcpConns.keys()]) mcpClose(c, 'stopped');
     return mcpLink ? mcpLink.stop() : null;
   }
+  if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@link');
   if (!mcpLink) {
     if (typeof GZ_AGENT_LINK === 'undefined') agentFiles();
     mcpLink = (() => {
@@ -3751,7 +3757,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
 });
 // At worker start: everything while it is on (the approval sweep and the kept connections run then), and the link.
 Promise.resolve().then(async () => {
-  if (await mcpOn() && await glazeOn()) mcpCore();
+  if (await mcpOn() && await glazeOn()) { if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@mcp'); mcpCore(); }
   return mcpEnsure();
 }).catch(() => {});
 
@@ -4488,12 +4494,14 @@ const openDriveSync = () => {
       const kind = rec.kind || 'paper', K = driveLib() && GZ_DOC_KINDS.KINDS;
       if (kind === 'paper') {
         if (!rec.doc) return null;
+        if (globalThis.GZ_LAZY) await GZ_LAZY.need('docx');
         driveSyncDocx();
         const f = GZ_WRITER_STYLES.get(rec.format), surname = GZ_WRITER_FORMAT.surname(rec.doc, f), out = GZ_WRITER_DOCX.exportDocx(rec.doc, { format: f, surname, title: rec.title });
         return { name: GZ_WRITER_SUBMIT_LIB.fileName({ surname, title: rec.title, fallback: 'Paper' }), mime: out.type, bytes: out.bytes };
       }
       if (kind === 'sheet') {
         if (!rec.book) return null;
+        if (globalThis.GZ_LAZY) await GZ_LAZY.need('sheets');
         driveSyncSheets();
         const wb = GZ_SHEET_DATA.join(rec.book, driveSyncRows(parts)), xlsm = GZ_SHEET_XLSX.extension?.(wb) === 'xlsm';
         return { name: `${safeTitle(rec.title) || 'Spreadsheet'}${xlsm ? '.xlsm' : '.xlsx'}`, mime: xlsm ? 'application/vnd.ms-excel.sheet.macroEnabled.12' : K.sheet.mime, bytes: await GZ_SHEET_XLSX.write(wb) };
@@ -4504,7 +4512,7 @@ const openDriveSync = () => {
       const ext = kind === 'slides' ? (rec.ext === '.ppsx' ? '.ppsx' : '.pptx') : '.pdf';
       return { name: `${safeTitle(rec.title) || (kind === 'pdf' ? 'PDF' : 'Slides')}${ext}`, mime: rec.file.type || K[kind].mime, bytes };
     },
-    pack: async (rec, parts) => { driveSyncSheets(); return GZ_SHEET_DATA.pack(GZ_SHEET_DATA.join(rec.book, driveSyncRows(parts))); },
+    pack: async (rec, parts) => { if (globalThis.GZ_LAZY) await GZ_LAZY.need('sheets'); driveSyncSheets(); return GZ_SHEET_DATA.pack(GZ_SHEET_DATA.join(rec.book, driveSyncRows(parts))); },
     hash: async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join(''),
     more: driveStore,
     // A file past one request goes in chunks over as many runs as it takes (documents/drive-sync.js transfers).
@@ -4521,16 +4529,23 @@ const openDriveSync = () => {
     copyName: (title) => {
       try {
         if (!sessionWords) { if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js'); sessionWords = GZ_I18N; }
-        const lang = chrome.i18n.getUILanguage(), file = sessionWords.file(lang);
-        if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) importScripts(`../${file}`);
-        return sessionWords.t('{title} (Drive copy)', { title }, lang);
+        const lang = chrome.i18n.getUILanguage(), file = sessionWords.file(lang), named = () => sessionWords.t('{title} (Drive copy)', { title }, lang);
+        if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) {
+          if (globalThis.GZ_LAZY) return GZ_LAZY.need(`i18n:${lang}`).then(named, named);
+          importScripts(`../${file}`);
+        }
+        return named();
       } catch { return `${title} (Drive copy)`; }
     },
   });
   return driveSync;
 };
 // Whether Sync is on, read as each trigger fires: nothing of it loads for someone who never turned it on.
-const driveSyncOn = async () => (await chrome.storage.local.get('driveSync')).driveSync?.on === true && googleLib().ON;
+const driveSyncOn = async () => {
+  if ((await chrome.storage.local.get('driveSync')).driveSync?.on !== true) return false;
+  if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@drive-sync');
+  return googleLib().ON;
+};
 const driveSyncPoke = () => { driveSyncOn().then((on) => on && openDriveSync().poke()).catch((e) => console.warn('Sync to Google Drive:', e)); };
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:driveSync' || m.op !== 'set' || typeof m.on !== 'boolean') return;
@@ -4551,6 +4566,7 @@ chrome.storage.onChanged.addListener((c, area) => {
   // is weighed by when it was made, not lost to an earlier one from another device.
   chrome.storage.local.get('driveSync').then(async ({ driveSync: st }) => {
     const on = st?.on === true;
+    if ((on || typeof st?.account === 'string') && globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@drive-sync');
     if (!(on || typeof st?.account === 'string') || !googleLib().ON) return; // nothing loads for someone never connected
     const sync = openDriveSync();
     if (on) for (const k of keys) await sync.touched(k.slice(12));
@@ -4562,7 +4578,11 @@ chrome.storage.onChanged.addListener((c, area) => {
 // from it on a second device.
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'local' || !c.google || typeof c.google.newValue?.email !== 'string' || c.google.oldValue?.email === c.google.newValue.email) return;
-  chrome.storage.local.get('driveSync').then(({ driveSync: st }) => {
+  chrome.storage.local.get('driveSync').then(async ({ driveSync: st }) => {
+    if (globalThis.GZ_LAZY) {
+      if (st?.off === true) return;
+      if (GZ_LAZY.gated) await GZ_LAZY.need('@drive-sync');
+    }
     if (!googleLib().ON || st?.off === true) return;
     // Reconnecting a different account must go through the existing binding check, never the explicit enable action.
     return st?.account && st.account !== c.google.newValue.email ? openDriveSync().run() : openDriveSync().set(true);
