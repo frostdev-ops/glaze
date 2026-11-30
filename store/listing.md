@@ -1,4 +1,4 @@
-# Chrome Web Store listing — Glaze 4.0.10
+# Chrome Web Store listing — Glaze 4.0.11
 
 ## Name
 
@@ -80,6 +80,17 @@ Open source (MIT): https://github.com/frostdev-ops/glaze
 Canvas is a trademark of Instructure, Inc. Blackboard is a trademark of Anthology Inc. Moodle is a registered trademark of Moodle Pty Ltd. Glaze is an independent project and is not affiliated with or endorsed by any of these companies or any school.
 
 ## Release notes
+
+NEW IN 4.0.11
+
+• Glaze shows up sooner on every page: course features load together, and your Look is there from the first paint.
+• Settings and the popup open faster.
+• Very large pages are styled all the way through.
+• Writer on Blackboard submits from inside a course tab.
+• Opening a draft in Writer no longer changes it on Blackboard, and empty lines stay when you save.
+• Writer's Submit panel stays above Blackboard's footer, and folder previews are solid over the sidebar.
+• Firefox: Glaze's background starts faster.
+• Safari: Glaze responds faster after a pause, and tabs on other websites no longer wake it.
 
 NEW IN 4.0.10
 

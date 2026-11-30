@@ -6,6 +6,23 @@ All notable changes to Glaze are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.0.11] — 2026-11-30
+
+### Changed
+
+- Glaze shows up sooner on every page: a site's first features load in one go instead of one after another, your Look's styles are ready before the first paint on school sites, and each in-app page change costs less work.
+- Settings paints before its previews load, and the popup and Settings load only your language.
+- Safari and Firefox: Glaze's background loads only what each wake needs (about a sixth of before), so it answers faster after a pause; in Safari, tabs on other websites no longer wake it.
+- Writer keeps version histories in the extension's database instead of settings storage, so Blackboard pages no longer receive them.
+
+### Fixed
+
+- Writer on Blackboard submits from inside a course tab; a frame Glaze didn't open is still refused.
+- Opening a draft in Writer no longer saves it back to Blackboard, and empty lines survive saving and restoring a version.
+- Writer's Submit panel opens over the window, clear of Blackboard's footer; folder previews are opaque over the sidebar.
+- Very large pages (over 20,000 elements added at once) are styled all the way through, and removed elements are no longer kept in memory.
+- Video Looks release the video's bytes once it plays.
+
 ## [4.0.10] — 2026-11-22
 
 ### Fixed

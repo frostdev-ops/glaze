@@ -1,4 +1,4 @@
-# Chrome Web Store listing — Glaze 4.0.10 (French)
+# Chrome Web Store listing — Glaze 4.0.11 (French)
 
 ## Short summary (132 character maximum)
 
@@ -72,6 +72,17 @@ Open source (MIT) : https://github.com/frostdev-ops/glaze
 Canvas est une marque d’Instructure, Inc. Blackboard est une marque d’Anthology Inc. Moodle est une marque déposée de Moodle Pty Ltd. Glaze est un projet indépendant ; il n’est affilié à aucune de ces sociétés ni à aucun établissement, et n’est approuvé par aucun d’eux.
 
 ## Release notes
+
+NOUVEAUTÉS DE LA VERSION 4.0.11
+
+• Glaze apparaît plus vite sur chaque page : les fonctions du cours se chargent ensemble, et votre Look est là dès le premier affichage.
+• Les Réglages et la fenêtre contextuelle s’ouvrent plus vite.
+• Les très grandes pages sont mises en forme jusqu’au bout.
+• Writer sur Blackboard remet aussi depuis un onglet de cours.
+• Ouvrir un brouillon dans Writer ne le modifie plus sur Blackboard, et les lignes vides sont conservées à l’enregistrement.
+• Le panneau Envoyer de Writer reste au-dessus du pied de page de Blackboard, et les aperçus de dossiers sont opaques au-dessus de la barre latérale.
+• Firefox : l’arrière-plan de Glaze démarre plus vite.
+• Safari : Glaze répond plus vite après une pause, et les onglets d’autres sites ne le réveillent plus.
 
 NOUVEAUTÉS DE LA VERSION 4.0.10
 
