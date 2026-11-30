@@ -1426,9 +1426,8 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
 // top page says so: 'glaze:ultraCopy' drop), every one with the switch off.
 const COPY_KINDS = ['grades', 'courses', 'stream'], COURSE_COPY_KINDS = ['outline', 'announcements', 'gradebook'], COURSE_COPIES = 48;
 // A copy that shows what is kept already isn't written again (each write reaches every frame listening to storage) until its
-// stamp is COPY_RESTAMP old, well inside courses/instant.js MAX_AGE. copyAt: the newest visit each key heard this run, so an
-// older visit's late save is still refused when the newer one wrote nothing.
-const COPY_RESTAMP = 864e5, copyAt = new Map();
+// stamp is COPY_RESTAMP old. Small visit timestamps survive worker restarts under the same lease.
+const COPY_RESTAMP = 864e5;
 const copyKeys = async (origin) => (chrome.storage.local.getKeys ? await chrome.storage.local.getKeys() : Object.keys(await chrome.storage.local.get(null)))
   .filter((k) => k.startsWith(origin ? `ultraCopy:${origin}/` : 'ultraCopy:'));
 // Saves and purges share the broker queue. A visit holds a generation, invalidated on sign-out or switch-off, so a
@@ -1467,6 +1466,11 @@ const purgeCopies = async (origin, retire = true, seen = false) => {
   else { state.all = crypto.randomUUID(); state.sites = {}; }
   copyEpochs = state;
   if (chrome.storage.session) await chrome.storage.session.set({ ultraCopyEpochs: state });
+  if (chrome.storage.session) {
+    const prefix = origin ? `ultraCopy:${origin}/` : 'ultraCopy:';
+    const clocks = (await keysOf('session')).filter((k) => k.startsWith(prefix));
+    if (clocks.length) await chrome.storage.session.remove(clocks);
+  }
   const drop = await copyKeys(origin);
   if (drop.length) await chrome.storage.local.remove(drop);
   // Content scripts cannot read session storage. Notify every open visit, even if no copy was saved yet, so an old
@@ -1505,20 +1509,36 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     if (m.epoch !== epoch || r?.v !== 1 || typeof r.uid !== 'string' || !/^_\d+_\d+$/.test(r.uid) || !(course || COPY_KINDS.includes(r.kind))
       || (course ? typeof r.course !== 'string' || !/^_\d+_\d+$/.test(r.course) : r.course !== undefined)
       || !Number.isFinite(r.at) || !Array.isArray(r.nodes) || JSON.stringify(r).length > 201024) return { ok: false };
-    const key = `ultraCopy:${origin}/${r.uid}/${r.kind}${course ? `/${r.course}` : ''}`, was = (await chrome.storage.local.get(key))[key];
-    if (Math.max(was?.at || 0, copyAt.get(key) || 0) > r.at) return { ok: true, kept: false };
-    copyAt.set(key, r.at);
+    const prefix = `ultraCopy:${origin}/${r.uid}/`, key = prefix + r.kind + (course ? `/${r.course}` : '');
+    const ik = prefix + 'index', vk = prefix + 'visits', clocks = chrome.storage.session || chrome.storage.local;
+    const saved = await chrome.storage.local.get(course ? [key, ik] : key), was = saved[key], index = { ...saved[ik] };
+    const visits = (await clocks.get(vk))[vk] || {};
+    if (Math.max(was?.at || 0, visits[key] || 0, index[key] || 0) > r.at) return { ok: true, kept: false };
     const rec = { v: 1, uid: r.uid, kind: r.kind, ...(course && { course: r.course }), at: r.at, full: !!r.full, nodes: r.nodes };
-    if (was && was.uid === rec.uid && was.full === rec.full && r.at - was.at < COPY_RESTAMP && JSON.stringify(was.nodes) === JSON.stringify(rec.nodes)) return { ok: true, ...(course && { kept: true }) };
-    if (!course) { await chrome.storage.local.set({ [key]: rec }); return { ok: true }; }
-    const ik = `ultraCopy:${origin}/${r.uid}/index`, had = (await chrome.storage.local.get(ik))[ik];
-    const index = { ...(had && typeof had === 'object' ? had : {}), [key]: r.at };
-    const old = Object.keys(index).sort((a, b) => (index[b] || 0) - (index[a] || 0)).slice(COURSE_COPIES);
-    for (const k of old) delete index[k];
-    if (old.length) await chrome.storage.local.remove(old);
-    const kept = Object.hasOwn(index, key);
-    await chrome.storage.local.set({ ...(kept && { [key]: rec }), [ik]: index });
-    return { ok: true, kept };
+    const same = was?.v === rec.v && was.uid === rec.uid && was.kind === rec.kind && was.course === rec.course && was.full === rec.full
+      && r.at - was.at < COPY_RESTAMP && JSON.stringify(was.nodes) === JSON.stringify(rec.nodes);
+    if (course) {
+      // Preserve the eviction order even across browser sessions. For an unchanged page already newest,
+      // only the lease needs the new timestamp to reject a late write from another tab.
+      const newest = Object.hasOwn(index, key) && Object.values(index).every((at) => at <= index[key]);
+      if (!same || !Object.hasOwn(index, key) || (!newest && r.at > index[key])) {
+        for (const k of Object.keys(index)) index[k] = Math.max(index[k], visits[k] || 0);
+        index[key] = r.at;
+        const old = Object.keys(index).sort((a, b) => index[b] - index[a]).slice(COURSE_COPIES);
+        for (const k of old) delete index[k];
+        const kept = Object.hasOwn(index, key);
+        if (old.length) await chrome.storage.local.remove(old);
+        await chrome.storage.local.set({ ...(!same && kept && { [key]: rec }), [ik]: index });
+        const remaining = Object.fromEntries(Object.entries(visits).filter(([k]) => !Object.hasOwn(index, k) && !old.includes(k)));
+        if (Object.keys(remaining).length !== Object.keys(visits).length) await clocks.set({ [vk]: remaining });
+        return { ok: true, kept };
+      }
+    } else if (!same) {
+      await chrome.storage.local.set({ [key]: rec });
+      return { ok: true };
+    }
+    if (r.at > Math.max(was.at, visits[key] || 0, index[key] || 0)) await clocks.set({ [vk]: { ...visits, [key]: r.at } });
+    return { ok: true, ...(course && { kept: true }) };
   }).then(reply, () => reply(null));
   return true;
 });
