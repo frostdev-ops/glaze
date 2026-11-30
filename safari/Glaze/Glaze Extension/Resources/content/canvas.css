@@ -1547,7 +1547,7 @@ html[data-gz-raw-courses] [data-gz-course-color] { --gz-course: var(--gz-course-
 #gz-peek {
   position: fixed; z-index: 2147483002; width: 300px; max-width: calc(100vw - 16px); padding: 0.6rem 0.75rem 0.55rem;
   pointer-events: none; font: 13px/1.4 var(--gz-font); color: var(--gz-ink);
-  background: var(--gz-surface-grain, none), color-mix(in srgb, var(--gz-tip-bg) 94%, transparent); backdrop-filter: blur(var(--gz-glass));
+  background: var(--gz-surface-grain, none), linear-gradient(var(--gz-tip-bg), var(--gz-tip-bg)), var(--gz-surface);
   border: 1px solid var(--gz-border-strong, var(--gz-line-strong)); border-radius: var(--gz-radius); box-shadow: var(--gz-shadow);
   animation: var(--gz-tip-in);
 }

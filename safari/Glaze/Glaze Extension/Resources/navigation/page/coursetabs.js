@@ -2658,7 +2658,23 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       return true;
     },
   };
-  return { sync, held, petSurface, bar, visible, palette, sidebar: askSidebar, timer: askTimer, drawer, showing: () => showing, frames: () => frames.size, revoked: () => signedOut, snapshots: () => snaps.size };
+  // Only the frames this page still holds for this course. Where the runtime can't name a frame,
+  // content.js's document id is readable on the same-origin window in Glaze's isolated world.
+  const seat = (cid) => {
+    const ids = [];
+    if (!on || framed || !L.validId(cid, 'ultra')) return ids;
+    for (const f of [frames.get(cid), ...(spare.get(cid) || []), next.get(cid)]) {
+      const el = f?.el;
+      if (!el?.isConnected || el.parentElement !== host || el.name !== `gz-ctab:${cid}`) continue;
+      try {
+        const win = el.contentWindow;
+        const id = typeof chrome.runtime.getFrameId === 'function' ? chrome.runtime.getFrameId(win) : win.__gzDoc;
+        if ((Number.isInteger(id) && id > 0) || (typeof id === 'string' && id)) ids.push(id);
+      } catch { /* a frame that has left the site */ }
+    }
+    return ids;
+  };
+  return { sync, held, petSurface, bar, visible, palette, sidebar: askSidebar, timer: askTimer, drawer, seat, showing: () => showing, frames: () => frames.size, revoked: () => signedOut, snapshots: () => snaps.size };
 })();
 
 GZ_CTABS;

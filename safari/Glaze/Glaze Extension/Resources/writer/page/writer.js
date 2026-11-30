@@ -198,7 +198,16 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     f.addEventListener('error', () => { if (box.frame === f) reopen(box); });
     // The parent origin is public; it lets the boot signal use an exact target even with an empty referrer.
     f.src = `${src}?host=${encodeURIComponent(location.origin)}`;
-    box.root.before(f);
+    if (box.mode === 'paper' && !f.showPopover && typeof HTMLDialogElement !== 'undefined') {
+      // Mount the legacy top-layer host before connecting the iframe. Moving a live frame into
+      // a dialog later would reload it. The closed host has no layout box.
+      const dialog = box.sheetDialog = document.createElement('dialog');
+      dialog.className = 'gz-writer-window';
+      dialog.setAttribute('aria-label', f.title);
+      dialog.addEventListener('cancel', (e) => e.preventDefault()); // the sheet handles Escape
+      dialog.append(f);
+      box.root.before(dialog);
+    } else box.root.before(f);
   };
   // A crashed or navigated frame gets a fresh one-use channel, initialized from Writer's buffered document.
   const retire = (box) => {
@@ -209,6 +218,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     box.askBinding = null;
     if (activeCurrent?.box === box) activeCurrent = null;
     if (pinnedCurrent?.box === box) pinnedCurrent = null;
+    if (box.lifted) lift(box, false);
     if (box.focused) focusMode(box, false);
     clearTimeout(box.wait);
     box.unhello?.();
@@ -218,6 +228,8 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     box.port?.close();
     box.port = null;
     box.frame?.remove();
+    box.sheetDialog?.remove();
+    box.sheetDialog = null;
     box.frame = null;
     box.ready = false;
   };
@@ -275,13 +287,16 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     const l = look();
     worn = JSON.stringify(l);
     const native = A().read(ed);
-    if (!box.recovered || A().HOLD && !box.owns && !box.snapshot) { box.latest = native.html; box.delta = null; }
+    // Before the first swap the student can still type in the visible native box while a frame restarts.
+    if (!box.recovered || !box.owns && (box.mode === 'paper' || A().HOLD && !box.snapshot)) { box.latest = native.html; box.delta = null; }
+    else if (box.mode === 'paper' && native.html !== box.nativeHTML) box.unsynced = true;
+    if (box.mode === 'paper') box.openingHTML = box.unsynced ? null : native.html;
     box.nativeHTML = native.html;
     box.ready = box.owns = true;
     const selection = typing && box.mode === 'compose' && !box.recovered ? A().selection?.(box, main) : null;
     if (box.mode === 'paper') box.context = { ...box.context, recovery: location.origin + location.pathname };
     const offer = box.offer && { html: box.offer.html, text: GZ_DRAFT_UI.offerText(box.offer) };
-    box.port.postMessage({ type: 'init', site: X.site, mode: box.mode, kind: box.kind, askOwner: box.askOwner, html: box.latest, selection, placeholder: ed.getAttribute('data-placeholder') || '', look: l, context: box.context, locale: X.locale(), ...(offer && { offer }) });
+    box.port.postMessage({ type: 'init', site: X.site, mode: box.mode, kind: box.kind, askOwner: box.askOwner, html: box.latest, selection, placeholder: ed.getAttribute('data-placeholder') || '', look: l, context: box.context, locale: X.locale(), ...(offer && { offer }), ...(box.mode === 'paper' && box.unsynced && { projectionPending: true }) });
     if (box.carried) { box.carried = false; sync(box, box.latest, null); }
     if (X.site === 'ultra' && ['post', 'reply', 'message', 'journal'].includes(box.kind)) X.need('writer/writer-context-discussion.js', () => globalThis.GZ_WRITER_CONTEXT_DISCUSSION).then(() => globalThis.GZ_WRITER_CONTEXT_DISCUSSION?.watch(box, X), () => {});
     // A Canvas reply's targets, as Ultra's discussions have theirs: what its prompt states (writer/writer-target.js), for the
@@ -356,13 +371,19 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
         if (m.ok === true) {
           const b = flushButton(box, f);
           if (box.full || !sameBox(box) || !b) why = 'page';
-          else if (typeof m.html !== 'string' || !Array.isArray(m.delta) || !sync(box, m.html, m.delta)) why = 'text';
+          else if (typeof m.html !== 'string' || !Array.isArray(m.delta) || !sync(box, m.html, m.delta, m.matchesOpening === true)) why = 'text';
           else on = true;
-        }
-      } finally { if (on) { f.waiting = true; turnOn(box, f, Date.now()); } else endFlush(box, why); }
+        } else if (m.reason === 'page') why = 'page';
+      } finally {
+        if (on) {
+          f.waiting = true;
+          f.text = box.text;
+          turnOn(box, f, Date.now());
+        } else endFlush(box, why);
+      }
     }
     else if (m.type === 'view' || m.type === 'room') { if (box.mode === 'paper') { if (m.type === 'view') box.viewedOn = box.port; view(box, m); } }
-    else if (box.mode === 'paper' && box.full) { if (m.type === 'focus-mode') focusMode(box, m.on === true); else if (m.type === 'native') { drop(box); declined.add(box.editor); } }
+    else if (box.mode === 'paper' && box.full) { if (m.type === 'focus-mode') focusMode(box, m.on === true); else if (m.type === 'lift') lift(box, m.on === true); else if (m.type === 'native') { drop(box); declined.add(box.editor); } }
     else if (m.type === 'height' && Number.isFinite(m.px)) { box.px = Math.max(40, Math.min(20000, Math.round(m.px))); if (!paged(box) && !box.focused) box.frame.style.height = `${box.px}px`; }
     else if (m.type === 'change' && typeof m.html === 'string' && typeof m.text === 'string') {
       // A compact paper is in Writer's storage already: Ultra's editor takes its text, the draft backup nothing.
@@ -372,7 +393,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
         clearTimeout(box.backup);
         box.backup = setTimeout(() => remember(box), 1000);
       }
-      sync(box, m.html, Array.isArray(m.delta) ? m.delta : null);
+      sync(box, m.html, Array.isArray(m.delta) ? m.delta : null, box.mode === 'paper' && m.matchesOpening === true);
     }
     else if (m.type === 'send') send(box);
     else if (m.type === 'flushed') flushed(box, m);
@@ -389,11 +410,12 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   // on screen; a full frame or a sheet's room brought into sight.
   const view = (box, m) => {
     if (m.type === 'view') endFlush(box);
-    const was = box.full, switched = m.type === 'view' && Number.isFinite(m.from) && Number.isFinite(m.to);
+    const was = box.full, switched = m.type === 'view' && !box.lifted && !box.room && Number.isFinite(m.from) && Number.isFinite(m.to);
     if (m.type === 'room') box.room = m.on === true;
     else { box.full = m.full === true; if (Number.isFinite(m.px)) box.px = Math.max(40, Math.min(20000, Math.round(m.px))); }
+    if (!box.full && box.lifted) lift(box, false);
     const f = box.frame;
-    if (!f || box.focused) return;
+    if (!f || box.focused || box.lifted) return;
     const top = f.getBoundingClientRect().top;
     if (paged(box) || box.px) f.style.height = paged(box) ? PAPER_HEIGHT : `${box.px}px`;
     if (switched && was && !box.full) scroller(f)?.scrollBy?.(0, m.to - m.from + f.getBoundingClientRect().top - top);
@@ -407,8 +429,12 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   // An explicit body keeps fragment-leading whitespace and head-like elements in the text being verified.
   const sameText = (native, h) => new DOMParser().parseFromString('<body>' + h, 'text/html').body.textContent === native.text;
   // h: what the frame shows; d: its Quill ops, or null when it came from Ultra's editor (which then already holds it).
-  const sync = (box, h, d = h === box.latest ? box.delta : null) => {
+  const sync = (box, h, d = h === box.latest ? box.delta : null, matchesOpening = false) => {
     if (!sameBox(box)) { box.latest = h; box.delta = d; box.unsynced = true; return false; }
+    if (matchesOpening && !box.unsynced) {
+      const native = A().read(box.editor);
+      if (native.html === box.openingHTML) return adopt(box, native);
+    }
     if (h !== box.latest) { box.posted = false; box.sending = false; clearTimeout(box.retry); box.retry = null; }
     if (!box.unsynced && h === box.latest) { const was = A().read(box.editor); if (box.nativeHTML === was.html && sameText(was, h)) return true; }
     box.latest = h;
@@ -420,8 +446,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     return ok;
   };
   // The site's editor as it is, taken as the box's document.
-  const adopt = (box) => {
-    const native = A().read(box.editor);
+  const adopt = (box, native = A().read(box.editor)) => {
     if (native.html !== box.latest) { box.posted = false; box.sending = false; clearTimeout(box.retry); box.retry = null; }
     box.latest = box.nativeHTML = native.html;
     box.delta = null;
@@ -460,7 +485,12 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (box.full || !sameBox(box) || !b) { endFlush(box, 'page'); return; }
     if (Date.now() - f.at >= 60000) { endFlush(box, 'save'); return; }
     if (Date.now() - since >= SUBMIT_ON) { endFlush(box, f.action === 'submit' ? 'submit' : 'page'); return; }
-    if (A().enabled(b)) { try { passing = b; b.click(); } finally { passing = null; endFlush(box); } return; }
+    if (A().enabled(b)) {
+      // Its words, not its markup: Ultra's Quill tidies markup after a sync.
+      if (squash(A().read(box.editor).text) !== f.text) { endFlush(box, 'text'); return; }
+      try { passing = b; b.click(); } finally { passing = null; endFlush(box); }
+      return;
+    }
     setTimeout(() => turnOn(box, f, since), 100);
   };
   const endFlush = (box, reason = null) => {
@@ -652,27 +682,64 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (!(e.target instanceof Node)) return;
     for (const box of boxes.values()) if (box.kind === 'post' && box.ready && box.root.contains(e.target)) { e.stopImmediatePropagation(); return; }
   }, true);
-  // Focus: the paper's frame fills the window over a dimmed page, until the frame says otherwise or the dim is clicked.
+  // Focus and the submit sheet share one frame and one place in the page. Either can finish first.
+  const paperWindow = (box) => {
+    const f = box.frame;
+    if (box.focused || box.lifted) {
+      if (box.windowSlot || !f?.isConnected) return;
+      const hold = document.createElement('div');
+      hold.setAttribute('aria-hidden', 'true');
+      hold.style.cssText = `display:block;margin:-3px;height:${PAPER_HEIGHT}`;
+      (box.sheetDialog || f).before(hold);
+      box.windowSlot = { style: f.style.cssText, hold };
+      f.style.cssText += ';position:fixed;inset:0;width:100%;height:100dvh;margin:0;padding:0;z-index:2147483647';
+    } else if (box.windowSlot) {
+      if (f) {
+        f.style.cssText = box.windowSlot.style;
+        f.style.colorScheme = html.hasAttribute('data-gz-dark-theme') ? 'dark' : 'light';
+      }
+      box.windowSlot.hold.remove();
+      box.windowSlot = null;
+    }
+  };
+  // Focus adds its own dim until the frame ends Focus or the dim is clicked.
   const focusMode = (box, on) => {
     const f = box.frame;
     if (!f || !!box.focused === on) return;
     if (on) {
-      box.focused = { style: f.style.cssText };
-      const dim = box.focused.dim = document.createElement('div');
+      const dim = box.focused = document.createElement('div');
       dim.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(2,6,12,.66)';
       dim.addEventListener('click', () => { box.port?.postMessage({ type: 'focus-mode', on: false }); focusMode(box, false); });
       document.body.append(dim);
-      f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;z-index:2147483647';
-      f.focus();
     } else {
-      f.style.cssText = box.focused.style;
-      box.focused.dim.remove();
+      box.focused.remove();
       box.focused = null;
     }
+    paperWindow(box);
+    if (on && !box.lifted) f.focus();
+  };
+  const lift = (box, on) => {
+    if (!!box.lifted === on || (on && (box.reopening || !box.ready || !box.frame?.isConnected))) return;
+    const f = box.frame;
+    box.lifted = on;
+    if (!on && box.sheetDialog?.open) box.sheetDialog.close();
+    if (!on && box.sheetPopover) {
+      f?.removeAttribute('popover'); // also closes the popover, including during frame retirement
+      box.sheetPopover = false;
+    }
+    paperWindow(box);
+    // Ultra's sliding panels can establish a fixed containing block. The top layer escapes it
+    // without moving the iframe, which would reload the paper and sever the submit channel.
+    if (on && f.showPopover && !f.hasAttribute('popover')) {
+      f.setAttribute('popover', 'manual');
+      try { f.showPopover(); box.sheetPopover = true; }
+      catch { f.removeAttribute('popover'); }
+    } else if (on && box.sheetDialog?.isConnected) box.sheetDialog.showModal();
   };
   // The frame out and Ultra's editor back, as it was.
   const drop = (box) => {
     if (boxes.get(box.editor) !== box) return;
+    if (box.lifted) lift(box, false);
     if (box.focused) focusMode(box, false);
     remember(box);
     boxes.delete(box.editor);

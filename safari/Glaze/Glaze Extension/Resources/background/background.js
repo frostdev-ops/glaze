@@ -2722,13 +2722,16 @@ const queuePapers = (m, allowed = () => true) => {
 const SUBMIT_RUN = 90e3;
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:writerSubmit') return;
+  // The tab's page, or a frame by its document (a course tab's: a claim and a review check it is one, ctabFrame; the rest
+  // settle only what that document claimed).
+  const page = s.frameId === 0 || (s.frameId > 0 && typeof s.documentId === 'string' && !!s.documentId);
   // The pages on the assignment as a commit arrives, before it waits its turn: one opened after the submit went out is
   // the next attempt's. (A worker just woken reads them back from the session first.)
   const present = m.op === 'commit' ? new Set(aiAttempts.keys()) : null;
-  const restoring = present && !aiHydrated && s.id === chrome.runtime.id && s.tab && s.frameId === 0 ? aiKept() : null;
+  const restoring = present && !aiHydrated && s.id === chrome.runtime.id && s.tab && page ? aiKept() : null;
   const task = (brokerTurn ||= GZ_CARDS.queue())(async () => {
     const no = { ok: false };
-    if (s.id !== chrome.runtime.id || !s.tab || s.frameId !== 0 || !['claim', 'commit', 'release', 'review', 'reopen'].includes(m.op) ||
+    if (s.id !== chrome.runtime.id || !s.tab || !page || !['claim', 'commit', 'release', 'review', 'reopen'].includes(m.op) ||
       !/^[\w-]{32,64}$/.test(m.token || '') || !/^_\d+_\d+$/.test(m.user || '')) return no;
     // The page's own address, from the sender's origin: Chrome's sender.url stays at the address the document loaded at
     // (the assignment's overview) once Ultra opens the attempt in-app (live, 2026-11-14). A claim or review still needs
@@ -2977,7 +2980,7 @@ const aiEnv = () => ({
 // glaze:papers) names it with aiFrameHost(writer frame's sender, the sender that asked for the pass); a writer frame no claim
 // named may not ask. Both
 // are kept in storage.session too, so a stopped worker remembers them.
-const AI_ATTEMPT = /^\/ultra\/courses\/_\d+_\d+\/assessment\/_\d+_\d+\/attempt\/(?:create|_\d+_\d+)\/?$/;
+const AI_ATTEMPT = /^\/ultra\/courses\/(_\d+_\d+)\/assessment\/_\d+_\d+\/attempt\/(?:create|_\d+_\d+)\/?$/;
 const AI_WRITER = ['completion', 'writing'];
 const AI_FRAMES = ['/writer.html', '/papers.html']; // Writer's frame, and Documents as a page of an LMS tab (glaze:papers)
 const aiAttempts = new Map(); // `${tab id}|${document id}` → { page, kind, frameId, documentId }
@@ -3072,14 +3075,20 @@ const aiRestore = async () => {
   }
   return restored;
 };
-const aiAttempt = async (tabId, documentId, page, live = true) => {
+const aiAttempt = async (tabId, { frameId, documentId }, page, live = true) => {
   await aiKept();
   const key = aiAttemptKey(tabId, documentId), kept = aiAttempts.get(key);
-  if (kept && kept.page !== aiPage(page)) {
+  if (!kept || kept.frameId !== frameId) return null;
+  if (kept.page !== aiPage(page)) {
     if (live) { aiAttempts.delete(key); aiReports.delete(key); aiKeep(); }
     return null;
   }
-  return kept?.kind || null;
+  // A held frame may return to standby without replacing its document. Check its seat again at use.
+  if (live && kept.kind === 'assignment' && frameId > 0) {
+    const frame = await ctabFrame(tabId, frameId, documentId, new URL(page));
+    if (frame?.result?.attemptKind !== 'assignment' || aiAttempts.get(key) !== kept) return null;
+  }
+  return kept.kind;
 };
 // Child navigations have no tabs.onUpdated event. A new document in a frame retires the earlier document's evidence;
 // every use still scripts the pinned document and compares its live page, so a frame id or SPA history cannot inherit it.
@@ -3167,12 +3176,17 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
         await aiKept();
         if (!current() || aiReports.get(key) !== report) return false;
         aiKeep();
-        if ((await chrome.storage.sync.get('enabled')).enabled === false || !await lmsPage(s)) return false;
-        const [tab, frames] = await Promise.all([chrome.tabs.get(s.tab.id), chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage })]);
-        const live = frames?.[0];
-        if (live?.documentId !== s.documentId || live?.frameId !== s.frameId || aiPage(live?.result?.href) !== aiPage(u.href)
-          || live?.result?.origin !== u.origin || (s.origin !== undefined && s.origin !== u.origin) || !await aiLmsFrame(tab, live, s.frameId)
-          || !current() || aiReports.get(key) !== report) return false;
+        if ((s.origin !== undefined && s.origin !== u.origin) || (await chrome.storage.sync.get('enabled')).enabled === false || !await lmsPage(s)) return false;
+        if (s.frameId > 0) {
+          const live = await ctabFrame(s.tab.id, s.frameId, s.documentId, u);
+          if (!live || (m.kind === 'assignment' && live.result.attemptKind !== 'assignment')) return false;
+        } else {
+          const [tab, frames] = await Promise.all([chrome.tabs.get(s.tab.id), chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage })]);
+          const live = frames?.[0];
+          if (live?.documentId !== s.documentId || live?.frameId !== 0 || aiPage(live?.result?.href) !== aiPage(u.href)
+            || live?.result?.origin !== u.origin || !await aiLmsFrame(tab, live, 0)) return false;
+        }
+        if (!current() || aiReports.get(key) !== report) return false;
         aiRetire(s.tab.id, s.frameId, s.documentId);
         aiAttempts.set(key, { ...at, kind: m.kind });
         return await aiKeep() && current() && aiReports.get(key) === report;
@@ -3187,11 +3201,40 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   return true;
 });
 // A frame's address and every address above it, read in its own document (aiSender's content-script check too).
-const aiFramePage = () => {
+const aiFramePage = (course) => {
   try {
+    if (course && (window === window.top || window.parent !== window.top || window.frameElement?.name !== `gz-ctab:${course}`)) return null;
     const ancestors = [];
     for (let frame = window; frame !== frame.top;) { frame = frame.parent; ancestors.push(frame.location.href); }
-    return { href: location.href, origin: globalThis.origin || location.origin, ancestors, attemptKind: globalThis.GZ_WRITER_ULTRA?.pageKind?.(document) || '' };
+    return { href: location.href, origin: globalThis.origin || location.origin, ancestors, ...(course && { doc: globalThis.__gzDoc }), attemptKind: globalThis.GZ_WRITER_ULTRA?.pageKind?.(document) || '' };
+  } catch { return null; }
+};
+// A course tab (navigation/page/coursetabs.js) runs an attempt opened from the outline in a frame of the tab's page. A frame
+// counts as one only when Glaze made it for the attempt's course: the page's own Glaze, in its world where the page's scripts
+// can't reach, lists the frames it holds for that course (GZ_CTABS.seat: runtime frame ids, else content.js's document ids,
+// read in Glaze's world); then the sender's document, pinned by documentId, must be one of them, the page's direct child
+// named for that course, at the attempt's address, under an approved Ultra page outside an assessment. A frame on another
+// site, one inside a frame, or one the page made never is.
+const ctabOwner = (course) => ({
+  ids: globalThis.GZ_CTX?.on?.() === true ? globalThis.GZ_CTABS?.seat?.(course) : [],
+  href: location.href, origin: globalThis.origin || location.origin,
+});
+const ctabFrame = async (tabId, frameId, documentId, url) => {
+  try {
+    const course = AI_ATTEMPT.exec(decodeURIComponent(url.pathname))?.[1];
+    if (!course || !(frameId > 0) || !documentId) return null;
+    const [top] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: ctabOwner, args: [course] });
+    const owner = top?.result;
+    if (top?.frameId !== 0 || !Array.isArray(owner?.ids) || !owner.ids.length || owner.origin !== url.origin) return null;
+    const parent = new URL(owner.href);
+    if (parent.origin !== url.origin || modQuiet(decodeURIComponent(parent.pathname))
+      || !await fromUltra({ id: chrome.runtime.id, tab: { id: tabId }, frameId: 0, url: parent.href })) return null;
+    const [live] = await chrome.scripting.executeScript({ target: { tabId, documentIds: [documentId] }, func: aiFramePage, args: [course] });
+    const page = live?.result;
+    if (live?.frameId !== frameId || live.documentId !== documentId || page?.origin !== url.origin || aiPage(page.href) !== aiPage(url.href)
+      || page.ancestors?.length !== 1 || aiPage(page.ancestors[0]) !== aiPage(parent.href)
+      || !(owner.ids.includes(frameId) || (typeof page.doc === 'string' && owner.ids.includes(page.doc)))) return null;
+    return live;
   } catch { return null; }
 };
 // The LMS document's own page may be an attempt. Every ancestor must be a same-origin LMS page outside a quiet route.
@@ -3231,17 +3274,20 @@ const aiWriter = (s, { op, feature } = {}) => aiDuring(s.tab.id, async () => {
   if (!AI_ATTEMPT.test(path)) return false;
   if (op === 'cancel') return current();
   if (!AI_WRITER.includes(feature)) return false;
-  const assignment = host.documentId && await aiAttempt(tab.id, host.documentId, page.href) === 'assignment' && page.attemptKind === 'assignment';
+  const assignment = host.documentId && await aiAttempt(tab.id, host, page.href) === 'assignment' && page.attemptKind === 'assignment';
   return current() && (assignment || 'attempt');
 });
-// Submit messages can outlive the route that sent them. Only a new claim or review needs live admission.
+// Submit messages can outlive the route that sent them. Only a new claim or review needs live admission: from the tab's page,
+// or a course tab's frame (ctabFrame).
 const aiSubmitAssignment = (s, url) => aiDuring(s.tab.id, async () => {
   if (!s.documentId) return false;
   await aiKept();
-  const [live] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage });
-  return live?.frameId === 0 && live.documentId === s.documentId && live.result?.attemptKind === 'assignment'
-    && live.result.origin === url.origin && aiPage(live.result.href) === aiPage(url.href)
-    && await aiAttempt(s.tab.id, s.documentId, url.href) === 'assignment';
+  if (s.frameId === 0) {
+    const [live] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage });
+    if (live?.frameId !== 0 || live.documentId !== s.documentId || live.result?.attemptKind !== 'assignment'
+      || live.result.origin !== url.origin || aiPage(live.result.href) !== aiPage(url.href)) return false;
+  }
+  return await aiAttempt(s.tab.id, s, url.href) === 'assignment';
 });
 const aiSender = async (s, what = {}) => {
   if (s.id !== chrome.runtime.id) return false;
@@ -3263,7 +3309,7 @@ const aiLmsSender = async (s, what) => {
     const path = decodeURIComponent(u.pathname), topPath = decodeURIComponent(parent.pathname);
     const assignment = what.feature === 'ask' && AI_ATTEMPT.test(path) && !!sender.documentId
       && (sender.attemptKind === undefined || sender.attemptKind === 'assignment')
-      && await aiAttempt(sender.tab.id, sender.documentId, u.href, live) === 'assignment';
+      && await aiAttempt(sender.tab.id, sender, u.href, live) === 'assignment';
     return (!modQuiet(path) || assignment) && (!modQuiet(topPath) || (assignment && aiPage(parent.href) === aiPage(u.href)));
   };
   if (!await safe(s, s.tab.url, false)) return false;
@@ -3438,7 +3484,7 @@ const aiVisualScope = async (s) => {
   } })]);
   const live = frames?.[0], page = live?.result, current = aiHosts.get(`${s.tab.id}|${s.frameId}`);
   if (!page || !host.documentId || live?.documentId !== host.documentId || current !== host || !await aiLmsFrame(tab, live, host.frameId)
-    || await aiAttempt(s.tab.id, host.documentId, page.href) !== 'assignment') return null;
+    || await aiAttempt(s.tab.id, host, page.href) !== 'assignment') return null;
   return { school: page.school, account: page.account, assignment: page.assignment };
 };
 // Background updates of Rime (ai/local/updates.js, docs/ai-harness.md "Model updates"): a daily alarm and one a few minutes
