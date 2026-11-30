@@ -694,8 +694,13 @@ test('Ultra To Do revalidates a fresh saved copy at startup', async () => {
 test('Better To Do keeps an Ultra answer only when no other part of the page kept that same answer', async () => {
   for (const claimed of [false, true]) {
     const p = page();
-    const answers = new Set();
-    p.c.GZ_ULTRA.page.claim = (r) => !claimed && !answers.has(r) && !!answers.add(r);
+    const real = require('../../extension/courses/ultra.js').makePage({ send: (m) => new Promise((done) => p.c.chrome.runtime.sendMessage(m, done)) });
+    const answer = { items: [], at: NOW };
+    p.c.GZ_ULTRA.page.due = async () => answer;
+    p.c.GZ_ULTRA.page.publish = async (r, c) => {
+      if (claimed) { await real.publish(r, c); p.sent.length = 0; }
+      return real.publish(r, c);
+    };
     vm.runInContext(probe(read('planner/page/todo.js'), 'get: () => ({ box })'), p.c);
     p.c.GZ_TODO_UI.sync(true);
     await settle();
@@ -707,7 +712,6 @@ test('an unmounted To Do list cannot claim a still-pending read from the agenda'
   const p = page(), shared = p.c.GZ_ULTRA.page;
   let finish, claimed = 0;
   shared.due = () => new Promise((resolve) => { finish = resolve; });
-  shared.claim = () => { claimed++; return true; };
   shared.publish = () => { claimed++; return Promise.resolve({ ok: true }); };
   vm.runInContext(probe(read('planner/page/todo.js'), 'get: () => ({ box })'), p.c);
   p.c.GZ_TODO_UI.sync(true);

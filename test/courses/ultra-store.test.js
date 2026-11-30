@@ -41,6 +41,7 @@ const site = ({ answers = {}, now = LATER, local = {}, session = null, framed = 
     // The worker's 'glaze:ultraMine' (background/background.js), over box.session.
     send: async (m) => {
       sent.push(structuredClone(m));
+      if (m.type === 'glaze:todo') return { ok: true, kept: true };
       if (m.type !== 'glaze:ultraMine') return null;
       if (m.op === 'get') return structuredClone(box.session);
       if (m.op === 'touch' && box.session?.uid === m.uid) box.session.at = clock.t;
