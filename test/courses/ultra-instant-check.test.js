@@ -40,3 +40,26 @@ test('sign-out is scoped to the site while switching instant copies off clears a
   assert.equal(await poll('copies dropped on sign-out', storage), true);
   assert.equal(await poll('copies dropped with the switch off', storage), false);
 });
+
+test('polling one course visit reads only its copy and clocks', async () => {
+  const course = prefix + 'outline/_101_1';
+  const local = { unrelated: 'local data', [course]: { uid: '_900_1', at: 10 }, [prefix + 'index']: { [course]: 14 } };
+  const visits = { [course]: 17 };
+  const reads = [];
+  const measured = (data) => ({
+    get: (keys) => { reads.push(keys); return area(data).get(keys); },
+  });
+  const storage = { local: measured(local), session: measured({ unrelated: 'session data', [prefix + 'visits']: visits }) };
+  const vars = { who: '_900_1', kind: 'outline', second: { saved: 16 } };
+  const coursePoll = source.split('\n').find((s) => s.includes('kept again') && s.includes("'_101_1'"));
+  assert.ok(coursePoll);
+  assert.equal(await poll(coursePoll.trim(), storage, vars), true);
+  assert.equal(await poll(coursePoll.trim(), storage, { ...vars, second: { saved: 17 } }), false);
+  delete storage.session;
+  assert.equal(await poll(coursePoll.trim(), storage, { ...vars, second: { saved: 13 } }), true, 'the durable course index counts');
+  local[prefix + 'visits'] = visits;
+  assert.equal(await poll(coursePoll.trim(), storage, vars), true, 'visits use local storage when session is absent');
+  delete local[course];
+  assert.equal(await poll(coursePoll.trim(), storage, vars), false, 'clocks alone cannot stand in for the copy');
+  assert.ok(reads.flat().every((k) => [course, prefix + 'index', prefix + 'visits'].includes(k)), 'a poll must not copy unrelated local or session values');
+});
