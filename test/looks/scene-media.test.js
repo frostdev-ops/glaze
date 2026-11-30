@@ -4,7 +4,11 @@
 // the gradient left alone, with the reason told, when it can't be shown.
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const v8 = require('node:v8');
+const vm = require('node:vm');
 const { env } = require('../helpers/media-env.cjs');
+v8.setFlagsFromString('--expose-gc');
+const collect = vm.runInNewContext('gc');
 
 // Long enough for the page's promises to settle (the env's digest of a kept file is one of them).
 const settle = () => new Promise((done) => setTimeout(done, 20));
@@ -708,6 +712,111 @@ test('a still image that decodes late cannot clear a picture that has resumed pl
   r.scene.stop();
 });
 
+test('motion off removes the animation while the first frame is decoding', async () => {
+  let finish;
+  const bitmapWait = new Promise((resolve) => { finish = resolve; });
+  const r = rig({ bitmapWait });
+  const spec = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(spec));
+  await settle();
+  const box = r.host.children[0], img = box.children[0];
+  r.scene.update(o(spec, { speed: 0 }));
+  assert.equal(img.src, '', 'the moving source is released on the mode change');
+  assert.equal(box.children.length, 0);
+  finish();
+  await settle();
+  assert.equal(box.children[0].tag, 'canvas');
+  r.scene.stop();
+});
+
+test('a second still request waits for the same unfinished frame', async () => {
+  let finish;
+  const bitmapWait = new Promise((resolve) => { finish = resolve; });
+  const r = rig({ bitmapWait });
+  const spec = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  const box = r.host.children[0];
+  r.scene.update(o(spec));
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  assert.equal(box.children.some((el) => el.tag === 'canvas'), false, 'an undrawn canvas is never shown');
+  finish();
+  await settle();
+  assert.equal(r.e.draws.length, 1);
+  assert.equal(box.children[0], r.e.draws[0][0]);
+  r.scene.stop();
+});
+
+test('the preview reports a failed first frame and returns to the gradient', async () => {
+  let rejectFrame;
+  const bitmapWait = new Promise((_, reject) => { rejectFrame = reject; });
+  const r = rig({ preview: true, bitmapWait });
+  r.scene.update(o({ type: 'image', src: 'https://cdn.example.com/a.webp' }, { speed: 0 }));
+  await settle();
+  const beforeDecode = plain(r.e.posted);
+  rejectFrame(new Error('bitmap decode failed'));
+  await settle();
+  assert.deepEqual(r.fails, ['load']);
+  assert.deepEqual(beforeDecode, [], 'ready waits for a drawable frame');
+  assert.deepEqual(plain(r.e.posted), [[{ gzMediaState: { state: 'failed', why: 'load' } }, 'chrome-extension://glaze']]);
+  assert.equal(r.host.children.length, 0);
+  assert.deepEqual(r.e.revoked, ['blob:glaze/0']);
+});
+
+test('a failed still after playback resumes leaves the picture available for another still request', async () => {
+  let rejectFrame;
+  const bitmapWait = new Promise((_, reject) => { rejectFrame = reject; });
+  const r = rig({ preview: true, bitmapWait });
+  const spec = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  r.scene.update(o(spec));
+  rejectFrame(new Error('obsolete still'));
+  await settle();
+  assert.deepEqual(r.fails, []);
+  assert.equal(r.host.children[0].children[0].src, 'blob:glaze/0');
+  r.e.bitmapWait = null;
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  assert.equal(r.e.draws.length, 1);
+  assert.equal(r.host.children[0].children[0], r.e.draws[0][0]);
+  assert.deepEqual(plain(r.e.posted), [[{ gzMediaState: { state: 'ready' } }, 'chrome-extension://glaze']]);
+  r.scene.stop();
+});
+
+test('the decoded bitmap is closed when the canvas cannot draw it', async () => {
+  const r = rig();
+  const spec = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(spec));
+  await settle();
+  kinds(r.e, 'canvas')[0].getContext = () => null;
+  r.scene.update(o(spec, { speed: 0 }));
+  await settle();
+  assert.deepEqual(r.fails, ['load']);
+  assert.equal(r.e.bitmapClosed, true);
+  assert.deepEqual(r.e.revoked, ['blob:glaze/0']);
+});
+
+test('a bitmap that arrives after stop, replacement or freeze is closed without drawing', async () => {
+  for (const action of ['stop', 'replace', 'freeze']) {
+    let finish;
+    const bitmapWait = new Promise((resolve) => { finish = resolve; });
+    const r = rig({ preview: true, bitmapWait });
+    r.scene.update(o({ type: 'image', src: 'https://cdn.example.com/a.webp' }, { speed: 0 }));
+    await settle();
+    if (action === 'stop') r.scene.stop();
+    if (action === 'replace') r.scene.update(o({ type: 'video', src: URL1 }));
+    if (action === 'freeze') { r.e.live = false; r.scene.draw(); }
+    finish();
+    await settle();
+    assert.equal(r.e.bitmapClosed, true, action);
+    assert.equal(r.e.draws.length, 0, action);
+    assert.deepEqual(r.e.posted, [], action);
+    r.scene.stop();
+  }
+});
+
 test('stopping before a media source resolves prevents a late network load', async () => {
   for (const type of ['video', 'image']) {
     const r = rig();
@@ -775,4 +884,51 @@ test('Lottie setup keeps its measured size while asynchronous initialization is 
   await settle();
   assert.deepEqual(r.fails, ['load']);
   assert.ok(a.calls.includes('destroy'));
+});
+
+// A Blob that remembers the bytes it was made from only weakly: whether anything else still holds them once the page is done.
+const spied = () => {
+  const seen = [], blobs = [];
+  class MediaBlob extends Blob {
+    constructor(parts, options) {
+      super(parts, options);
+      blobs.push(this);
+      if (ArrayBuffer.isView(parts[0])) seen.push(new WeakRef(parts[0]));
+    }
+  }
+  return { seen, blobs, blob: MediaBlob };
+};
+const held = async (seen) => { for (let i = 0; i < 5; i++) { collect(); await settle(); } return seen.map((w) => w.deref() !== undefined); };
+
+test('a video lets go of its bytes once its element has the source: the checked copy is all it plays from', async () => {
+  const { seen, blob } = spied();
+  const r = rig({ blob });
+  const v = await video(r);
+  assert.equal(seen.length, 1, 'the bytes became one blob');
+  assert.deepEqual(await held(seen), [false], 'nothing keeps up to 12 MiB of bytes for as long as the video lives');
+  assert.deepEqual([v.src, v.plays], ['blob:glaze/0', 1], 'it still plays from the blob');
+  r.scene.stop();
+  assert.deepEqual(r.e.revoked, ['blob:glaze/0'], 'and the blob is still freed when it stops');
+});
+
+test('a picture plays and draws its first frame from one checked blob', async () => {
+  const { seen, blobs, blob } = spied();
+  const r = rig({ blob });
+  const media = { type: 'image', src: 'https://cdn.example.com/a.webp' };
+  r.scene.update(o(media));
+  await settle();
+  assert.equal(r.e.draws.length, 0);
+  assert.deepEqual(await held(seen), [false], 'a moving picture can release the array as soon as it has the blob');
+  r.scene.update(o(media, { speed: 0 }));
+  await settle();
+  assert.equal(r.e.draws.length, 1);
+  assert.equal(blobs.length, 1, 'asking for the first frame does not copy the file');
+  assert.equal(r.e.bitmapSource, blobs[0]);
+  assert.deepEqual(new Uint8Array(await r.e.bitmapSource.arrayBuffer()), bytes);
+  r.scene.update(o(media, { speed: 1 }));
+  r.scene.update(o(media, { speed: 0 }));
+  await settle();
+  assert.equal(r.e.draws.length, 1, 'the first frame is drawn once');
+  r.scene.stop();
+  assert.deepEqual(r.e.revoked, ['blob:glaze/0']);
 });
