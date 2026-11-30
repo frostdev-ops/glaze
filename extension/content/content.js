@@ -651,6 +651,7 @@
     sweepAll();
     observer = new MutationObserver(schedule);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'aria-checked'] });
+    if (ultra && tabFrame && settings.enhance.tabs && !timer) timer = setTimeout(flush, 150);
     if (window.top === window && !X.planner()) dueWeek();
     X.lift();
     recordCourses();

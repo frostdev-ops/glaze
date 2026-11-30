@@ -765,8 +765,8 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
     if (sidebarHere()) need(SIDEBAR, () => globalThis.GZ_SIDEBAR_UI).catch(quiet);
     if (widgetsHere()) need(WIDGETS, () => globalThis.GZ_WIDGETS_UI).catch(quiet);
     if (top()?.todo && (todoPage() || sidebarOn())) need(TODO, () => globalThis.GZ_TODO_UI).catch(quiet);
-    // Not in a tab's frame: their 'loaded' hides it (content.js hid), so they come with its first pass.
-    if (tabsOn() && !I.tabFrame) tabsIn().catch(quiet);
+    // Frames start tabs in flush().
+    if (!tabFrame && tabsOn()) tabsIn().catch(quiet);
   };
   const syncNav = () => {
     globalThis.GZ_FOLDER_UI?.sync(!!top()?.hideFolders, meId);
