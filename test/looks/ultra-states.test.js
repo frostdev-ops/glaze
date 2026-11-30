@@ -178,7 +178,7 @@ test('on a dark palette, words in an instructor\'s highlight are dark, and nothi
   const scope = 'html[data-gz-dark-theme] #site-wrap :is(.bb-editor-container.is-read-only, .bbml-content) ';
   const i = theme.findIndex(([s, b]) => s.startsWith(`${scope}:where(mark):is(mark,`) && /(^|[;{\s])color: var\(--gz-surface-2\) !important/.test(b));
   assert.ok(i >= 0, 'a highlight rule for Ultra\'s read-only content');
-  const [mark, inline, link] = parts(theme[i][0]), text = inline.slice(scope.length);
+  const [mark, inline, ...links] = parts(theme[i][0]), text = inline.slice(scope.length);
   assert.match(text, /^:is\(span, font, strong, b, em, i, u\)\[style\*="background"\]/, 'inline text with an authored background');
   assert.match(text, /:not\(\[style\*="transparent" i\], \[data-gz-light\]\)/, 'not a see-through background, nor a light one the sweep repaints');
   assert.ok(!/\b(td|th|p|div|table)\b/.test(text), 'no blocks or cells: their dark fills keep the light ink');
@@ -188,12 +188,13 @@ test('on a dark palette, words in an instructor\'s highlight are dark, and nothi
     for (const [tag, attrs] of [['mark', {}], ['span', { style: 'background: yellow' }], ['span', { style: 'background: transparent' }], ['div', {}]]) {
       const anchor = chain('html', 'div#site-wrap', container, tag, 'a');
       anchor.parent.attrs = attrs;
-      anchor.parent.parent.parent.parent.attrs = { 'data-gz-dark-theme': '' };
-      const actual = matches(anchor, link) ? specificity(link) : 0;
-      assert.equal(actual, matches(anchor, original) ? specificity(original) : 0, `${container} > ${tag} > a ${attrs.style || ''}`);
+      let html = anchor;
+      while (html.parent) html = html.parent;
+      html.attrs = { 'data-gz-dark-theme': '' };
+      const actual = Math.max(0, ...links.filter((link) => matches(anchor, link)).map(specificity));
+      assert.equal(actual, matches(anchor, original) ? specificity(original) : 0, `${container} > ${tag} > a ${attrs.style || ''}`.trim());
     }
   }
-  assert.equal(link, `${scope}:is(mark, ${text}) a`, 'a link in a highlight too');
   // It outranks the page's inherited ink and link colour.
   for (const j of [rule('#site-wrap :where(*:not(a', COLOR), rule('#site-wrap :where(a),\n#site-wrap :where(.MuiLink-root) {', COLOR)]) assert.ok(beats(i, j), `beats ${theme[j][0].slice(0, 60)}`);
 });
