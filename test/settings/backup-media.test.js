@@ -19,7 +19,7 @@ const restore = async (src, kind = 'media', extra = {}, roundTrip = false, store
   const context = {
     s, GZ_UI: { load: async () => ({ ...staged.restore.settings, parts: staged.restore.parts }) }, navItems: {}, navigator: {}, document: { createElement: () => ({ click() {} }) }, URL: { createObjectURL: (blob) => { exported = blob; return 'blob:test'; }, revokeObjectURL() {} }, Blob, setTimeout: () => 0, structuredClone, GZ_SANITIZE: G.GZ_SANITIZE, GZ_CARDS: C, GZ_XPARTS: P,
     GZ_TODO: { STORE_KEY: /^todo:/ }, GZ_PET: { KEY: /^pet:/, backup: () => ({}) }, GZ_NAVBAR: B, GZ_FOLDERS: { backup: () => ({}) }, N: { clean: () => ({}) },
-    GZ_BACKUP: BK, GZ_HISTORY: require('../../extension/looks/history.js'), GZ_ZIP: require('../../extension/core/zip.js'), askRestore: async (f, plan) => ({ ticked: new Set(Object.keys(plan.cats)), account: '' }),
+    GZ_BACKUP: BK, GZ_WRITER_PAPERS: { open: () => ({ histories: async () => [], history: async () => [] }) }, GZ_HISTORY: require('../../extension/looks/history.js'), GZ_ZIP: require('../../extension/core/zip.js'), askRestore: async (f, plan) => ({ ticked: new Set(Object.keys(plan.cats)), account: '' }),
     $: (id) => (elements[id] ||= { focus() {}, addEventListener: (type, fn) => { elements[id][type] = fn; } }),
     addEventListener() {}, removeEventListener() {}, flush() {}, fill() {}, renderNavItems() {}, showNavPreview() {}, cardsOp: async () => true,
     hint: (...v) => hints.push(v), t: (text, vars) => text.replace(/\{(\w+)\}/g, (_, k) => vars[k]),

@@ -40,7 +40,7 @@ const worker = (extra = {}) => {
     chrome: { storage: { local, sync, onChanged: changed }, runtime: { onMessage: listener, onStartup: listener } },
     GZ_CARDS: { queue: () => { let tail = Promise.resolve(); return (fn) => { const p = tail.then(fn); tail = p.catch(() => {}); return p; }; } },
     GZ_DRIVE_SYNC: { create: (env) => { documents = env; return {}; } }, brokerTurn: null,
-    driveLib: () => {}, googleLib: () => ({ ON: true }), openPapers: () => ({}),
+    driveLib: () => {}, googleLib: () => ({ ON: true }), openPapers: () => ({}), openHistory: () => ({ get: async () => ({}) }),
     NOTES_DB: db, brokerArea: () => ({ get: local.get, set: async (o) => { await local.set(o); return true; } }), GZ_NOTES: N,
     brokerIn: (name) => { assert.equal(name, 'backup'); context.GZ_CLASSES = C; context.GZ_GPA = G; }, ...extra,
   });
@@ -147,6 +147,26 @@ test('a daily snapshot leaves out documents\' files, each synced on its own: non
   const r = await B.read(Object.assign(new Blob([made.bytes]), { name: made.name }));
   assert.ok(!r.zip.names.some((n) => /\.bin$/.test(n)), 'no file in it');
   assert.equal(Object.keys(r.cats.papers || {}).length, 5, 'every document\'s record');
+});
+
+test('a daily snapshot carries each document\'s versions from the worker\'s file store', async () => {
+  const { context, records, local } = worker();
+  const B = require('../../extension/background/backup.js');
+  Object.assign(context, {
+    GZ_BACKUP: B, GZ_TODO: require('../../extension/planner/todo.js'), GZ_PET: require('../../extension/pet/pet.js'),
+    GZ_SANITIZE: require('../../extension/content/defaults.js').GZ_SANITIZE, GZ_HISTORY: require('../../extension/looks/history.js'), GZ_ZIP: require('../../extension/core/zip.js'),
+    GZ_DOC_KINDS: require('../../extension/documents/doc-kinds.js'), GZ_FOLDERS: require('../../extension/courses/folders.js'), Blob, URL,
+  });
+  context.chrome.runtime.getManifest = () => ({ version: '4.0.1' });
+  const key = 'doc:00000000-0000-4000-8000-000000000001', doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Kept.' }] }] };
+  await local.set({ [`writerPaper:${key}`]: { key, kind: 'paper', title: 'Essay', doc, revision: 2, updated: 1 } });
+  const versions = [{ id: 'v-1', at: 1, reason: 'auto', kind: 'paper', doc }];
+  context.openHistory = () => ({ get: async (k) => (k === null ? { [`writerVersions:${key}`]: versions } : {}) });
+  const get = local.get;
+  local.get = async (k) => (k === null ? Object.fromEntries(await Promise.all((await local.getKeys()).map(async (x) => [x, (await get(x))[x]]))) : get(k));
+  const made = await records.snapshot();
+  const r = await B.read(Object.assign(new Blob([made.bytes]), { name: made.name }));
+  assert.deepEqual(r.cats.papers[`writerVersions:${key}`]?.map((v) => v.id), ['v-1']);
 });
 
 test('while Sync is off for its account, each record\'s time of change is still kept for when it is turned on again', async () => {
