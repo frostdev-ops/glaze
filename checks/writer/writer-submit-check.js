@@ -1218,7 +1218,16 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
         await wf.evaluate(() => document.querySelector('.gp-submit').click());
         await sheetOpen(wf);
         await until(() => wf.evaluate(() => / KB$/.test(document.querySelector('.gs-file small').textContent)), 'file size shown');
-        await wf.locator('.gs-primary').click(); // the sheet's Submit takes only a trusted click
+        // The sheet's Submit takes only a trusted click, and under load headless Chromium can give a press over a frame
+        // inside a frame to something else (checks/mocks/frame-tap.js): heard, the sheet is busy, closed or says why; else
+        // the press is made again.
+        const heard = () => wf.evaluate(() => document.querySelector('.gs-sheet')?.getAttribute('aria-busy') === 'true' || !document.querySelector('.gs-layer') || !!document.querySelector('.gs-err')?.textContent).catch(() => true);
+        for (let i = 1; ; i++) {
+          await wf.locator('.gs-primary').click();
+          if (await until(heard, 'the sheet heard its Submit', 3000).catch(() => false)) return;
+          if (i >= 5) throw Error('the sheet\'s Submit: five presses, none heard');
+          console.log(`press again: the sheet's Submit, unheard (${i})`);
+        }
       };
       const wfr = await mounted(cfr);
       await until(() => p.evaluate(() => !document.querySelector('.gz-ctabs-pic') && getComputedStyle(document.querySelector('iframe[name="gz-ctab:_101_1"]')).visibility === 'visible'), 'the course tab on screen');
@@ -1228,7 +1237,10 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
         const ultra = await cfr.evaluate(() => ({ clicks: __clicks.slice(), uploads: __uploads.length, confirm: !!document.getElementById('ultra-confirm') }));
         const err = await wfr.evaluate(() => document.querySelector('.gs-err')?.textContent || '').catch(() => '');
         return ultra.confirm || err ? { ...ultra, err } : null;
-      }, 'the course tab\'s Submit settled', 120000);
+      }, 'the course tab\'s Submit settled', 120000, async () => ({
+        ultra: await cfr.evaluate(() => ({ clicks: __clicks.slice(), uploads: __uploads.length, text: __text().slice(0, 80) })).catch((e) => e.message),
+        sheet: await wfr.evaluate(() => ({ layer: document.querySelector('.gs-layer')?.getAttributeNames().join(' '), text: document.querySelector('.gs-layer')?.innerText.replace(/\s+/g, ' ').slice(0, 300), state: document.querySelector('.gp-state')?.textContent, view: document.documentElement.dataset.view })).catch((e) => e.message),
+        permits: await permits() }));
       const framed = await worker.evaluate((a) => [...aiAttempts.values()].filter((v) => v.frameId > 0 && v.kind === 'assignment' && new URL(v.page).pathname === a).length, ATTEMPT);
       console.log(JSON.stringify({ ctab: { ...outcome, ms: Date.now() - t0, framed } }));
       check(outcome.confirm && !outcome.err && outcome.uploads === 1 && outcome.clicks.join() === 'assignment.attempt.authoring.footer.submit' && framed === 1,
