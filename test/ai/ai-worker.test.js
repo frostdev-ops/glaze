@@ -725,7 +725,7 @@ test('a course-tab sender with an initial about:blank snapshot is judged by its 
   assert.equal(await ask(w, writer, 'writing'), 'attempt');
 });
 
-test('a framed assignment counts from a course tab only: a frame inside another, or Glaze\'s course tab, or under a quiet, foreign or non-LMS ancestor, is refused', async () => {
+test('a framed assignment counts from Glaze\'s own course tab only: a frame inside another, one Glaze didn\'t make, or one under a quiet, foreign or non-LMS ancestor is refused', async () => {
   const w = writerOn(), { host, writer } = await courseAttempt(w, { ancestors: [`${ULTRA}/ultra/courses/_102_1/outline`, COURSE] });
   assert.deepEqual(await report(w, 'assignment', host), { ok: false }, 'a frame inside a frame is no course tab');
   assert.equal(await ask(w, writer), 'attempt');
