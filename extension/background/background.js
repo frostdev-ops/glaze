@@ -3558,7 +3558,8 @@ const mcpGrants = () => (mcpGrantStore ||= GZ_MCP_GRANTS.open());
 const MCP_KEEP = MCP_BROWSER === 'safari';
 // The assignment reads agent apps had Glaze keep (agents/tools-assign.js clear), cleared with that file alone at off, at
 // Forget all apps, and for a site removal (scope: its origin) or Reset everything, whether or not agent access was ever on.
-const mcpClearReads = (scope) => {
+const mcpClearReads = async (scope) => {
+  if (globalThis.GZ_LAZY?.gated && typeof GZ_MCP_ASSIGN === 'undefined') await GZ_LAZY.need('mcp-assign');
   if (typeof GZ_MCP_ASSIGN === 'undefined') importScripts('../agents/tools-assign.js');
   return GZ_MCP_ASSIGN.clear({ local: chrome.storage.local }, scope);
 };
@@ -3695,7 +3696,10 @@ const mcpFeed = (c, k, text) => {
 const mcpOpen = (c, peer) => {
   const k = { peer, conn: null, queue: [], saved: '', fresh: false };
   mcpConns.set(c, k);
-  Promise.resolve().then(() => mcpCore().ready).then(() => {
+  Promise.resolve().then(async () => {
+    if (globalThis.GZ_LAZY?.gated && !mcpMade) await GZ_LAZY.need('@mcp');
+    if (mcpConns.get(c) === k) await mcpCore().ready;
+  }).then(() => {
     if (mcpConns.get(c) !== k) return;
     k.conn = mcpWire(c, k);
     const was = mcpKept.get(c);
@@ -3706,7 +3710,7 @@ const mcpOpen = (c, peer) => {
     }
     mcpSave(c, k);
     for (const text of k.queue.splice(0)) mcpFeed(c, k, text);
-  }).catch(() => { mcpLink?.close(c, 'failed'); mcpClose(c, 'failed'); });
+  }).catch(() => { if (mcpConns.get(c) === k) { mcpLink?.close(c, 'failed'); mcpClose(c, 'failed'); } });
 };
 const mcpLine = (c, text) => {
   const k = mcpConns.get(c);
@@ -3787,6 +3791,7 @@ const mcpConfig = async (m) => {
   }
   if (m.op === 'activity') { const rows = (await local.get('mcpCalls')).mcpCalls; return { ok: true, rows: Array.isArray(rows) ? rows : [] }; }
   if (!['apps', 'grant', 'revoke', 'forget'].includes(m.op)) return { ok: false, error: 'op' };
+  if (globalThis.GZ_LAZY?.gated && typeof GZ_MCP_GRANTS === 'undefined') await GZ_LAZY.need('grants');
   if (typeof GZ_MCP_GRANTS === 'undefined') grantFiles();
   const grants = mcpGrants();
   if (m.op === 'apps') return { ok: true, apps: await grants.list() };

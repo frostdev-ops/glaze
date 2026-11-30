@@ -188,7 +188,7 @@ test('an event page keeps agent access cold while off and loads its tools on the
   assert.ok(p.ctx.GZ_MCP_GRANTS);
   assert.equal(p.ctx.GZ_AGENT_LINK, undefined);
   assert.equal((await ask({ op: 'set', on: true })).ok, true);
-  await until(() => host.ports[0]?.sent.length, 'native hello');
+  await until(() => p.eval("mcpLink.status().state === 'connected'"), 'the native handshake to complete');
   assert.equal(p.ctx.GZ_MCP_CALLS, undefined, 'connecting the link needs no tool registry');
   const app = agent(host.link(), 1);
   assert.equal((await app.ask(INIT(0))).result.serverInfo.name, 'glaze');
