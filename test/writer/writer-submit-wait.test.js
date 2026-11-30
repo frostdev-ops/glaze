@@ -373,7 +373,7 @@ for (const [label, selector] of [['Submit', SUBMIT], ['Save and Close', SAVE]]) 
     const { request } = flushes(c.ports[0])[0];
     c.emit({ type: 'compact:flushed', request, ...ok });
     assert.equal(c.native().editor.innerHTML, ok.html);
-    c.native().editor.innerHTML = '<p><em>Last words.</em></p>';
+    c.native().editor.innerHTML = '<p>Other words.</p>';
     button.disabled = false; button.removeAttribute('disabled');
     c.tick(100);
     assert.equal(c.clicks.length, 0);

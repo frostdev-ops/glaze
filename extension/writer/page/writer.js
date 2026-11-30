@@ -365,7 +365,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       } finally {
         if (on) {
           f.waiting = true;
-          f.nativeHTML = box.nativeHTML;
+          f.text = box.text;
           turnOn(box, f, Date.now());
         } else endFlush(box, why);
       }
@@ -473,7 +473,8 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (Date.now() - f.at >= 60000) { endFlush(box, 'save'); return; }
     if (Date.now() - since >= SUBMIT_ON) { endFlush(box, f.action === 'submit' ? 'submit' : 'page'); return; }
     if (A().enabled(b)) {
-      if (A().read(box.editor).html !== f.nativeHTML) { endFlush(box, 'text'); return; }
+      // Its words, not its markup: Ultra's Quill tidies markup after a sync.
+      if (squash(A().read(box.editor).text) !== f.text) { endFlush(box, 'text'); return; }
       try { passing = b; b.click(); } finally { passing = null; endFlush(box); }
       return;
     }
