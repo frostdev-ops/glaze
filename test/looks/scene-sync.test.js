@@ -24,7 +24,7 @@ const rig = ({ kind = 'scene', parts = null, glsl = false, needFails = false, en
   let failScene = null;
   const canvas = (tag) => ({ tag, remove() { log.removed++; }, setAttribute() {}, parentNode: null });
   const ctx = vm.createContext({
-    solo, tabFrame: '', ultra: false, isPreview: false, addEventListener() {}, loading: new Map(), docId: 'fixture-document', location: { protocol: 'https:', pathname: '/' },
+    solo, tabFrame: '', ultra: false, isPreview: false, addEventListener() {}, loading: new Map(), flying: new Map(), docId: 'fixture-document', location: { protocol: 'https:', pathname: '/' },
     settings: { enabled, enhance: { quizLight: true } }, links: [1], hid: () => false, palette: { '--gz-surface-2': '#202030', '--gz-accent': '#abcdef' },
     setAttr() {},
     html: { hasAttribute: () => false, getAttribute: () => 'normal', toggleAttribute() {} },
