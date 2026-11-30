@@ -93,3 +93,29 @@ test('the course background check waits for installation and site registration b
   });
   assert.deepEqual(events, ['installed', 'clear:sync', 'clear:local', 'registered', 'navigate', 'closed', 'removed']);
 });
+
+test('the Ultra sidebar resize check requires the selected frame to change mode and every covered document to stay quiet', async () => {
+  const source = fs.readFileSync(path.join(checks, 'navigation/sidebar-ultra-tabs-check.js'), 'utf8');
+  const phase = source.slice(source.indexOf('// Hidden documents do no sidebar work'), source.indexOf('// Rapid switching, then Back'));
+  const frame = 'gz-ctab:_102_1';
+  const run = ({ narrowOwner = frame, wideMode = 'expanded', frameWrites = 2, coveredWrites = 0 } = {}) => {
+    let width = 1600;
+    return vm.runInNewContext(`(async () => { ${phase} })()`, {
+      tab: () => ({ click() {} }), oneDock() {}, watchHidden() {},
+      page: { setViewportSize: (size) => { width = size.width; }, waitForTimeout() {} },
+      onScreen: () => [{ name: width === 1000 ? narrowOwner : frame, mode: width === 1000 ? 'drawer' : wideMode }],
+      docs: () => [{ name: 'top', hidden: true }, { name: frame, hidden: false }],
+      hiddenCounts: () => ({
+        // A covered document's visibility message may still be in flight.
+        top: { hidden: false, n: coveredWrites, what: [] }, [frame]: { hidden: false, n: frameWrites, what: [] },
+      }),
+      probe: (pass, message) => assert.ok(pass, message),
+      wait: async (read, accepts, message) => { const value = await read(); assert.ok(accepts(value), message); return value; },
+    });
+  };
+  await run();
+  await assert.rejects(run({ coveredWrites: 1 }), /top/);
+  await assert.rejects(run({ frameWrites: 0 }), /on screen/);
+  await assert.rejects(run({ narrowOwner: 'top' }), /drawer/);
+  await assert.rejects(run({ wideMode: null }), /expanded/);
+});

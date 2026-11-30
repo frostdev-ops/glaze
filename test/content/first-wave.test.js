@@ -17,6 +17,7 @@ class El {
   get children() { return this.kids; }
   get isConnected() { let e = this; while (e.parentElement) e = e.parentElement; return !!e.root; }
   get className() { return this.attrs.get('class') || ''; }
+  set className(v) { this.setAttribute('class', v); }
   all() { return this.kids.flatMap((k) => [k, ...k.all()]); }
   setAttribute(k, v) { this.attrs.set(k, String(v)); } getAttribute(k) { return this.attrs.has(k) ? this.attrs.get(k) : null; }
   hasAttribute(k) { return this.attrs.has(k); } removeAttribute(k) { this.attrs.delete(k); } toggleAttribute(k, on) { if (on) this.attrs.set(k, ''); else this.attrs.delete(k); }
@@ -29,7 +30,8 @@ class El {
 
 // `site` 'ultra' (a Blackboard host, its body in) or 'canvas' (an Instructure host, still parsing its head until dcl()).
 // `answer(m)`: the worker's reply to a glaze:load; held (never answered) unless given.
-const boot = async ({ site = 'ultra', missingPart = false, pathname = site === 'ultra' ? '/ultra/course' : '/', answer = () => new Promise(() => {}) } = {}) => {
+// `frame`: the window's name in a frame of the page (a course tab's: gz-ctab:<course>|standby).
+const boot = async ({ site = 'ultra', bodyReady = site === 'ultra', missingPart = false, pathname = site === 'ultra' ? '/ultra/course' : '/', frame = '', answer = () => new Promise(() => {}) } = {}) => {
   let now = 0;
   const timers = [], loads = [], changed = [], listeners = {}, errors = [];
   const html = new El('html'); html.lang = 'en'; html.root = true;
@@ -51,7 +53,7 @@ const boot = async ({ site = 'ultra', missingPart = false, pathname = site === '
     html.append(body); document.body = body; document.readyState = 'interactive';
     for (const f of listeners.DOMContentLoaded?.splice(0) || []) f({ type: 'DOMContentLoaded' });
   };
-  if (site === 'ultra') dcl();
+  if (bodyReady) dcl();
   const local = { get: (k, cb) => (cb ? cb({}) : Promise.resolve({})), set: (o, cb) => { cb?.(); return Promise.resolve(); }, remove: (k, cb) => { cb?.(); return Promise.resolve(); } };
   const location = { protocol: 'https:', origin, host: origin.slice(8), hostname: origin.slice(8), pathname, href: `${origin}${pathname}`, search: '', hash: '' };
   const c = vm.createContext({ document, console, Intl, URL, URLSearchParams, TextEncoder, structuredClone, crypto: require('node:crypto').webcrypto, location,
@@ -60,14 +62,14 @@ const boot = async ({ site = 'ultra', missingPart = false, pathname = site === '
     CSS: { supports: () => false, escape: (s) => s }, matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {},
     MutationObserver: class { observe() {} disconnect() {} takeRecords() { return []; } },
     IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} }, PerformanceObserver: class { observe() {} }, ResizeObserver: class { observe() {} disconnect() {} },
-    addEventListener() {}, removeEventListener() {}, postMessage() {}, open() {},
+    Event, dispatchEvent: () => true, addEventListener() {}, removeEventListener() {}, postMessage() {}, open() {},
     setTimeout: (f, ms = 0) => { timers.push({ f, at: now + ms }); return timers.length; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     performance: { now: () => now }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, innerHeight: 900, innerWidth: 1400,
     fetch: () => Promise.reject(new Error('offline')),
-    chrome: { runtime: { id: 'glaze', getURL: (p) => `chrome-extension://glaze/${p}`, lastError: undefined, getManifest: () => ({}),
+    chrome: { runtime: { id: 'glaze', getURL: (p) => `chrome-extension://glaze/${p}`, lastError: undefined, getManifest: () => ({}), onMessage: { addListener() {} },
       sendMessage: (m) => { if (m?.type === 'glaze:load') { loads.push({ files: [...m.files], body: !!document.body }); return Promise.resolve(answer(m, c)); } return Promise.resolve({ ok: false }); } },
       storage: { sync: { get: (k, cb) => cb({}) }, local, onChanged: { addListener: (f) => changed.push(f) } } } });
-  c.window = c; c.top = c; c.globalThis = c;
+  c.window = c; c.top = frame ? { postMessage() {} } : c; c.parent = c.top; c.name = frame; c.globalThis = c;
   const entry = manifest.content_scripts.find((e) => e.js.includes(site === 'ultra' ? 'content/content-ultra.js' : 'content/content-canvas.js')).js;
   for (const f of entry) if (!(missingPart && f === `content/content-${site}.js`)) vm.runInContext(read(f), c, { filename: f });
   const wait = async (ms) => {
@@ -109,6 +111,68 @@ test('on Ultra every first feature asks for its whole group before any answer co
   const files = asked(p.loads);
   for (const [feature, group] of Object.entries(ULTRA)) for (const f of group) assert.ok(files.includes(f), `${feature}: ${f} in the first wave (${JSON.stringify(p.loads.map((l) => l.files))})`);
   assert.deepEqual(files.filter((f, i) => files.indexOf(f) !== i), [], 'no file asked for while it is on its way');
+});
+
+// The frame's course tabs say who is signed in as they start (sync), which a hidden frame's skipped passes never do: the
+// standby (and any frame loaded hidden) would never be ready. Its page tells it it is hidden as soon as its code is in.
+test('a course tab frame hidden as its course tabs arrive in the first wave still starts them', async () => {
+  const synced = [];
+  const p = await boot({ frame: 'gz-ctab:standby', pathname: '/ultra/profile', answer: (m, c) => {
+    if (m.files.includes('navigation/page/coursetabs.js')) {
+      c.GZ_CTABS_LIB = {};
+      c.GZ_CTABS = { sync: (on) => synced.push(on), revoked: () => false, held: () => false, showing: () => '', bar: () => null, palette: () => false };
+      c.document.documentElement.setAttribute('data-gz-ctab-framed', '');
+    }
+    return { ok: true };
+  } });
+  await p.wait(1000);
+  assert.ok(asked(p.loads).includes('navigation/page/coursetabs.js'), 'course tabs in the first wave');
+  assert.deepEqual(synced.slice(0, 1), [true], 'course tabs started in the hidden frame');
+});
+
+test('a standby that loads its tabs before the body reports its account when the body arrives', async () => {
+  const accounts = [];
+  const p = await boot({ bodyReady: false, frame: 'gz-ctab:standby', pathname: '/ultra/profile', answer: (m, c) => {
+    if (!m.files.includes('navigation/page/coursetabs.js')) return new Promise(() => {});
+    c.top.postMessage = (message) => {
+      if (message.gzCtab === 'loaded') c.document.documentElement.setAttribute('data-gz-ctab-framed', '');
+      if (message.gzCtab === 'account') accounts.push(message.uid);
+    };
+    c.fetch = async (url) => {
+      assert.ok(url.endsWith('/users/me'), url);
+      return { ok: true, text: async () => '{"id":"_42_1"}' };
+    };
+    for (const f of ['navigation/coursetabs.js', 'navigation/page/coursetabs.js']) vm.runInContext(read(f), c, { filename: f });
+    return { ok: true };
+  } });
+  assert.ok(p.c.GZ_CTABS && !p.c.document.body, 'the real course tabs loaded during head parsing');
+  p.dcl();
+  await p.wait(1000);
+  assert.deepEqual(accounts, ['_42_1'], 'the hidden standby finished starting');
+  assert.ok(p.c.document.body.children.some((el) => el.id === 'gz-ctabs-say'), 'its UI mounted into the body');
+});
+
+test('a hidden standby starts a retried course-tab load while its language is still arriving', async () => {
+  let syncs = 0, finishFrench;
+  const p = await boot({ frame: 'gz-ctab:standby', pathname: '/ultra/profile', answer: (m, c) => {
+    if (m.files.includes('i18n/fr.js')) return new Promise((resolve) => {
+      finishFrench = () => { vm.runInContext(read('i18n/fr.js'), c); resolve({ ok: true }); };
+    });
+    if (!m.files.includes('navigation/page/coursetabs.js')) return new Promise(() => {});
+    if (!m.again) {
+      c.document.documentElement.lang = 'fr';
+      return { ok: false };
+    }
+    c.GZ_CTABS_LIB = {};
+    c.GZ_CTABS = { sync: (on) => { if (on) syncs++; }, revoked: () => false };
+    c.document.documentElement.setAttribute('data-gz-ctab-framed', '');
+    return { ok: true };
+  } });
+  await p.wait(1500);
+  assert.ok(p.c.GZ_CTABS && finishFrench, 'the tabs arrived on retry with French still pending');
+  finishFrench();
+  await p.wait(1000);
+  assert.ok(syncs, 'the recovered frame started even though it stayed hidden');
 });
 
 test('on Canvas the first features ask as soon as the settings are known, before the body is in, and the page asks nothing again', async () => {

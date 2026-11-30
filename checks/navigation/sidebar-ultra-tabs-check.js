@@ -53,7 +53,7 @@ const watchHidden = () => page.evaluate(() => {
   const counts = {};
   for (const d of all) {
     const name = d === document ? 'top' : d.defaultView.name;
-    counts[name] = { hidden: d.documentElement.hasAttribute('data-gz-ctab-framed'), n: 0, what: [] };
+    counts[name] = { n: 0, what: [] };
     // Glaze's sidebar parts only: the LMS's own column content, and other features' marks on it, are not sidebar work.
     const ours = (n) => { const e = n?.nodeType === 1 ? n : n?.parentElement; return !!e?.closest?.('.gz-sb-head, .gz-sb-pagehead, .gz-sb-resize, #gz-sb-widgets, #gz-sidebar, .gz-sb-edge, .gz-sb-launch, .gz-sb-backdrop, .gz-sb-menu'); };
     const o = new d.defaultView.MutationObserver((rs) => {
@@ -140,14 +140,26 @@ const hiddenCounts = () => page.evaluate(() => globalThis.__gzSbCounts);
     await oneDock('after a refresh');
     ok((await record()).dest.timer === 'dock', 'the placement survives a refresh');
     // Hidden documents do no sidebar work through resizes.
+    const selected = 'gz-ctab:_102_1';
     await tab('_102_1').click();
-    await oneDock('frame on screen', 'gz-ctab:_102_1');
+    await oneDock('frame on screen', selected);
+    // Narrow enough that the column becomes a drawer and back: the document on screen changes its mode both times (a pass
+    // that changes nothing writes nothing), the hidden ones nothing.
+    const mode = async () => {
+      const shown = await onScreen();
+      return shown.length === 1 && shown[0].name === selected ? shown[0].mode : null;
+    };
+    await wait(mode, (m) => m === 'expanded', 'the selected course frame has an expanded sidebar at 1600 px');
+    // Let the outgoing frame finish handling its visibility message before measuring resize work.
+    await wait(docs, (ds) => ds.every((d) => d.hidden === (d.name !== selected)), 'the course frames have acknowledged visibility');
     await watchHidden();
-    await page.setViewportSize({ width: 1200, height: 900 }); await page.waitForTimeout(2000);
-    await page.setViewportSize({ width: 1600, height: 1000 }); await page.waitForTimeout(1200);
+    await page.setViewportSize({ width: 1000, height: 900 });
+    await wait(mode, (m) => m === 'drawer', 'the document on screen a drawer at 1000 px'); await page.waitForTimeout(1200);
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await wait(mode, (m) => m === 'expanded', 'the selected course frame is expanded again at 1600 px'); await page.waitForTimeout(1200);
     const counts = await hiddenCounts();
-    for (const [name, c] of Object.entries(counts)) if (c.hidden) probe(c.n === 0, `hidden ${name}: no sidebar or dock changes through two resizes (${c.n}${c.what.length ? ': ' + c.what.join(', ') : ''})`);
-    probe(Object.values(counts).some((c) => !c.hidden && c.n > 0), 'the document on screen did lay out (the watch works)');
+    for (const [name, c] of Object.entries(counts)) if (name !== selected) probe(c.n === 0, `hidden ${name}: no sidebar or dock changes through two resizes (${c.n}${c.what.length ? ': ' + c.what.join(', ') : ''})`);
+    probe(counts[selected]?.n > 0, 'the document on screen did lay out (expanded to drawer and back)');
     // Rapid switching, then Back and Forward.
     for (const cid of ['_103_1', '_101_1', '_102_1', '_103_1', '_101_1']) await tab(cid).click();
     await oneDock('rapid switching', 'top');
