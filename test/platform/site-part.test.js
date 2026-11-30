@@ -113,7 +113,14 @@ const page = ({ site, preload, answer, raw = {}, local: own = {}, pathname }) =>
   const sheets = () => head.kids.map((l) => String(l.href || '').split('/').pop()).filter((f) => f.endsWith('.css'));
   // The part's file arriving, as background/background.js would put it in, then the worker's answer.
   const arrive = () => { loadPart(); held.shift()({ ok: true }); };
-  return { c, html, sent, held, swept, sheets, done, arrive, storeListeners, asked: () => sent.filter((m) => m?.files?.includes(`content/content-${site}.js`)).length };
+  const navigate = (pathname) => {
+    let pass;
+    c.setTimeout = (fn, delay) => { if (delay === 150) pass = fn; return 1; };
+    c.location.pathname = pathname;
+    swept[0]([{ type: 'childList', target: body, addedNodes: [{ nodeType: 3 }], removedNodes: [] }]);
+    pass();
+  };
+  return { c, html, sent, held, swept, sheets, done, arrive, navigate, storeListeners, asked: () => sent.filter((m) => m?.files?.includes(`content/content-${site}.js`)).length };
 };
 
 const noUnhandled = async (run) => {
@@ -259,15 +266,20 @@ test('Ultra reserves the course navbar layout on navigation while the renderer i
     local: { seenCourses: { _7_1: { name: 'Biology', color: '#2e86de' } } } });
   await settle();
   assert.match(p.html.getAttribute('data-gz-navbar'), /^rail /);
-  const navigate = (pathname) => {
-    let pass;
-    p.c.setTimeout = (fn, delay) => { if (delay === 150) pass = fn; return 1; };
-    p.c.location.pathname = pathname;
-    p.swept[0]([{ type: 'childList', target: p.c.document.body, addedNodes: [], removedNodes: [] }]);
-    pass();
-  };
-  navigate('/ultra/courses/_7_1/outline');
+  p.navigate('/ultra/courses/_7_1/outline');
   assert.match(p.html.getAttribute('data-gz-navbar'), /^none /);
-  navigate('/ultra/course');
+  p.navigate('/ultra/course');
   assert.match(p.html.getAttribute('data-gz-navbar'), /^rail /);
+}));
+
+test('Canvas reserves the course tab strip on navigation while the tab renderer is loading', () => noUnhandled(async () => {
+  const p = page({ site: 'canvas', preload: true, pathname: '/',
+    raw: { navbar: { on: true, place: 'rail', course: 'top', tabs: true }, enhance: { tabs: true } },
+    local: { seenCourses: { 'canvas:https://school.test/7': { name: 'Biology', color: '#2e86de' } } } });
+  await settle();
+  assert.equal(p.html.getAttribute('data-gz-ctabs'), 'above medium');
+  p.navigate('/courses/7');
+  assert.equal(p.html.getAttribute('data-gz-ctabs'), 'nav');
+  p.navigate('/');
+  assert.equal(p.html.getAttribute('data-gz-ctabs'), 'above medium');
 }));
