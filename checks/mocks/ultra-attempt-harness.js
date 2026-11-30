@@ -5,8 +5,21 @@
 // text saved a moment after each edit, the footer's status a spinner until "Last saved" is drawn anew; and a first save made
 // by a file (no draft yet) redrawing the whole submission editor, Writer's frame with it, as live Ultra does; its footer's Save and Close and Submit disabled
 // (Mui-style) while there's no text and no file, and recording clicks; a Submit click shows a stand-in confirmation.
-// ?mode=: empty, noinput, gone, never, stuck, blanks (writer-submit-check.js says what each does). Served as /gz-check/harness.js.
+// ?mode=: empty, noinput, gone, never, stuck, blanks (writer-submit-check.js says what each does), live (Ultra's window-high
+// shell: the body scrolls the page and the footer, 72 px, is pinned to its bottom by Glaze's enhance.titleScroll rule in
+// content/theme.css). Served as /gz-check/harness.js.
 const SUBMIT = '[data-analytics-id="assignment.attempt.authoring.footer.submit"]', SAVE = '[data-analytics-id="course.content.assessment.footer.buttons.saveAndClose"]';
+// The shell of a live attempt (glaze-plans/perf-fixes-2026-11/live-writer, shots 17 and 18, 2026-11-30): the page itself never
+// scrolls; the panel is as high as the window, flex column: header, content, footer. Glaze's titleScroll rule makes the body
+// the scroller and the footer sticky (position: sticky; z-index: 3) over it.
+const LIVE = [
+  'html, body { height: 100%; overflow: hidden; }',
+  '#site-wrap, #main-content-inner, section.routed-page, .routed-page-body, bb-assignment-attempt-authoring-panel, bb-assignment-attempt-authoring-panel > div, [class*="makeStylespanelRoot-"] { height: 100%; }',
+  '[class*="makeStylesbaseBody-"] { display: flex; flex-direction: column; height: 100%; }',
+  '[class*="makeStylescontentRoot-"] { flex: 1 1 auto; min-height: 0; overflow: auto; }',
+  '[class*="makeStylesfooterWrapper-"] { flex: none; background: var(--gz-surface, #0d1b2e); }',
+  '[class*="makeStylesfooterRoot-"] { padding: 16px 24px; }',
+].join('\n');
 const HARNESS = `(() => {
   const mode = new URLSearchParams(location.search).get('mode') || '';
   const log = window.__log = []; window.__uploads = []; window.__clicks = []; window.__picker = 0;
@@ -31,7 +44,7 @@ const HARNESS = `(() => {
   const panel = document.querySelector('bb-assignment-attempt-authoring-panel');
   if (!panel) return;
   const style = document.createElement('style');
-  style.textContent = '.Mui-disabled { pointer-events: none; }';
+  style.textContent = '.Mui-disabled { pointer-events: none; }' + (mode.includes('live') ? ${JSON.stringify(LIVE)} : '');
   document.head.append(style);
   const root = panel.firstElementChild, area = document.querySelector('[class*="makeStylessubmission-"]'), preview = area.querySelector('[class*="makeStylespreview-"]');
   if (mode.includes('gone')) preview.remove();

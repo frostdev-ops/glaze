@@ -2,6 +2,91 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const sheet = require('../helpers/writer-submit-sheet.cjs');
 
+test('Ultra Submit focuses the full paper without scrolling its in-flow frame', () => {
+  const p = require('../helpers/writer-submit-page.cjs')({ full: true });
+  const calls = [];
+  p.box.frame.focus = (options) => calls.push(!!options?.preventScroll);
+  p.fire(p.button(), 'click');
+  assert.deepEqual(calls, [true]);
+  assert.equal(p.sent.at(-1).type, 'submit:open');
+});
+
+test('the legacy dialog releases Ultra for one native click and stays usable if the final check fails', async () => {
+  for (const changed of [false, true]) {
+    const p = require('../helpers/writer-submit-page.cjs')();
+    let closes = 0;
+    const dialog = p.box.sheetDialog = {
+      open: true, isConnected: true,
+      close() { closes++; this.open = false; if (changed) p.setEnabled(false); },
+      showModal() { this.open = true; },
+    };
+    p.box.lifted = true;
+    const modalAtClick = [];
+    p.doc.addEventListener('click', (e) => { if (e.target === p.button()) modalAtClick.push(dialog.open); });
+    await p.go();
+    assert.equal(closes, 1);
+    assert.deepEqual(modalAtClick, changed ? [] : [false]);
+    assert.equal(dialog.open, changed);
+    assert.equal(p.sent.find((m) => m.type === 'submit:done').ok, !changed);
+  }
+});
+
+test('opening and dismissing Submit keep full-paper focus from scrolling and preserve compact file focus', async () => {
+  for (const compact of [false, true]) {
+    const s = sheet(), opener = s.doc.createElement('button'), calls = [];
+    const focus = (el) => (options) => { calls.push(!!options?.preventScroll); s.doc.activeElement = el; };
+    s.doc.body.firstElementChild.append(opener);
+    opener.focus = focus(opener);
+    s.doc.activeElement = opener;
+    const create = s.doc.createElement;
+    s.doc.createElement = (tag) => {
+      const el = create(tag);
+      if (tag === 'textarea') el.focus = focus(el);
+      return el;
+    };
+    s.api.compact = () => compact;
+    const file = compact ? new File(['draft'], 'draft.docx') : null;
+    await s.ctx.GZ_WRITER_SUBMIT_SHEET.open(s.api, file);
+    assert.equal(s.doc.activeElement.id, 'gs-note');
+    s.doc.fire(s.doc.querySelector('.gs-layer'), 'keydown', { key: 'Escape' });
+    assert.equal(s.doc.activeElement, opener);
+    assert.deepEqual(calls, [!compact, !compact], 'the full sheet alone takes the window');
+  }
+});
+
+test('a full-paper Submit waiting for its context cannot open an empty attachments-only sheet after switching to compact', async () => {
+  const s = sheet();
+  let compact = false, context = {};
+  s.api.compact = () => compact;
+  s.api.context = () => context;
+  const opening = s.open();
+  await s.flush();
+  assert.equal(s.timers.size, 1);
+  compact = true;
+  context = { assignment: { title: 'Essay 2' } };
+  for (const fn of s.timers.values()) fn();
+  await opening;
+  assert.equal(s.ctx.GZ_WRITER_SUBMIT_SHEET.opened(), false);
+  assert.ok(!s.doc.body.firstElementChild.inert);
+});
+
+test('Escape returns focus to a visible control after Settings hides the Submit opener', async () => {
+  const s = sheet();
+  let compact = false;
+  s.api.compact = () => compact;
+  const submit = s.doc.createElement('button'), more = s.doc.createElement('button');
+  submit.className = 'gp-submit';
+  more.id = 'more';
+  s.doc.body.firstElementChild.append(submit, more);
+  submit.focus();
+  await s.open();
+  compact = true;
+  submit.hidden = true;
+  submit.focus = () => {}; // a hidden button does not take focus
+  s.doc.fire(s.doc.querySelector('.gs-layer'), 'keydown', { key: 'Escape' });
+  assert.equal(s.doc.activeElement === more, true, 'focus returns to the visible compact toolbar');
+});
+
 test('a viewer rebuilds its file after saving instead of reusing preview bytes', async () => {
   const s = sheet();
   s.api.kind = () => 'pdf'; s.api.ext = () => '.pdf'; delete s.api.editor;

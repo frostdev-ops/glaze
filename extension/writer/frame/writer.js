@@ -16,8 +16,8 @@
 //                 native (back to Blackboard's editor; with a reason, the box holds what Writer can't keep and nothing was
 //                 written), insert { tool } (Canvas's image, media, document, equation or link tool, after the box goes back),
 //                 flushed { request, html }, offer (the copy offered was restored or dismissed), blur (the frame lost the
-//                 focus); and the later parts' attachments, focus-mode, view { full, px, from, to }, room { on } and
-//                 submit:*; in view mode view:shown, view:failed and view:esc.
+//                 focus); and the later parts' attachments, focus-mode, view { full, px, from, to }, room { on }, lift { on }
+//                 (a full paper's submit sheet takes the window) and submit:*; in view mode view:shown, view:failed and view:esc.
 // Besides that pass it asks the extension only for the student's Writer settings (writer/writer-settings.js); its later
 // parts keep the paper (writer/writer-papers.js) and ask for proofing and AI on their own channels.
 (() => {

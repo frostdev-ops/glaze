@@ -23,7 +23,10 @@
 // offering Full writer, a PDF on Ultra's file area left to Ultra and a .docx's card (Open in Writer opens the pages);
 // screenshots compact-*.png at 1280 and 640. Clicks in the frame go through tap() (checks/mocks/frame-tap.js); waits are for a condition, and
 // what must not happen is watched for a moment (quiet). GETs only, synthetic.
+// The sheet in a live shell (?mode=live: the harness's window-high panel, its footer pinned over the body that scrolls by
+// Glaze's titleScroll rule): at 1440×1000, 1280×720 and a short 1100×560 (the sheet then scrolls inside) Cancel and Submit are in the window and uncovered with no scroll.
 // NODE_PATH=<playwright> nice -n 10 node checks/writer/writer-submit-check.js [evidence directory]
+// SUBMIT_ONLY=layout runs that section alone.
 // SUBMIT_SHOTS: where the screenshots go (default ~/Projects/glaze-plans/writer/mockups/build-submit); IMPORT_SHOTS, the
 // import's (default ~/Projects/glaze-plans/writer/mockups/settings-ai/build-import); COMPACT_SHOTS, the compact box's
 // (default ~/Projects/glaze-plans/writer/mockups/build-documents).
@@ -126,9 +129,10 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
       p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(`${tag} console: ${m.text()}`); });
     };
     const settle = (fr) => still(fr);
-    const openAttempt = async (mode = '', keepPermit = false) => {
+    const openAttempt = async (mode = '', keepPermit = false, size = null) => {
       if (!keepPermit) await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:'))); });
       const p = await context.newPage();
+      if (size) await p.setViewportSize(size);
       watch(p, `page${mode ? `?${mode}` : ''}`);
       await p.goto(`${site}${ATTEMPT}${mode ? `?mode=${mode}` : ''}`);
       const el = await until(async () => { const x = await p.$('iframe.gz-writer[data-gz-writer-frame="assignment"]'); return x && await x.evaluate((f) => !f.style.opacity && f.offsetHeight > 500) && x; }, 'paper frame shown', 30000);
@@ -149,6 +153,93 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
     const shot = async (target, name) => { fs.mkdirSync(shots, { recursive: true }); await stillAll(target); const f = path.join(shots, name); await target.screenshot({ path: f }); return f; };
     const saved = {};
     const center = async (p, sel) => { const b = await p.$eval(sel, (x) => { x.scrollIntoView({ block: 'center' }); const r = x.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); return b; };
+
+    // ---- the sheet over Ultra's footer: Cancel and Submit in the window, uncovered, with no scroll, at 1440×1000, 1280×720 and 1100×560
+    // What the student sees of the open sheet: each part's box in the window, and what is on top at its centre in the frame and in the page.
+    const sheetView = async (el, fr) => {
+      const inner = await fr.evaluate(() => {
+        const part = (s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { x: r.left, y: r.top, w: r.width, h: r.height, top: t === e || e.contains(t) }; };
+        return { sheet: part('.gs-sheet'), cancel: part('.gs-foot .gs-btn:not(.gs-primary)'), submit: part('.gs-foot .gs-primary') };
+      });
+      return el.evaluate((f, inner) => {
+        const r = f.getBoundingClientRect(), ox = r.left + f.clientLeft, oy = r.top + f.clientTop;
+        return Object.fromEntries(Object.entries(inner).map(([k, b]) => {
+          const x = ox + b.x, y = oy + b.y, inside = x >= 0 && y >= 0 && x + b.w <= innerWidth && y + b.h <= innerHeight;
+          const t = inside ? document.elementFromPoint(x + b.w / 2, y + b.h / 2) : null;
+          return [k, { box: [x, y, b.w, b.h].map(Math.round).join(), inside, inFrame: b.top, inPage: t === f ? 'the frame' : t ? `${t.tagName.toLowerCase()}.${String(t.className).split(/\s+/)[0]}` : 'outside the window' }];
+        }));
+      }, inner);
+    };
+    // The same view three polls running: the frame has settled after a page resize.
+    const settledView = async (el, fr) => {
+      let was = '', same = 0, v;
+      for (const end = Date.now() + 15000; Date.now() < end; await pause(100)) {
+        v = await sheetView(el, fr);
+        const now = JSON.stringify(v);
+        if (now === was) { if (++same >= 3) return v; } else { was = now; same = 0; }
+      }
+      throw Error(`the open sheet never settled: ${was}`);
+    };
+    await worker.evaluate(async () => { const { enhance } = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...enhance, titleScroll: true } }); });
+    const unmet = [], soft = (v, label) => { if (v) check(true, label); else { unmet.push(label); console.log(`FAIL ${label}`); } };
+    for (const [w, h] of [[1440, 1000], [1280, 720], [1100, 560]]) {
+      const { p: pg, el: fe, fr: fm } = await openAttempt('live', false, { width: w, height: h });
+      const scrolled = () => pg.evaluate(() => [document.querySelector('[class*="makeStylesbaseBody-"]').scrollTop, scrollY].join());
+      const slot = () => fe.evaluate((f) => { const r = f.getBoundingClientRect(); return [r.top, r.height]; });
+      const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1);
+      check(await pg.evaluate(() => { const f = getComputedStyle(document.querySelector('[class*="makeStylesfooterWrapper-"]')); return f.position === 'sticky' && f.zIndex === '3'; }), `${w}×${h}: Ultra's footer is pinned over the body that scrolls (sticky, z-index 3)`);
+      // The frame's place once the page has settled around it (the paper's bar and the instructions above settle by a pixel or two).
+      let place = '', held = 0;
+      for (const end = Date.now() + 10000; held < 3 && Date.now() < end; await pause(100)) { const now = JSON.stringify(await slot()); held = now === place ? held + 1 : 0; place = now; }
+      const was = { scroll: await scrolled(), slot: await slot() }, unmetBefore = unmet.length;
+      // A real click on Submit… focuses the frame, and at 720 high Chrome then scrolls the page 18px (before any sheet exists, as
+      // it did before the lift): opened by .click() so the scroll watched here is the sheet's.
+      await fm.evaluate(() => document.querySelector('.gp-submit').click());
+      await sheetOpen(fm);
+      await still(fm);
+      const seen = await settledView(fe, fm);
+      console.log(`${w}×${h}`, JSON.stringify(seen));
+      for (const [k, name] of [['sheet', 'the sheet'], ['cancel', 'Cancel'], ['submit', 'Submit']]) soft(seen[k].inside && seen[k].inFrame && (k === 'sheet' || seen[k].inPage === 'the frame'), `${w}×${h}: ${name} is inside the window${k === 'sheet' ? '' : ' with nothing of Ultra over it'}, no scroll (${JSON.stringify(seen[k])})`);
+      soft(await scrolled() === was.scroll, `${w}×${h}: the page did not scroll to show it (${was.scroll} → ${await scrolled()})`);
+      saved[`layout${w}`] = await shot(pg, `layout-${w}x${h}.png`);
+      // Cancel by a click where it stands; with it out of reach, Escape (the click would scroll the page to it, which is the defect).
+      if (unmet.length === unmetBefore) await tap(fm, '.gs-foot .gs-btn:not(.gs-primary)'); else await pg.keyboard.press('Escape');
+      await until(() => fm.evaluate(() => !document.querySelector('.gs-layer')), 'Cancel closes the sheet');
+      const back = await until(async () => near(await slot(), was.slot) && await fe.evaluate((f) => getComputedStyle(f).position !== 'fixed'), 'the frame is back where it was', 5000).then(() => true, () => false);
+      soft(back, `${w}×${h}: the frame is back where it was (${was.slot.map((v) => v.toFixed(1))} → ${(await slot()).map((v) => v.toFixed(1))})`);
+      soft(await scrolled() === was.scroll, `${w}×${h}: Cancel clicked where it stood closes the sheet and leaves the page where it was`);
+      if (w === 1440) {
+        await fe.evaluate((f) => {
+          f.closest('.bb-editor-wrapper').style.transform = 'translateY(96px)';
+          document.documentElement.dir = 'rtl';
+        });
+        await fm.evaluate(() => document.querySelector('.gp-submit').click());
+        await until(() => fe.evaluate((f) => getComputedStyle(f).position === 'fixed'), 'sheet lifted before resize');
+        const actions = await settledView(fe, fm);
+        soft(await fe.evaluate((f) => {
+          const r = f.getBoundingClientRect();
+          return Math.abs(r.top) <= 1 && Math.abs(r.left) <= 1 && Math.abs(r.bottom - innerHeight) <= 1;
+        }) && [actions.cancel, actions.submit].every((b) => b.inside && b.inFrame && b.inPage === 'the frame'),
+        'the sheet fills the viewport and receives clicks inside a transformed RTL panel');
+        await pg.setViewportSize({ width: w, height: 820 });
+        const resized = await fe.evaluate((f) => {
+          const r = (f.closest('dialog.gz-writer-window') || f).previousElementSibling.getBoundingClientRect();
+          return [r.top, r.height];
+        });
+        await pg.keyboard.press('Escape');
+        await until(() => fe.evaluate((f) => getComputedStyle(f).position !== 'fixed'), 'Escape releases the resized frame');
+        soft(near(resized, await slot()), 'the resized paper occupies exactly the slot the open sheet reserved');
+      }
+      await pg.close();
+    }
+    await worker.evaluate(async () => { const { enhance } = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...enhance, titleScroll: false } }); });
+    check(unmet.length === 0, `the sheet's actions are in sight at every size (${unmet.length} unmet)`);
+    if (process.env.SUBMIT_ONLY === 'layout') {
+      check(errors.length === 0, `no page or frame errors (${errors.join('; ')})`);
+      passed = true;
+      console.log(JSON.stringify({ checks: checks.length, shots: saved }, null, 2));
+      return;
+    }
 
     // ---- the sheet's look, over the 6-page MLA fixture
     let { p, el, fr } = await openAttempt();

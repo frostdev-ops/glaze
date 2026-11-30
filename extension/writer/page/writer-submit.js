@@ -76,7 +76,7 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
         mark();
         if (!box.ready || !box.port) { setTimeout(open, 100); return; }
         box.opening = null; busy(marked, false);
-        box.frame?.focus(); say(box, { type: 'submit:open', ...(box.unsent && { again: true }) });
+        box.frame?.focus({ preventScroll: true }); say(box, { type: 'submit:open', ...(box.unsent && { again: true }) });
       };
       busy(b, true);
       open();
@@ -258,8 +258,12 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
     return said.some((r) => r?.ok) && sameText(box, d) ? null : 'text';
   };
   const go = async (box, m, ok) => {
-    let file = null;
-    const fail = (error) => { say(box, { type: 'submit:done', run: m.run, ok: false, error, file, retained: [...(attached.get(box)?.keys() || [])] }); return false; };
+    let file = null, releasedDialog = null;
+    const fail = (error) => {
+      if (releasedDialog?.isConnected && box.sheetDialog === releasedDialog && box.lifted && !releasedDialog.open) releasedDialog.showModal();
+      say(box, { type: 'submit:done', run: m.run, ok: false, error, file, retained: [...(attached.get(box)?.keys() || [])] });
+      return false;
+    };
     if (running || box.saved || submitted.has(box) || !Number.isSafeInteger(m.run) || m.run <= Math.max(runs.get(box) || 0, cancelled.get(box) || 0)) return fail('busy');
     runs.set(box, m.run);
     // kind: what the frame built (a paper's .docx, a PDF as saved, a deck as brought: writer-kinds.js), named for it.
@@ -369,6 +373,8 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
       const area = L().areaOf(box.editor);
       file = [...(alone ? [] : [name]), ...files.map((f) => f.name)].find((n) => { const rows = L().listings(area, n, visible); return rows.length !== 1 || rows[0] !== attached.get(box)?.get(n)?.row; }) || null;
       if (file) return fail('review');
+      // A legacy modal host makes Ultra inert. Release it before checking and dispatching the native action.
+      if (box.sheetDialog?.open) { releasedDialog = box.sheetDialog; releasedDialog.close(); }
       if (!here() || !L().may(s, 'submit') || !L().enabled(b) || b !== L().footer(box.editor).submit || !b.isConnected) return fail('page');
       if (note ? flat(heldOf(box)) !== flat(appended.get(box)?.after) : d ? !sameText(box, d) : flat(heldOf(box)) !== flat(held)) return fail('text');
       // The worker records the dispatch in the click's own turn: nothing can fail between them, and a page Ultra's
@@ -426,7 +432,7 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
     let claimed = false;
     const here = () => live().has(box) && armed.get(box)() && box.ready && box.frame === frame && box.port === port && L().paperKey(box.context?.paper) === u.key;
     const permit = async (op) => (await chrome.runtime.sendMessage({ type: 'glaze:writerSubmit', op, token: u.token, user: u.user, page: location.href, ...(op === 'commit' && u.version && { version: u.version }) }))?.ok === true;
-    const open = () => { if (here()) { box.frame?.focus(); say(box, { type: 'submit:open' }); } };
+    const open = () => { if (here()) { box.frame?.focus({ preventScroll: true }); say(box, { type: 'submit:open' }); } };
     try {
       if (!here() || !await permit('claim')) { open(); return; }
       claimed = true;

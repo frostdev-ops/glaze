@@ -198,7 +198,16 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     f.addEventListener('error', () => { if (box.frame === f) reopen(box); });
     // The parent origin is public; it lets the boot signal use an exact target even with an empty referrer.
     f.src = `${src}?host=${encodeURIComponent(location.origin)}`;
-    box.root.before(f);
+    if (box.mode === 'paper' && !f.showPopover && typeof HTMLDialogElement !== 'undefined') {
+      // Mount the legacy top-layer host before connecting the iframe. Moving a live frame into
+      // a dialog later would reload it. The closed host has no layout box.
+      const dialog = box.sheetDialog = document.createElement('dialog');
+      dialog.className = 'gz-writer-window';
+      dialog.setAttribute('aria-label', f.title);
+      dialog.addEventListener('cancel', (e) => e.preventDefault()); // the sheet handles Escape
+      dialog.append(f);
+      box.root.before(dialog);
+    } else box.root.before(f);
   };
   // A crashed or navigated frame gets a fresh one-use channel, initialized from Writer's buffered document.
   const retire = (box) => {
@@ -209,6 +218,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     box.askBinding = null;
     if (activeCurrent?.box === box) activeCurrent = null;
     if (pinnedCurrent?.box === box) pinnedCurrent = null;
+    if (box.lifted) lift(box, false);
     if (box.focused) focusMode(box, false);
     clearTimeout(box.wait);
     box.unhello?.();
@@ -218,6 +228,8 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     box.port?.close();
     box.port = null;
     box.frame?.remove();
+    box.sheetDialog?.remove();
+    box.sheetDialog = null;
     box.frame = null;
     box.ready = false;
   };
@@ -371,7 +383,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       }
     }
     else if (m.type === 'view' || m.type === 'room') { if (box.mode === 'paper') { if (m.type === 'view') box.viewedOn = box.port; view(box, m); } }
-    else if (box.mode === 'paper' && box.full) { if (m.type === 'focus-mode') focusMode(box, m.on === true); else if (m.type === 'native') { drop(box); declined.add(box.editor); } }
+    else if (box.mode === 'paper' && box.full) { if (m.type === 'focus-mode') focusMode(box, m.on === true); else if (m.type === 'lift') lift(box, m.on === true); else if (m.type === 'native') { drop(box); declined.add(box.editor); } }
     else if (m.type === 'height' && Number.isFinite(m.px)) { box.px = Math.max(40, Math.min(20000, Math.round(m.px))); if (!paged(box) && !box.focused) box.frame.style.height = `${box.px}px`; }
     else if (m.type === 'change' && typeof m.html === 'string' && typeof m.text === 'string') {
       // A compact paper is in Writer's storage already: Ultra's editor takes its text, the draft backup nothing.
@@ -398,11 +410,12 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   // on screen; a full frame or a sheet's room brought into sight.
   const view = (box, m) => {
     if (m.type === 'view') endFlush(box);
-    const was = box.full, switched = m.type === 'view' && Number.isFinite(m.from) && Number.isFinite(m.to);
+    const was = box.full, switched = m.type === 'view' && !box.lifted && !box.room && Number.isFinite(m.from) && Number.isFinite(m.to);
     if (m.type === 'room') box.room = m.on === true;
     else { box.full = m.full === true; if (Number.isFinite(m.px)) box.px = Math.max(40, Math.min(20000, Math.round(m.px))); }
+    if (!box.full && box.lifted) lift(box, false);
     const f = box.frame;
-    if (!f || box.focused) return;
+    if (!f || box.focused || box.lifted) return;
     const top = f.getBoundingClientRect().top;
     if (paged(box) || box.px) f.style.height = paged(box) ? PAPER_HEIGHT : `${box.px}px`;
     if (switched && was && !box.full) scroller(f)?.scrollBy?.(0, m.to - m.from + f.getBoundingClientRect().top - top);
@@ -669,27 +682,64 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (!(e.target instanceof Node)) return;
     for (const box of boxes.values()) if (box.kind === 'post' && box.ready && box.root.contains(e.target)) { e.stopImmediatePropagation(); return; }
   }, true);
-  // Focus: the paper's frame fills the window over a dimmed page, until the frame says otherwise or the dim is clicked.
+  // Focus and the submit sheet share one frame and one place in the page. Either can finish first.
+  const paperWindow = (box) => {
+    const f = box.frame;
+    if (box.focused || box.lifted) {
+      if (box.windowSlot || !f?.isConnected) return;
+      const hold = document.createElement('div');
+      hold.setAttribute('aria-hidden', 'true');
+      hold.style.cssText = `display:block;margin:-3px;height:${PAPER_HEIGHT}`;
+      (box.sheetDialog || f).before(hold);
+      box.windowSlot = { style: f.style.cssText, hold };
+      f.style.cssText += ';position:fixed;inset:0;width:100%;height:100dvh;margin:0;padding:0;z-index:2147483647';
+    } else if (box.windowSlot) {
+      if (f) {
+        f.style.cssText = box.windowSlot.style;
+        f.style.colorScheme = html.hasAttribute('data-gz-dark-theme') ? 'dark' : 'light';
+      }
+      box.windowSlot.hold.remove();
+      box.windowSlot = null;
+    }
+  };
+  // Focus adds its own dim until the frame ends Focus or the dim is clicked.
   const focusMode = (box, on) => {
     const f = box.frame;
     if (!f || !!box.focused === on) return;
     if (on) {
-      box.focused = { style: f.style.cssText };
-      const dim = box.focused.dim = document.createElement('div');
+      const dim = box.focused = document.createElement('div');
       dim.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(2,6,12,.66)';
       dim.addEventListener('click', () => { box.port?.postMessage({ type: 'focus-mode', on: false }); focusMode(box, false); });
       document.body.append(dim);
-      f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;z-index:2147483647';
-      f.focus();
     } else {
-      f.style.cssText = box.focused.style;
-      box.focused.dim.remove();
+      box.focused.remove();
       box.focused = null;
     }
+    paperWindow(box);
+    if (on && !box.lifted) f.focus();
+  };
+  const lift = (box, on) => {
+    if (!!box.lifted === on || (on && (box.reopening || !box.ready || !box.frame?.isConnected))) return;
+    const f = box.frame;
+    box.lifted = on;
+    if (!on && box.sheetDialog?.open) box.sheetDialog.close();
+    if (!on && box.sheetPopover) {
+      f?.removeAttribute('popover'); // also closes the popover, including during frame retirement
+      box.sheetPopover = false;
+    }
+    paperWindow(box);
+    // Ultra's sliding panels can establish a fixed containing block. The top layer escapes it
+    // without moving the iframe, which would reload the paper and sever the submit channel.
+    if (on && f.showPopover && !f.hasAttribute('popover')) {
+      f.setAttribute('popover', 'manual');
+      try { f.showPopover(); box.sheetPopover = true; }
+      catch { f.removeAttribute('popover'); }
+    } else if (on && box.sheetDialog?.isConnected) box.sheetDialog.showModal();
   };
   // The frame out and Ultra's editor back, as it was.
   const drop = (box) => {
     if (boxes.get(box.editor) !== box) return;
+    if (box.lifted) lift(box, false);
     if (box.focused) focusMode(box, false);
     remember(box);
     boxes.delete(box.editor);

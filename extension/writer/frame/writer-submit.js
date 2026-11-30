@@ -128,12 +128,17 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     s.stop?.();
     s.layer.remove();
     for (const [el, was] of s.inert) el.inert = was;
-    if (s.back?.isConnected) s.back.focus();
+    if (s.back) {
+      const compact = !!s.api.compact?.();
+      const back = compact === s.compact ? s.back : document.querySelector(compact ? '#more' : '.gp-submit');
+      if (back?.isConnected) back.focus({ preventScroll: !compact });
+    }
   };
   // The compact box sends text through Ultra's own Submit: the sheet there is a brought file's (writer-import.js), or the
   // documents attached from Documents alone (opts.attach: the first one picked).
   const open = async (api = P()?.current(), file = null, opts = {}) => {
-    if (!api || api.importing?.() || frame.mode() !== 'paper' || frame.kind() !== 'assignment' || (!file && api.compact?.() && !opts.attach)) return;
+    const compact = !!api?.compact?.();
+    if (!api || api.importing?.() || frame.mode() !== 'paper' || frame.kind() !== 'assignment' || (!file && compact && !opts.attach)) return;
     if (sheet) { if (opts.attach) sheet.addDoc?.(opts.attach); sheet.first.focus(); return; }
     const opening = ++openings;
     await P().need(['writer/writer-submit.js']);
@@ -141,10 +146,11 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     // which one this is (writer/writer-context-assignment.js), ten seconds at most.
     for (let i = 0; i < 50 && !api.context?.()?.assignment && opening === openings && P()?.current() === api; i++) await new Promise((r) => setTimeout(r, 200));
     if (sheet || opening !== openings || P()?.current() !== api || api.importing?.() || frame.mode() !== 'paper' || frame.kind() !== 'assignment') return;
+    if (!file && compact !== !!api.compact?.()) return;
     if (file) { const error = L().fileError(file); if (error) { api.notify?.(error); return; } }
     globalThis.GZ_WRITER_IMPORT?.close();
     // other: a kind's viewer (writer-kinds.js), its file the one built.
-    const kindId = api.kind?.() || 'paper', other = !file && kindId !== 'paper', only = !file && !!api.compact?.();
+    const kindId = api.kind?.() || 'paper', other = !file && kindId !== 'paper', only = !file && compact;
     const ctx = api.context() || {}, paper = api.paper() || {}, view = api.editor?.view || null;
     const docNow = () => view?.state.doc ?? null, formatNow = () => JSON.stringify(api.format?.() ?? null);
     const snapshot = { doc: docNow(), format: formatNow(), key: api.key(), title: ctx.assignment?.title || paper.title || '' };
@@ -192,14 +198,17 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
           review ? h('div', { class: 'gs-open' }, h('span', { class: 'gs-dot' }), h('span', { class: 'gs-grow', text: t('{n} checks open', { n: issues }) }), review) : null,
           err, h('div', { class: 'gs-fix' }, replaceB, native)),
           h('div', { class: 'gs-foot' }, cancel, submit))));
+    const back = document.activeElement !== document.body ? document.activeElement :
+      document.querySelector(compact ? '#more' : other ? '.gk .gp-submit' : '.gp-submit');
     const inert = [...document.body.children].map((el) => [el, el.inert]);
     for (const [el] of inert) el.inert = true;
     document.body.append(layer);
-    sheet = { layer, first: note, back: document.activeElement !== document.body ? document.activeElement : document.querySelector('.gp-submit'), inert, busy: false };
+    sheet = { layer, first: note, back, api, compact, inert, busy: false };
     const mine = sheet;
     layer.getBoundingClientRect();
     layer.setAttribute('data-open', '');
-    note.focus();
+    // Before the page has lifted the frame (writer/page/writer.js lift), a focus here would scroll the page to the field's old place.
+    note.focus({ preventScroll: !compact });
 
     // The file's size, once it's built (nothing leaves the frame until Submit); a brought file's pages, when it says.
     let built = null;
@@ -449,6 +458,12 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
       submit.textContent = on ? t('Submitting…') : t('Submit');
       if (on) cancel.focus();
     };
+    const finish = () => {
+      mine.back = null;
+      if (!api.compact?.()) api.focus?.(false); // Ultra's confirmation now needs the window.
+      lock(false);
+      close();
+    };
     // The page's steps, bounded: its answer, or 'page' after 85 seconds.
     // Each attached file has a minute more.
     const send = (run, m) => new Promise((resolve) => {
@@ -494,9 +509,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
           if (mine.cancelled || sheet !== mine) return;
           if (!r.ok) throw r;
           sent = { api, key: snapshot.key, asis: true };
-          mine.back = null;
-          lock(false);
-          close();
+          finish();
           return;
         }
         if (mine.cancelled || sheet !== mine || !same()) throw 'page';
@@ -510,7 +523,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
           const r = await send(run, { key: snapshot.key, note: x.note, text: null, ...ultra, keep: false, append: true, files: x.files, kind: 'paper', version: sending.version?.id ?? null });
           if (mine.cancelled || sheet !== mine) return;
           if (!r.ok) throw r;
-          mine.back = null; lock(false); close();
+          finish();
           return;
         }
         let out;
@@ -527,9 +540,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
         if (mine.cancelled || sheet !== mine) return;
         if (!r.ok) throw r;
         sent = { api, key: snapshot.key, doc: snapshot.doc, format: snapshot.format };
-        mine.back = null;
-        lock(false);
-        close();
+        finish();
       } catch (code) {
         if (waiting?.run === run) waiting = null;
         const detail = code && typeof code === 'object' ? code : null;

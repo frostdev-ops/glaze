@@ -2051,11 +2051,18 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // A sheet over the compact box (the import card, a file's submit sheet, Open from Documents) asks the page for a
     // paper's height while it is open.
     if (boxEl) {
-      let roomy = false;
-      new MutationObserver(() => {
-        const on = compact && !!document.querySelector('.gi-layer, .gs-layer, .gp-fromdocs-layer');
+      let roomy = false, lifted = false;
+      const sheets = new MutationObserver(() => {
+        // A file viewer can take the full view while the paper underneath it stays compact.
+        const inBox = document.documentElement.dataset.view === 'compact';
+        const on = inBox && !!document.querySelector('.gi-layer, .gs-layer, .gp-fromdocs-layer');
         if (on !== roomy) { roomy = on; host.say?.({ type: 'room', on }); }
-      }).observe(document.body, { childList: true });
+        // A full paper's submit sheet asks for the window (writer/page/writer.js lift), clear of Ultra's footer at any height.
+        const lift = !inBox && !!document.querySelector('.gs-layer');
+        if (lift !== lifted) { lifted = lift; host.say?.({ type: 'lift', on: lift }); }
+      });
+      sheets.observe(document.body, { childList: true });
+      sheets.observe(document.documentElement, { attributes: true, attributeFilter: ['data-view'] });
     }
     await load();
     loaded = true;

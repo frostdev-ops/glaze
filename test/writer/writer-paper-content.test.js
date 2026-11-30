@@ -53,6 +53,217 @@ test('Focus: the frame fills the window over a dim until the frame ends it', asy
   assert.ok(!dim.isConnected);
 });
 
+test('the submit sheet lifts the frame to the window and gives its place back', async () => {
+  const { c, frame } = await paper();
+  const was = frame.style.cssText, hidden = () => [...frame.parentNode.children].filter((e) => e.getAttribute('aria-hidden') === 'true').length, none = hidden();
+  c.emit({ type: 'lift', on: true });
+  assert.match(frame.style.cssText, /position:\s*fixed/);
+  assert.match(frame.style.cssText, /z-index:\s*2147483647/);
+  const hold = frame.previousElementSibling;
+  assert.ok(hold && hold !== frame.nextElementSibling && hold.style.cssText.includes('margin:-3px'), 'a hold keeps its place in the page');
+  c.emit({ type: 'lift', on: true });
+  assert.equal(hidden(), none + 1, 'asked twice, one hold');
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.cssText, was);
+  assert.ok(!hold.isConnected && hidden() === none);
+});
+
+test('the submit sheet leaves Focus\'s window alone and a compact box asks for none', async () => {
+  const { c, frame } = await paper();
+  c.emit({ type: 'focus-mode', on: true });
+  const focused = frame.style.cssText;
+  c.emit({ type: 'lift', on: true });
+  assert.equal(frame.style.cssText, focused, 'in Focus the frame already fills the window');
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.cssText, focused, 'and Focus keeps it');
+  const compact = await paper(false);
+  const was = compact.frame.style.cssText;
+  compact.c.emit({ type: 'lift', on: true });
+  assert.equal(compact.frame.style.cssText, was);
+});
+
+test('the full paper and its placeholder follow the same height when the viewport resizes', async () => {
+  const { c, frame } = await paper();
+  frame.box = { height: 880 }; // 1000px viewport at open
+  const responsive = height(frame);
+  c.emit({ type: 'lift', on: true });
+  assert.equal(height(frame.previousElementSibling), responsive, 'the slot must still grow and shrink while Submit is open');
+  c.emit({ type: 'lift', on: false });
+  assert.equal(height(frame), responsive);
+});
+
+test('the submit frame fits the visible viewport with mobile browser bars and classic scrollbars', async () => {
+  const { c, frame } = await paper();
+  c.emit({ type: 'lift', on: true });
+  const last = (property) => [...frame.style.cssText.matchAll(new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+)`, 'g'))].at(-1)[1];
+  assert.equal(last('height'), '100dvh', 'browser bars reduce the height available for the sheet actions');
+  assert.equal(last('width'), '100%', 'the viewport containing block excludes the scrollbar gutter');
+});
+
+test('closing the submit sheet keeps a Look applied while it was open', async () => {
+  const { c, frame } = await paper();
+  // Reflect the colorScheme property in cssText as CSSStyleDeclaration does.
+  Object.defineProperty(frame.style, 'colorScheme', {
+    get() { return /color-scheme:\s*(dark|light)/.exec(this.cssText)?.[1]; },
+    set(value) { this.cssText = this.cssText.replace(/color-scheme:\s*(dark|light)/, `color-scheme:${value}`); },
+  });
+  c.emit({ type: 'lift', on: true });
+  c.doc.documentElement.setAttribute('data-gz-dark-theme', '');
+  c.mutate(c.doc.documentElement);
+  assert.equal(frame.style.colorScheme, 'dark');
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.colorScheme, 'dark', 'the restored frame must still agree with the current Look');
+});
+
+test('a transformed attempt panel cannot contain the lifted frame, including across a frame replacement', async () => {
+  const { c, frame, box } = await paper();
+  const parent = frame.parentElement;
+  parent.style.transform = 'translateY(96px)';
+  // The top layer uses the viewport as the containing block without reparenting the live iframe.
+  let shown = false;
+  frame.showPopover = () => { assert.equal(frame.getAttribute('popover'), 'manual'); shown = true; };
+  frame.hidePopover = () => { shown = false; };
+  c.emit({ type: 'lift', on: true });
+  assert.equal(frame.parentElement, parent);
+  assert.ok(shown);
+  const hold = frame.previousElementSibling;
+  frame.dispatchEvent({ type: 'error' });
+  const fresh = box.root.previousElementSibling;
+  assert.ok(!hold.isConnected && !frame.isConnected && fresh !== frame);
+  await c.boot(fresh);
+  c.emit({ type: 'ready' }, 1);
+  c.emit({ type: 'lift', on: true }, 1);
+  const nextHold = fresh.previousElementSibling;
+  c.emit({ type: 'lift', on: false }, 0);
+  assert.ok(nextHold.isConnected);
+  c.emit({ type: 'lift', on: false }, 1);
+  assert.ok(!nextHold.isConnected && !fresh.hasAttribute('popover'));
+});
+
+test('a browser without popovers can lift the original paper out of a transformed panel and hand it back', async () => {
+  const c = content({ fixture: 'attempt', writer: { full: true } });
+  c.ctx.HTMLDialogElement = c.ctx.Element;
+  await c.start();
+  const frame = c.doc.querySelector('iframe.gz-writer');
+  frame.closest('bb-assignment-attempt-authoring-panel').style.transform = 'translateY(96px)';
+  c.emit({ type: 'lift', on: true });
+  const dialog = frame.closest('dialog');
+  assert.ok(dialog?.open, 'the same iframe must be in the document top layer on older browsers too');
+  const hold = dialog.previousElementSibling;
+  assert.equal(hold.getAttribute('aria-hidden'), 'true', 'the placeholder stays outside the top layer');
+  c.emit({ type: 'lift', on: false });
+  assert.ok(!dialog.open && !hold.isConnected && frame.isConnected && c.ports.length === 1);
+  c.emit({ type: 'lift', on: true });
+  c.emit({ type: 'native' });
+  assert.ok(!dialog.isConnected && !frame.isConnected);
+});
+
+test('a lifted frame that goes takes its hold with it', async () => {
+  const { c, box, frame } = await paper();
+  c.emit({ type: 'lift', on: true });
+  const hold = frame.previousElementSibling;
+  c.emit({ type: 'native' });
+  assert.ok(!frame.isConnected && !hold.isConnected);
+  assert.ok(!box.root.hasAttribute('data-gz-writer'));
+});
+
+test('leaving Focus while Submit is open keeps the sheet over the footer', async () => {
+  const { c, frame } = await paper(), was = frame.style.cssText;
+  c.emit({ type: 'focus-mode', on: true });
+  c.emit({ type: 'lift', on: true });
+  c.emit({ type: 'focus-mode', on: false });
+  assert.match(frame.style.cssText, /position:\s*fixed/);
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.cssText, was);
+});
+
+test('Focus entered during a sheet restores the in-flow paper after both close', async () => {
+  const { c, frame } = await paper(), was = frame.style.cssText;
+  c.emit({ type: 'lift', on: true });
+  const hold = frame.previousElementSibling;
+  c.emit({ type: 'focus-mode', on: true });
+  c.emit({ type: 'lift', on: false });
+  assert.match(frame.style.cssText, /position:\s*fixed/);
+  c.emit({ type: 'focus-mode', on: false });
+  assert.equal(frame.style.cssText, was);
+  assert.ok(!hold.isConnected);
+});
+
+test('submitting in Focus gives the window back for the native confirmation', async () => {
+  const { c, frame } = await paper(), was = frame.style.cssText;
+  const s = require('../helpers/writer-submit-sheet.cjs')();
+  s.api.focus = (on) => c.emit({ type: 'focus-mode', on });
+  s.api.focus(true);
+  await s.open();
+  c.emit({ type: 'lift', on: true });
+  s.builds[0].resolve();
+  await s.flush();
+  s.click('.gs-primary');
+  await s.flush();
+  const { run } = s.messages.find((m) => m.type === 'submit:go');
+  s.handles['submit:done']({ run, ok: true });
+  await s.flush();
+  assert.ok(!s.ctx.GZ_WRITER_SUBMIT_SHEET.opened());
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.cssText, was, 'Ultra must receive the next confirmation click');
+});
+
+test('switching to compact with Submit open releases the window and honors the compact height', async () => {
+  const { c, frame } = await paper();
+  c.emit({ type: 'lift', on: true });
+  const hold = frame.previousElementSibling;
+  c.emit({ type: 'view', full: false, px: 280 });
+  assert.ok(!hold.isConnected, 'the full paper releases its place as soon as the view changes');
+  c.emit({ type: 'room', on: true });
+  c.emit({ type: 'lift', on: false });
+  assert.doesNotMatch(frame.style.cssText, /position:\s*fixed/);
+  assert.equal(height(frame), PAPER);
+  c.emit({ type: 'room', on: false });
+  assert.equal(height(frame), '280px');
+});
+
+test('an open sheet follows Full writer settings even when the sheet stays in the body', () => {
+  const source = require('node:fs').readFileSync(require.resolve('../../extension/writer/frame/writer-paper.js'), 'utf8');
+  const begin = source.indexOf('    // A sheet over the compact box'), end = source.indexOf('    await load();', begin);
+  const body = {}, html = { dataset: { view: 'full' } }, watches = [], messages = [];
+  let open = false;
+  const ctx = {
+    compact: false, boxEl: {}, host: { say: (m) => messages.push({ ...m }) },
+    document: { body, documentElement: html, querySelector: (selector) => open && selector.includes('.gs-layer') },
+    MutationObserver: class {
+      constructor(fn) { this.fn = fn; }
+      observe(target, options) { watches.push({ target, options, fn: this.fn }); }
+    },
+  };
+  require('node:vm').runInNewContext(source.slice(begin, end), ctx);
+  const mutate = (target, type) => {
+    for (const w of watches) {
+      if (w.target === target && w.options[type] && (type !== 'attributes' || !w.options.attributeFilter || w.options.attributeFilter.includes('data-view'))) w.fn([]);
+    }
+  };
+  open = true;
+  mutate(body, 'childList');
+  assert.deepEqual(messages.splice(0), [{ type: 'lift', on: true }]);
+  ctx.compact = true;
+  html.dataset.view = 'compact';
+  mutate(html, 'attributes');
+  assert.deepEqual(messages.splice(0), [{ type: 'room', on: true }, { type: 'lift', on: false }]);
+  ctx.compact = false;
+  html.dataset.view = 'full';
+  mutate(html, 'attributes');
+  assert.deepEqual(messages.splice(0), [{ type: 'room', on: false }, { type: 'lift', on: true }]);
+  open = false;
+  mutate(body, 'childList');
+  assert.deepEqual(messages.splice(0), [{ type: 'lift', on: false }]);
+
+  // writer-kinds mounts PDF, Slides and Sheets full-screen over a parked compact paper.
+  ctx.compact = true;
+  html.dataset.doc = 'pdf';
+  open = true;
+  mutate(body, 'childList');
+  assert.deepEqual(messages, [{ type: 'lift', on: true }], 'the active file viewer owns the sheet layout');
+});
+
 test('"Blackboard editor" from a paper gives the box back as it was, writing nothing', async () => {
   const { c, box, frame } = await paper();
   const before = box.editor.innerHTML;
