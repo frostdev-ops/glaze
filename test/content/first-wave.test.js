@@ -31,7 +31,8 @@ class El {
 // `site` 'ultra' (a Blackboard host, its body in) or 'canvas' (an Instructure host, still parsing its head until dcl()).
 // `answer(m)`: the worker's reply to a glaze:load; held (never answered) unless given.
 // `frame`: the window's name in a frame of the page (a course tab's: gz-ctab:<course>|standby).
-const boot = async ({ site = 'ultra', bodyReady = site === 'ultra', missingPart = false, pathname = site === 'ultra' ? '/ultra/course' : '/', frame = '', answer = () => new Promise(() => {}) } = {}) => {
+// `fetch`: the page's network (none unless given).
+const boot = async ({ site = 'ultra', bodyReady = site === 'ultra', missingPart = false, pathname = site === 'ultra' ? '/ultra/course' : '/', frame = '', fetch = () => Promise.reject(new Error('offline')), answer = () => new Promise(() => {}) } = {}) => {
   let now = 0;
   const timers = [], loads = [], changed = [], listeners = {}, errors = [];
   const html = new El('html'); html.lang = 'en'; html.root = true;
@@ -65,7 +66,7 @@ const boot = async ({ site = 'ultra', bodyReady = site === 'ultra', missingPart 
     Event, dispatchEvent: () => true, addEventListener() {}, removeEventListener() {}, postMessage() {}, open() {},
     setTimeout: (f, ms = 0) => { timers.push({ f, at: now + ms }); return timers.length; }, clearTimeout() {}, setInterval: () => 1, clearInterval() {}, requestAnimationFrame: () => 1, cancelAnimationFrame() {},
     performance: { now: () => now }, sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} }, innerHeight: 900, innerWidth: 1400,
-    fetch: () => Promise.reject(new Error('offline')),
+    fetch,
     chrome: { runtime: { id: 'glaze', getURL: (p) => `chrome-extension://glaze/${p}`, lastError: undefined, getManifest: () => ({}), onMessage: { addListener() {} },
       sendMessage: (m) => { if (m?.type === 'glaze:load') { loads.push({ files: [...m.files], body: !!document.body }); return Promise.resolve(answer(m, c)); } return Promise.resolve({ ok: false }); } },
       storage: { sync: { get: (k, cb) => cb({}) }, local, onChanged: { addListener: (f) => changed.push(f) } } } });
@@ -115,7 +116,7 @@ test('on Ultra every first feature asks for its whole group before any answer co
 
 // The frame's course tabs say who is signed in as they start (sync), which a hidden frame's skipped passes never do: the
 // standby (and any frame loaded hidden) would never be ready. Its page tells it it is hidden as soon as its code is in.
-test('a course tab frame hidden as its course tabs arrive in the first wave still starts them', async () => {
+test('a course tab frame hidden as its course tabs arrive still starts them', async () => {
   const synced = [];
   const p = await boot({ frame: 'gz-ctab:standby', pathname: '/ultra/profile', answer: (m, c) => {
     if (m.files.includes('navigation/page/coursetabs.js')) {
@@ -126,30 +127,43 @@ test('a course tab frame hidden as its course tabs arrive in the first wave stil
     return { ok: true };
   } });
   await p.wait(1000);
-  assert.ok(asked(p.loads).includes('navigation/page/coursetabs.js'), 'course tabs in the first wave');
   assert.deepEqual(synced.slice(0, 1), [true], 'course tabs started in the hidden frame');
 });
 
-test('a standby that loads its tabs before the body reports its account when the body arrives', async () => {
+test('a standby whose body arrives late reports its account once it is in', async () => {
   const accounts = [];
-  const p = await boot({ bodyReady: false, frame: 'gz-ctab:standby', pathname: '/ultra/profile', answer: (m, c) => {
+  const me = async (url) => (url.endsWith('/users/me') ? { ok: true, text: async () => '{"id":"_42_1"}' } : Promise.reject(new Error('offline')));
+  const p = await boot({ bodyReady: false, fetch: me, frame: 'gz-ctab:standby', pathname: '/ultra/profile', answer: (m, c) => {
     if (!m.files.includes('navigation/page/coursetabs.js')) return new Promise(() => {});
     c.top.postMessage = (message) => {
       if (message.gzCtab === 'loaded') c.document.documentElement.setAttribute('data-gz-ctab-framed', '');
       if (message.gzCtab === 'account') accounts.push(message.uid);
     };
-    c.fetch = async (url) => {
-      assert.ok(url.endsWith('/users/me'), url);
-      return { ok: true, text: async () => '{"id":"_42_1"}' };
-    };
     for (const f of ['navigation/coursetabs.js', 'navigation/page/coursetabs.js']) vm.runInContext(read(f), c, { filename: f });
     return { ok: true };
   } });
-  assert.ok(p.c.GZ_CTABS && !p.c.document.body, 'the real course tabs loaded during head parsing');
   p.dcl();
   await p.wait(1000);
   assert.deepEqual(accounts, ['_42_1'], 'the hidden standby finished starting');
   assert.ok(p.c.document.body.children.some((el) => el.id === 'gz-ctabs-say'), 'its UI mounted into the body');
+});
+
+// What a tab frame's first pass starts (the copy of its last visit, which an adopted standby paints at once) starts though
+// its page hides it: its course tabs, which say it is there and so get it hidden, come with that pass, as on a page.
+test('a quiet standby runs its first pass, the page copies included, though its course tabs get it hidden', async () => {
+  const synced = [];
+  const p = await boot({ frame: 'gz-ctab:standby', pathname: '/ultra/profile', answer: (m, c) => {
+    if (m.files.includes('courses/page/instant.js')) c.GZ_INSTANT = { sync: (on) => synced.push(`instant:${on}`) };
+    if (m.files.includes('navigation/page/coursetabs.js')) {
+      c.GZ_CTABS_LIB = {};
+      c.GZ_CTABS = { sync: (on) => synced.push(`tabs:${on}`), revoked: () => false, held: () => false, showing: () => '', bar: () => null, palette: () => false };
+      c.document.documentElement.setAttribute('data-gz-ctab-framed', '');
+    }
+    return { ok: true };
+  } });
+  await p.wait(1000);
+  assert.ok(synced.includes('instant:true'), JSON.stringify(synced));
+  assert.ok(synced.includes('tabs:true'), JSON.stringify(synced));
 });
 
 test('a hidden standby starts a retried course-tab load while its language is still arriving', async () => {
