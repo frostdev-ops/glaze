@@ -120,6 +120,14 @@ const until = async (f, what, timeout = 15000) => {
     });
     const kept = async (key, after = 0) => (await copies()).some(([k, at]) => k === key && at > after);
     const key = (uid, kind, cid) => `ultraCopy:${ORIGIN}/${uid}/${kind}${cid ? `/${cid}` : ''}`;
+    const copiesGone = (origin = '') => opts.evaluate(async (prefix) => {
+      for (const store of [chrome.storage.local, chrome.storage.session]) {
+        if (!store) continue;
+        const keys = store.getKeys ? await store.getKeys() : Object.keys(await store.get(null));
+        if (keys.some((k) => k.startsWith(prefix))) return false;
+      }
+      return true;
+    }, origin ? `ultraCopy:${origin}/` : 'ultraCopy:');
 
     // A visit: Glaze styles the page; with a copy expected, it shows before Ultra's view; then Ultra's view goes in.
     const visit = async (kind, { expect, cid = '' }) => {
@@ -288,11 +296,11 @@ const until = async (f, what, timeout = 15000) => {
 
     // ---- the switch off: what's kept goes, nothing shows or is kept ----
     await opts.evaluate(async () => { const { enhance } = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...enhance, instant: false } }); });
-    await until(async () => (await copies()).length === 0, 'copies dropped with the switch off');
+    await until(() => copiesGone(), 'copies dropped with the switch off');
     check(true, 'the switch off drops every copy');
     const off = await visit('grades', { expect: false });
     await off.page.evaluate(() => new Promise((r) => requestIdleCallback(() => requestIdleCallback(r))));
-    check(!off.v.before.copy && off.v.copyAt == null && (await copies()).length === 0, 'the switch off shows and keeps nothing');
+    check(!off.v.before.copy && off.v.copyAt == null && await copiesGone(), 'the switch off shows and keeps nothing');
     await off.page.close();
     await opts.evaluate(async () => { const { enhance } = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...enhance, instant: true } }); });
 
@@ -300,7 +308,7 @@ const until = async (f, what, timeout = 15000) => {
     const again = await visit('courses', { expect: false });
     await until(() => kept(key(who, 'courses')), 'kept before signing out');
     await again.page.evaluate(() => document.getElementById('signout').click());
-    await until(async () => (await copies()).length === 0, 'copies dropped on sign-out');
+    await until(() => copiesGone(ORIGIN), 'copies dropped on sign-out');
     check(true, 'signing out drops this site\'s copies');
     await again.page.close();
     evidence.meAsked = meAsked.length;
