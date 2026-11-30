@@ -278,6 +278,23 @@ test('a waiting port delivers messages and disconnect in order with other queued
   assert.deepEqual([...p.ctx.seen], ['loaded', 'connect', 'first', 'storage', 'second', 'gone']);
 });
 
+test('an already connected port respects a later storage event waiting on a cold group', async () => {
+  const p = gatePage(`chrome.runtime.onConnect.addListener((port) => {
+    seen.push('connect');
+    port.onMessage.addListener((m) => seen.push(m));
+    port.onDisconnect.addListener(() => seen.push('gone'));
+  });
+  chrome.storage.onChanged.addListener(() => seen.push('storage'));`);
+  const c = p.connect('fast');
+  c.post('first');
+  assert.deepEqual([...p.ctx.seen], ['connect', 'first']);
+  p.fire('storage.onChanged', { k: { newValue: false } }, 'local');
+  c.post('second');
+  c.disconnect();
+  await p.send({ type: 'glaze:fast' });
+  assert.deepEqual([...p.ctx.seen], ['connect', 'first', 'loaded', 'storage', 'second', 'gone']);
+});
+
 test('start-up and install wait for every gated group', async () => {
   const p = gatePage(`chrome.runtime.onStartup.addListener(() => { seen.push('startup:' + globalThis.SLOW); });`);
   p.fire('runtime.onStartup');
