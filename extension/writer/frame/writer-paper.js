@@ -771,7 +771,8 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // An empty Quill box already supplies the template's one empty paragraph.
     const initialBody = view.state.doc.content.content.map((n) => n.toJSON());
     // Once a write is attempted, only the page can verify what its native editor accepted.
-    let inUltra = host.projectionPending ? null : project(view.state.doc)?.html ?? null;
+    const openingProjection = host.projectionPending ? null : project(view.state.doc)?.html ?? null;
+    let inUltra = openingProjection;
     const recoveryScope = host.key || ctx.recovery || 'paper', keySlot = `gz-paper-key:${recoveryScope}`;
     // The tab's copy of a paper's unsaved edits, by the paper's key: the next frame on any page of it finds them.
     const slotOf = (k) => `gz-paper-pending:${k}`;
@@ -1959,7 +1960,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         else tell('error', !saved ? (action === 'save' ? notSaved() : t('The paper could not be saved. Nothing was submitted.')) : t('The attempt page changed. Nothing was submitted.'));
       }
       if (p) inUltra = null;
-      host.say?.({ type: 'compact:flushed', request, ok: !!p, ...(p || { reason: saying === 'long' ? 'long' : 'save' }) });
+      host.say?.({ type: 'compact:flushed', request, ok: !!p, ...(p || { reason: saying === 'long' ? 'long' : 'save' }), ...(p && p.html === openingProjection && { matchesOpening: true }) });
     };
     const setView = async (full, { save: persist = false, from = null } = {}) => {
       if (parked) return;

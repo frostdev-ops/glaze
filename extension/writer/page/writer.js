@@ -277,6 +277,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     const native = A().read(ed);
     if (!box.recovered || A().HOLD && !box.owns && !box.snapshot) { box.latest = native.html; box.delta = null; }
     else if (box.mode === 'paper' && native.html !== box.nativeHTML) box.unsynced = true;
+    if (box.mode === 'paper') box.openingHTML = box.unsynced ? null : native.html;
     box.nativeHTML = native.html;
     box.ready = box.owns = true;
     const selection = typing && box.mode === 'compose' && !box.recovered ? A().selection?.(box, main) : null;
@@ -357,7 +358,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
         if (m.ok === true) {
           const b = flushButton(box, f);
           if (box.full || !sameBox(box) || !b) why = 'page';
-          else if (typeof m.html !== 'string' || !Array.isArray(m.delta) || !sync(box, m.html, m.delta)) why = 'text';
+          else if (typeof m.html !== 'string' || !Array.isArray(m.delta) || !sync(box, m.html, m.delta, m.matchesOpening === true)) why = 'text';
           else on = true;
         }
       } finally { if (on) { f.waiting = true; turnOn(box, f, Date.now()); } else endFlush(box, why); }
@@ -408,8 +409,12 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   // An explicit body keeps fragment-leading whitespace and head-like elements in the text being verified.
   const sameText = (native, h) => new DOMParser().parseFromString('<body>' + h, 'text/html').body.textContent === native.text;
   // h: what the frame shows; d: its Quill ops, or null when it came from Ultra's editor (which then already holds it).
-  const sync = (box, h, d = h === box.latest ? box.delta : null) => {
+  const sync = (box, h, d = h === box.latest ? box.delta : null, matchesOpening = false) => {
     if (!sameBox(box)) { box.latest = h; box.delta = d; box.unsynced = true; return false; }
+    if (matchesOpening && !box.unsynced) {
+      const native = A().read(box.editor);
+      if (native.html === box.openingHTML) return adopt(box, native);
+    }
     if (h !== box.latest) { box.posted = false; box.sending = false; clearTimeout(box.retry); box.retry = null; }
     if (!box.unsynced && h === box.latest) { const was = A().read(box.editor); if (box.nativeHTML === was.html && sameText(was, h)) return true; }
     box.latest = h;
@@ -421,8 +426,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     return ok;
   };
   // The site's editor as it is, taken as the box's document.
-  const adopt = (box) => {
-    const native = A().read(box.editor);
+  const adopt = (box, native = A().read(box.editor)) => {
     if (native.html !== box.latest) { box.posted = false; box.sending = false; clearTimeout(box.retry); box.retry = null; }
     box.latest = box.nativeHTML = native.html;
     box.delta = null;
