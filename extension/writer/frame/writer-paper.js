@@ -927,8 +927,11 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     const setDoc = (json, fresh = false) => {
       const doc = S.paper.nodeFromJSON(json);
       formatIssues = []; picked = null;
-      if (fresh) view.updateState(PM.state.EditorState.create({ doc, plugins: view.state.plugins }));
-      else {
+      if (fresh) {
+        view.updateState(PM.state.EditorState.create({ doc, plugins: view.state.plugins }));
+        // The new state recreates the plugin views, so the document watcher receives no update.
+        projectSoon();
+      } else {
         const tr = view.state.tr.replaceWith(0, view.state.doc.content.size, doc.content);
         for (const [name, value] of Object.entries(doc.attrs)) tr.setDocAttribute(name, value);
         view.dispatch(PM.history.closeHistory(tr).scrollIntoView());

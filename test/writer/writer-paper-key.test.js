@@ -52,7 +52,7 @@ const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = []
     format: ST.FORMATS.mla9, paper: null, keep: false, presets: [], zoom: 'fit', formatIssues: [], picked: null,
     t: (k) => k, state: { textContent: '' }, title: {}, due: {},
     restyleCSS() {}, counts() {}, setZoom() {}, PG: { relayout() {} }, runChecks() {}, runChecksSoon() {}, outlineDraw() {}, outlineAI: { stop() {} }, sourcesPanel: null,
-    own: false, titleIn: null, URLSearchParams, location: { search: '' }, compact: false, ...extra,
+    own: false, titleIn: null, URLSearchParams, location: { search: '' }, compact: false, projectSoon() {}, ...extra,
   });
   // mounted(): mount()'s last steps after load(), the paper loaded and its projection due.
   vm.runInContext(`${BLOCKS}\n${views ? `${VIEWS}\nglobalThis.__mounted = () => { loaded = true; projectSoon(); }; globalThis.__projectSoon = () => projectSoon();` : ''}\nglobalThis.__ = { load, changed, save, restore, key: () => key, keep: () => keep, edits: () => edits, format: () => format, dirty: () => dirty, fromDocs: typeof fromDocs === 'function' ? fromDocs : null, notSaved: typeof notSaved === 'function' ? notSaved : null };`, sandbox);
