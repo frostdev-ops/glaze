@@ -101,6 +101,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
       if (req.method() !== 'GET' || u.origin !== site) return r.abort();
       if (u.pathname === '/gz-check/quill.js') return r.fulfill({ contentType: 'text/javascript', body: quill });
       if (u.pathname === '/gz-check/harness.js') return r.fulfill({ contentType: 'text/javascript', body: HARNESS });
+      if (u.pathname === '/ultra/uiv4001.0.0-rel.37_abc/app.css') return r.fulfill({ contentType: 'text/css', body: '.course-content-container{min-height:100vh}\n.panel-wrap{overscroll-behavior:contain}' });
       if (req.isNavigationRequest() && u.pathname === STREAM) return r.fulfill({ contentType: 'text/html', body: fixture('ultra-course.html').replaceAll('https://cdn.school.test/', '/') });
       const page = { [ATTEMPT]: 'ultra-writer-attempt.html', [OUTLINE]: 'ultra-writer-attempt.html', [TEST]: 'ultra-writer-test.html' }[u.pathname];
       if (req.isNavigationRequest() && page) return r.fulfill({ contentType: 'text/html', body: fixture(page).replace('<head>', '<head><base href="/ultra/">').replace('</body>', '<script src="/gz-check/quill.js"></script><script src="/gz-check/harness.js"></script></body>') });
@@ -1197,11 +1198,15 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
         const err = await wfr.evaluate(() => document.querySelector('.gs-err')?.textContent || '').catch(() => '');
         return ultra.confirm || err ? { ...ultra, err } : null;
       }, 'the course tab\'s Submit settled', 120000);
-      const sent = await permits(), framed = await worker.evaluate((a) => [...aiAttempts.values()].filter((v) => v.frameId > 0 && v.kind === 'assignment' && new URL(v.page).pathname === a).length, ATTEMPT);
-      console.log(JSON.stringify({ ctab: { ...outcome, ms: Date.now() - t0, permits: sent, framed } }));
+      const framed = await worker.evaluate((a) => [...aiAttempts.values()].filter((v) => v.frameId > 0 && v.kind === 'assignment' && new URL(v.page).pathname === a).length, ATTEMPT);
+      console.log(JSON.stringify({ ctab: { ...outcome, ms: Date.now() - t0, framed } }));
       check(outcome.confirm && !outcome.err && outcome.uploads === 1 && outcome.clicks.join() === 'assignment.attempt.authoring.footer.submit' && framed === 1,
         `in a course tab's frame (its sender the outline it loaded at) the sheet's Submit attaches the .docx and presses Ultra's Submit once (${Date.now() - t0} ms)`);
-      check(sent.length === 1 && sent[0].sent?.length === 1 && !sent[0].run && await p.evaluate(() => !document.querySelector('iframe[name="gz-ctab:_101_1"]').getAttributeNames().some((n) => n.startsWith('data-gz-seat-'))),
+      const sent = await until(async () => {
+        const rows = await permits();
+        return rows.some((row) => row.sent?.length) && rows;
+      }, 'the course tab dispatch recorded in storage');
+      check(sent.length === 1 && sent[0].sent.length === 1 && !sent[0].run && await p.evaluate(() => !document.querySelector('iframe[name="gz-ctab:_101_1"]').getAttributeNames().some((n) => n.startsWith('data-gz-seat-'))),
         'the worker recorded that dispatch, fencing the attempt, and left no mark on the course tab');
       await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:'))); });
       await p.evaluate((src) => {

@@ -2976,7 +2976,7 @@ const aiEnv = () => ({
 // glaze:papers) names it with aiFrameHost(writer frame's sender, the sender that asked for the pass); a writer frame no claim
 // named may not ask. Both
 // are kept in storage.session too, so a stopped worker remembers them.
-const AI_ATTEMPT = /^\/ultra\/courses\/_\d+_\d+\/assessment\/_\d+_\d+\/attempt\/(?:create|_\d+_\d+)\/?$/;
+const AI_ATTEMPT = /^\/ultra\/courses\/(_\d+_\d+)\/assessment\/_\d+_\d+\/attempt\/(?:create|_\d+_\d+)\/?$/;
 const AI_WRITER = ['completion', 'writing'];
 const AI_FRAMES = ['/writer.html', '/papers.html']; // Writer's frame, and Documents as a page of an LMS tab (glaze:papers)
 const aiAttempts = new Map(); // `${tab id}|${document id}` → { page, kind, frameId, documentId }
@@ -3071,14 +3071,20 @@ const aiRestore = async () => {
   }
   return restored;
 };
-const aiAttempt = async (tabId, documentId, page, live = true) => {
+const aiAttempt = async (tabId, { frameId, documentId }, page, live = true) => {
   await aiKept();
   const key = aiAttemptKey(tabId, documentId), kept = aiAttempts.get(key);
-  if (kept && kept.page !== aiPage(page)) {
+  if (!kept || kept.frameId !== frameId) return null;
+  if (kept.page !== aiPage(page)) {
     if (live) { aiAttempts.delete(key); aiReports.delete(key); aiKeep(); }
     return null;
   }
-  return kept?.kind || null;
+  // A held frame may return to standby without replacing its document. Check its seat again at use.
+  if (live && kept.kind === 'assignment' && frameId > 0) {
+    const frame = await ctabFrame(tabId, frameId, documentId, new URL(page));
+    if (frame?.result?.attemptKind !== 'assignment' || aiAttempts.get(key) !== kept) return null;
+  }
+  return kept.kind;
 };
 // Child navigations have no tabs.onUpdated event. A new document in a frame retires the earlier document's evidence;
 // every use still scripts the pinned document and compares its live page, so a frame id or SPA history cannot inherit it.
@@ -3166,12 +3172,17 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
         await aiKept();
         if (!current() || aiReports.get(key) !== report) return false;
         aiKeep();
-        if ((await chrome.storage.sync.get('enabled')).enabled === false || !await lmsPage(s)) return false;
-        const [tab, frames] = await Promise.all([chrome.tabs.get(s.tab.id), chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage })]);
-        const live = frames?.[0];
-        if (live?.documentId !== s.documentId || live?.frameId !== s.frameId || aiPage(live?.result?.href) !== aiPage(u.href)
-          || live?.result?.origin !== u.origin || (s.origin !== undefined && s.origin !== u.origin) || !await aiLmsFrame(tab, live, s.frameId)
-          || (s.frameId !== 0 && !await ctabFrame(s)) || !current() || aiReports.get(key) !== report) return false;
+        if ((s.origin !== undefined && s.origin !== u.origin) || (await chrome.storage.sync.get('enabled')).enabled === false || !await lmsPage(s)) return false;
+        if (s.frameId > 0) {
+          const live = await ctabFrame(s.tab.id, s.frameId, s.documentId, u);
+          if (!live || (m.kind === 'assignment' && live.result.attemptKind !== 'assignment')) return false;
+        } else {
+          const [tab, frames] = await Promise.all([chrome.tabs.get(s.tab.id), chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage })]);
+          const live = frames?.[0];
+          if (live?.documentId !== s.documentId || live?.frameId !== 0 || aiPage(live?.result?.href) !== aiPage(u.href)
+            || live?.result?.origin !== u.origin || !await aiLmsFrame(tab, live, 0)) return false;
+        }
+        if (!current() || aiReports.get(key) !== report) return false;
         aiRetire(s.tab.id, s.frameId, s.documentId);
         aiAttempts.set(key, { ...at, kind: m.kind });
         return await aiKeep() && current() && aiReports.get(key) === report;
@@ -3186,44 +3197,36 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   return true;
 });
 // A frame's address and every address above it, read in its own document (aiSender's content-script check too).
-const aiFramePage = () => {
+const aiFramePage = (course) => {
   try {
+    if (course && (window === window.top || window.parent !== window.top || window.frameElement?.name !== `gz-ctab:${course}`)) return null;
     const ancestors = [];
     for (let frame = window; frame !== frame.top;) { frame = frame.parent; ancestors.push(frame.location.href); }
-    return { href: location.href, origin: globalThis.origin || location.origin, ancestors, attemptKind: globalThis.GZ_WRITER_ULTRA?.pageKind?.(document) || '' };
+    return { href: location.href, origin: globalThis.origin || location.origin, ancestors, ...(course && { doc: globalThis.__gzDoc }), attemptKind: globalThis.GZ_WRITER_ULTRA?.pageKind?.(document) || '' };
   } catch { return null; }
 };
-// A course tab (navigation/page/coursetabs.js) runs an attempt opened from the outline in a frame of the tab's page. A frame
-// counts as one only when Glaze made it: the frame's document marks the element holding it (its frameElement, which a frame
-// on another site never reaches, nor one inside another frame as the page's child), and the page's own Glaze, in its world
-// where the page's scripts can't reach, holds that element (GZ_CTABS.seat), on an approved Ultra page with Glaze on. Read
-// in the sender's document by its documentId (required: a frame id alone can hold another document by now).
-const ctabMark = (mark) => {
+// Read the owning page's course frames first, then read the sending document by its browser id.
+const ctabOwner = (course) => ({
+  ids: globalThis.GZ_CTX?.on?.() === true ? globalThis.GZ_CTABS?.seat?.(course) : [],
+  href: location.href, origin: globalThis.origin || location.origin,
+});
+const ctabFrame = async (tabId, frameId, documentId, url) => {
   try {
-    const el = window.frameElement;
-    if (window === window.top || window.parent !== window.top || el?.localName !== 'iframe') return null;
-    el.setAttribute(`data-gz-seat-${mark}`, '');
-    return { origin: globalThis.origin || location.origin };
+    const course = AI_ATTEMPT.exec(decodeURIComponent(url.pathname))?.[1];
+    if (!course || !(frameId > 0) || !documentId) return null;
+    const [top] = await chrome.scripting.executeScript({ target: { tabId, frameIds: [0] }, func: ctabOwner, args: [course] });
+    const owner = top?.result;
+    if (top?.frameId !== 0 || !Array.isArray(owner?.ids) || !owner.ids.length || owner.origin !== url.origin) return null;
+    const parent = new URL(owner.href);
+    if (parent.origin !== url.origin || modQuiet(decodeURIComponent(parent.pathname))
+      || !await fromUltra({ id: chrome.runtime.id, tab: { id: tabId }, frameId: 0, url: parent.href })) return null;
+    const [live] = await chrome.scripting.executeScript({ target: { tabId, documentIds: [documentId] }, func: aiFramePage, args: [course] });
+    const page = live?.result;
+    if (live?.frameId !== frameId || live.documentId !== documentId || page?.origin !== url.origin || aiPage(page.href) !== aiPage(url.href)
+      || page.ancestors?.length !== 1 || aiPage(page.ancestors[0]) !== aiPage(parent.href)
+      || !(owner.ids.includes(frameId) || (typeof page.doc === 'string' && owner.ids.includes(page.doc)))) return null;
+    return live;
   } catch { return null; }
-};
-const ctabOwner = (mark) => {
-  try {
-    const cid = globalThis.GZ_CTX?.on?.() === true ? globalThis.GZ_CTABS?.seat?.(mark) : '';
-    if (!cid) for (const e of document.querySelectorAll(`[data-gz-seat-${mark}]`)) e.removeAttribute(`data-gz-seat-${mark}`);
-    return { cid: typeof cid === 'string' ? cid : '', href: location.href, origin: globalThis.origin || location.origin };
-  } catch { return null; }
-};
-const ctabFrame = async (s) => {
-  if (s.id !== chrome.runtime.id || !(s.frameId > 0) || !Number.isInteger(s.tab?.id) || typeof s.documentId !== 'string' || !s.documentId) return false;
-  const mark = crypto.randomUUID().replace(/-/g, '');
-  try {
-    const [own] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: ctabMark, args: [mark] });
-    if (own?.documentId !== s.documentId || own.frameId !== s.frameId || typeof own.result?.origin !== 'string') return false;
-    const [top] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, frameIds: [0] }, func: ctabOwner, args: [mark] });
-    const r = top?.result;
-    if (top?.frameId !== 0 || !/^_\d+_\d+$/.test(r?.cid || '') || r.origin !== own.result.origin || new URL(r.href).origin !== r.origin) return false;
-    return !!await fromUltra({ id: chrome.runtime.id, tab: s.tab, frameId: 0, url: r.href });
-  } catch { return false; }
 };
 // The LMS document's own page may be an attempt. Every ancestor must be a same-origin LMS page outside a quiet route.
 const aiLmsFrame = async (tab, live, frameId) => {
@@ -3262,7 +3265,7 @@ const aiWriter = (s, { op, feature } = {}) => aiDuring(s.tab.id, async () => {
   if (!AI_ATTEMPT.test(path)) return false;
   if (op === 'cancel') return current();
   if (!AI_WRITER.includes(feature)) return false;
-  const assignment = host.documentId && await aiAttempt(tab.id, host.documentId, page.href) === 'assignment' && page.attemptKind === 'assignment';
+  const assignment = host.documentId && await aiAttempt(tab.id, host, page.href) === 'assignment' && page.attemptKind === 'assignment';
   return current() && (assignment || 'attempt');
 });
 // Submit messages can outlive the route that sent them. Only a new claim or review needs live admission: from the tab's page,
@@ -3270,11 +3273,12 @@ const aiWriter = (s, { op, feature } = {}) => aiDuring(s.tab.id, async () => {
 const aiSubmitAssignment = (s, url) => aiDuring(s.tab.id, async () => {
   if (!s.documentId) return false;
   await aiKept();
-  const [live] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage });
-  return live?.frameId === s.frameId && live.documentId === s.documentId && live.result?.attemptKind === 'assignment'
-    && live.result.origin === url.origin && aiPage(live.result.href) === aiPage(url.href)
-    && (s.frameId === 0 || await ctabFrame(s))
-    && await aiAttempt(s.tab.id, s.documentId, url.href) === 'assignment';
+  if (s.frameId === 0) {
+    const [live] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage });
+    if (live?.frameId !== 0 || live.documentId !== s.documentId || live.result?.attemptKind !== 'assignment'
+      || live.result.origin !== url.origin || aiPage(live.result.href) !== aiPage(url.href)) return false;
+  }
+  return await aiAttempt(s.tab.id, s, url.href) === 'assignment';
 });
 const aiSender = async (s, what = {}) => {
   if (s.id !== chrome.runtime.id) return false;
@@ -3296,7 +3300,7 @@ const aiLmsSender = async (s, what) => {
     const path = decodeURIComponent(u.pathname), topPath = decodeURIComponent(parent.pathname);
     const assignment = what.feature === 'ask' && AI_ATTEMPT.test(path) && !!sender.documentId
       && (sender.attemptKind === undefined || sender.attemptKind === 'assignment')
-      && await aiAttempt(sender.tab.id, sender.documentId, u.href, live) === 'assignment';
+      && await aiAttempt(sender.tab.id, sender, u.href, live) === 'assignment';
     return (!modQuiet(path) || assignment) && (!modQuiet(topPath) || (assignment && aiPage(parent.href) === aiPage(u.href)));
   };
   if (!await safe(s, s.tab.url, false)) return false;
@@ -3471,7 +3475,7 @@ const aiVisualScope = async (s) => {
   } })]);
   const live = frames?.[0], page = live?.result, current = aiHosts.get(`${s.tab.id}|${s.frameId}`);
   if (!page || !host.documentId || live?.documentId !== host.documentId || current !== host || !await aiLmsFrame(tab, live, host.frameId)
-    || await aiAttempt(s.tab.id, host.documentId, page.href) !== 'assignment') return null;
+    || await aiAttempt(s.tab.id, host, page.href) !== 'assignment') return null;
   return { school: page.school, account: page.account, assignment: page.assignment };
 };
 // Background updates of Rime (ai/local/updates.js, docs/ai-harness.md "Model updates"): a daily alarm and one a few minutes

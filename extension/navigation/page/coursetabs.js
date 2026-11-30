@@ -2658,14 +2658,21 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       return true;
     },
   };
-  // The worker's proof that a frame is one of these course tabs (background/background.js ctabFrame): the frame's document has
-  // marked the element holding it, and only an element this page made and still holds answers, with its course. The mark goes.
-  const seat = (mark) => {
-    if (framed || typeof mark !== 'string' || !/^[a-f0-9]{32}$/.test(mark)) return '';
-    const name = `data-gz-seat-${mark}`;
-    const el = [...frames.values(), ...[...spare.values()].flat(), ...next.values()].map((f) => f?.el).find((e) => e?.hasAttribute(name));
-    for (const e of document.querySelectorAll(`[${name}]`)) e.removeAttribute(name);
-    return el?.isConnected && !!host?.contains(el) && /^gz-ctab:_\d+_\d+$/.test(el.name) ? el.name.slice(8) : '';
+  // Only the frames this page still holds for this course. Where the runtime can't name a frame,
+  // content.js's document id is readable on the same-origin window in Glaze's isolated world.
+  const seat = (cid) => {
+    const ids = [];
+    if (!on || framed || !L.validId(cid, 'ultra')) return ids;
+    for (const f of [frames.get(cid), ...(spare.get(cid) || []), next.get(cid)]) {
+      const el = f?.el;
+      if (!el?.isConnected || el.parentElement !== host || el.name !== `gz-ctab:${cid}`) continue;
+      try {
+        const win = el.contentWindow;
+        const id = typeof chrome.runtime.getFrameId === 'function' ? chrome.runtime.getFrameId(win) : win.__gzDoc;
+        if ((Number.isInteger(id) && id > 0) || (typeof id === 'string' && id)) ids.push(id);
+      } catch { /* a frame that has left the site */ }
+    }
+    return ids;
   };
   return { sync, held, petSurface, bar, visible, palette, sidebar: askSidebar, timer: askTimer, drawer, seat, showing: () => showing, frames: () => frames.size, revoked: () => signedOut, snapshots: () => snaps.size };
 })();
