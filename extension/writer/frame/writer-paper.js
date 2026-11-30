@@ -764,14 +764,20 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     const outlineScope = () => { const verified = PA.local(key) ? key : PA.keyOf(ctx.paper || paper || {}); return verified === key ? verified : ''; };
     // A new paper: the format's opening and list page around what Ultra's box held; in the compact box that alone (the
     // pages' checks offer the opening).
-    const newPaper = () => F.template(compact ? ST.FORMATS.plain : format, values(), initialBody);
+    const newPaper = () => F.template(compact ? ST.FORMATS.plain : format, values(), openingDoc.content.toJSON());
     const values = () => ({ name: ctx.user?.name || '', instructor: ctx.instructor || '', course: ctx.course?.name || '', date: ST.dateText(format), dueDate: Number.isFinite(Date.parse(ctx.assignment?.due || paper?.due)) ? ST.dateText(format, new Date(ctx.assignment?.due || paper.due)) : '', title: ctx.assignment?.title || '' });
     // failing: autosaves refused in a row (storage full or unavailable): each tries again later, longer each time.
     let saveTimer = 0, dirty = false, edits = 0, initializing = true, sessionSafe = false, failing = 0, parked = null; // parked: another kind's viewer holds the record (hand)
     // An empty Quill box already supplies the template's one empty paragraph.
-    const initialBody = view.state.doc.content.content.map((n) => n.toJSON());
+    const openingDoc = view.state.doc;
     // A recovered frame can receive buffered HTML that never reached the native editor.
-    const openingProjection = host.projectionPending ? null : project(view.state.doc)?.html ?? null;
+    let openingHTML;
+    const matchesOpening = (doc, html) => {
+      if (host.projectionPending) return false;
+      if (doc.content.eq(openingDoc.content)) return true;
+      if (openingHTML === undefined) openingHTML = project(openingDoc)?.html ?? null;
+      return html === openingHTML;
+    };
     const recoveryScope = host.key || ctx.recovery || 'paper', keySlot = `gz-paper-key:${recoveryScope}`;
     // The tab's copy of a paper's unsaved edits, by the paper's key: the next frame on any page of it finds them.
     const slotOf = (k) => `gz-paper-pending:${k}`;
@@ -1915,8 +1921,8 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (!compact || !loaded || holding || flushing || parked) return;
         const p = project(view.state.doc);
         if (!p) { if (saying !== 'long') tooLong(); return; }
-        const matchesOpening = p.html === openingProjection;
-        if (!onOpen || !matchesOpening) host.say({ type: 'change', ...p, matchesOpening });
+        const same = matchesOpening(view.state.doc, p.html);
+        if (!onOpen || !same) host.say({ type: 'change', ...p, matchesOpening: same });
         if (saying) tell('');
       });
     };
@@ -1956,7 +1962,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (saved && same) { tooLong(); offer(); }
         else tell('error', !saved ? (action === 'save' ? notSaved() : t('The paper could not be saved. Nothing was submitted.')) : t('The attempt page changed. Nothing was submitted.'));
       }
-      host.say?.({ type: 'compact:flushed', request, ok: !!p, ...(p || { reason: saying === 'long' ? 'long' : 'save' }), ...(p && p.html === openingProjection && { matchesOpening: true }) });
+      host.say?.({ type: 'compact:flushed', request, ok: !!p, ...(p || { reason: saying === 'long' ? 'long' : 'save' }), ...(p && matchesOpening(doc, p.html) && { matchesOpening: true }) });
     };
     const setView = async (full, { save: persist = false, from = null } = {}) => {
       if (parked) return;
