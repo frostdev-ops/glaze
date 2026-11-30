@@ -13,9 +13,10 @@ const ROUTES = require('../../extension/background/lazy-routes.js');
 
 const SHIM = 'background/event-page.js', WORKER = 'background/background.js';
 const HEAD = ['background/lazy-routes.js', 'core/i18n.js', SHIM];
-// Stages 3 and 4 (AI, agents, documents, Drive, sharing, planner, mods, media) leave the list only once the Safari rig shows
-// the shim's gate holds there; until then the page loads them as before and only stages 1–2 wait for a hook.
-const DEFER_GATED_GROUPS = false;
+// Stages 3 and 4 (AI, agents, documents, Drive, sharing, planner, mods, media) leave the list too: the shim's gate holds
+// each event a wake brings until the groups its route names have loaded. Off, the page loads them all and only stages 1–2
+// wait for a hook.
+const DEFER_GATED_GROUPS = true;
 // The scripts the worker names in its importScripts calls, as paths from the package root.
 const imports = (source) => [...String(source).matchAll(/importScripts\(([^)]*)\)/g)]
   .flatMap(([, args]) => [...args.matchAll(/'([^']+)'/g)].map(([, f]) => path.posix.join('background', f)));

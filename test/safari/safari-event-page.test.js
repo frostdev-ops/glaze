@@ -35,11 +35,16 @@ test('Safari\'s background is a non-persistent event page of the shim, every imp
   assert.equal(new Set(background.scripts).size, background.scripts.length, 'each script once');
   const top = E.imports(source), later = E.deferred(source);
   assert.ok(top.length > 20 && top.every((f) => background.scripts.includes(f) !== later.has(f)), 'every script the worker imports but a deferred group\'s');
-  for (const f of ['courses/download.js', 'pearson/embed.js', 'writer/drafts.js', 'documents/doc-files.js']) assert.ok(background.scripts.includes(f), f);
+  for (const f of ['courses/download.js', 'pearson/embed.js']) assert.ok(background.scripts.includes(f), f);
+  for (const f of ['writer/drafts.js', 'documents/doc-files.js']) assert.ok(later.has(f) && !background.scripts.includes(f), `${f} loads with its routed group`);
   for (const f of ['i18n/pt-BR.js', 'i18n/de.js']) assert.ok(!background.scripts.includes(f), f);
   for (const f of background.scripts) {
     assert.ok(fs.existsSync(path.join(root, f)), `${f} is a background script but isn't in the extension`);
     assert.ok(!dropped(f), `${f} is a background script but Safari drops it`);
+  }
+  for (const f of later) {
+    assert.ok(fs.existsSync(path.join(root, f)), `${f} loads with a routed group but isn't in the extension`);
+    assert.ok(!dropped(f), `${f} loads with a routed group but Safari drops it`);
   }
 });
 

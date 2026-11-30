@@ -34,7 +34,7 @@ test('a German conflict copy is titled in German', async () => {
 });
 
 test('cold Notes and Drive copies use the UI language at the time of the conflict', async () => {
-  const p = eventPage({ lang: 'de-DE' });
+  const p = eventPage({ lang: 'de-DE', gated: false });
   p.eval('sessions(); GZ_DRIVE_SYNC.create = (env) => env;');
   const copy = () => p.eval("GZ_SHARING.ADAPTERS.collection.copyOf({ title: 'Essay' }, 'html', '<p>draft</p>')");
   const drive = p.eval('openDriveSync()');
@@ -50,7 +50,7 @@ test('cold Notes and Drive copies use the UI language at the time of the conflic
 });
 
 test('a Rime wake in the page\'s language is worded in it, its catalogue loaded first', async () => {
-  const p = eventPage({ lang: 'en-US' });
+  const p = eventPage({ lang: 'en-US', gated: false });
   await settle();
   const env = { on: async () => true, now: () => Date.UTC(2026, 10, 1), local: p.areas.local, alarms: { create() {}, clear() {} } };
   p.ctx.env = env;
@@ -60,7 +60,7 @@ test('a Rime wake in the page\'s language is worded in it, its catalogue loaded 
 });
 
 test('creating, listing and cancelling a time reminder need no translated text', async () => {
-  const p = eventPage({ lang: 'en-US' });
+  const p = eventPage({ lang: 'en-US', gated: false });
   p.ctx.env = { on: async () => true, now: () => Date.UTC(2026, 10, 1), local: p.areas.local, alarms: { create() {}, clear() {} } };
   const tools = p.eval('GZ_AI_RIME_WAKES.tools(env)');
   const ctx = { locale: 'de', zone: 'UTC' };
@@ -72,7 +72,7 @@ test('creating, listing and cancelling a time reminder need no translated text',
 });
 
 test('a missing catalogue falls back to English for a wake and permits a later retry', async () => {
-  const p = eventPage();
+  const p = eventPage({ gated: false });
   const head = p.ctx.document.head, append = head.append;
   head.append = (el) => setImmediate(() => el.onerror());
   p.ctx.env = { on: async () => true, now: () => Date.UTC(2026, 10, 1) };
@@ -84,7 +84,7 @@ test('a missing catalogue falls back to English for a wake and permits a later r
 });
 
 test('Writer feedback attempts the draft catalogue and can proceed if it is unavailable', async () => {
-  const p = eventPage();
+  const p = eventPage({ gated: false });
   const requested = [];
   p.ctx.document.head.append = (el) => { requested.push(el.src); setImmediate(() => el.onerror()); };
   const task = p.eval('GZ_AI_TASK_WRITER_FEEDBACK.task');
@@ -94,20 +94,28 @@ test('Writer feedback attempts the draft catalogue and can proceed if it is unav
   assert.deepEqual(requested, [p.ctx.chrome.runtime.getURL('i18n/de.js')]);
 });
 
+// The worker ran to its end: the browser holds its listeners, or with the gate on the page holds them for it.
+const ranToEnd = (p) => (p.eval('GZ_LAZY.gated') ? p.events['runtime.onMessage'].length === 1 && p.ctx.chrome.runtime.onMessage.hasListeners()
+  : p.events['runtime.onMessage'].length > 40);
+
 test('the page holds its listed scripts however getManifest() names them', async () => {
-  for (const listed of [(f) => `/${f}`, (f) => `safari-web-extension://glaze/${f}`]) {
-    const p = eventPage({ listed });
+  for (const gated of [true, false]) for (const listed of [(f) => `/${f}`, (f) => `safari-web-extension://glaze/${f}`]) {
+    const p = eventPage({ listed, gated });
     await settle();
+    assert.equal(p.eval('GZ_LAZY.gated'), gated);
     assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), [], listed('x'));
-    assert.ok(p.events['runtime.onMessage'].length > 40, 'the worker ran to its end');
+    assert.ok(ranToEnd(p), 'the worker ran to its end');
   }
 });
 
 test('a manifest URL with different extension host casing still identifies the same listed script', () => {
-  const p = eventPage({ listed: (f) => `safari-web-extension://GLAZE/${f}` });
-  assert.ok(p.events['runtime.onMessage'].length > 40);
-  assert.doesNotThrow(() => p.ctx.importScripts('safari-web-extension://GLAZE/core/site.js'));
-  assert.throws(() => p.ctx.importScripts('safari-web-extension://other/core/site.js'), /not loaded/);
+  for (const gated of [true, false]) {
+    const p = eventPage({ listed: (f) => `safari-web-extension://GLAZE/${f}`, gated });
+    assert.equal(p.eval('GZ_LAZY.gated'), gated);
+    assert.ok(ranToEnd(p));
+    assert.doesNotThrow(() => p.ctx.importScripts('safari-web-extension://GLAZE/core/site.js'));
+    assert.throws(() => p.ctx.importScripts('safari-web-extension://other/core/site.js'), /not loaded/);
+  }
 });
 
 // ---- stage 2: the docx and sheets builders --------------------------------------------------------------------------
@@ -116,14 +124,17 @@ const BUILDERS = ['vendor/pm.js', 'writer/writer-schema.js', 'writer/writer-colo
   'writer/writer-submit.js', 'documents/sheets/sheet-model.js', 'documents/sheets/sheet-numfmt.js', 'documents/sheets/sheet-formula.js', 'documents/sheets/sheet-xlsx.js', 'documents/sheets/sheet-data.js'];
 
 test('the event page lists none of the docx and sheets builders', () => {
-  const list = E.scripts(source);
-  assert.deepEqual(BUILDERS.filter((f) => list.includes(f)), []);
-  for (const f of ['writer/writer-styles.js', 'writer/writer-papers.js', 'core/zip.js', 'core/doctext.js']) assert.ok(list.includes(f), `${f} is still used without a hook`);
+  const list = E.scripts(source), ungated = E.scripts(source, { gated: false });
+  assert.deepEqual(BUILDERS.filter((f) => list.includes(f) || ungated.includes(f)), []);
+  for (const f of ['writer/writer-styles.js', 'writer/writer-papers.js', 'core/zip.js', 'core/doctext.js']) {
+    assert.ok(ungated.includes(f), `${f} is still used without a stage 1–2 hook`);
+    assert.ok(list.includes(f) || Object.values(R.groups).some((g) => g.stage > 2 && g.files.includes(f)), `${f} is listed or loads with a routed group`);
+  }
 });
 
 // Drive's push of a paper and a spreadsheet from a page that holds neither builder: each loads its own, then builds.
 test('Drive builds a paper\'s .docx and a sheet\'s .xlsx in a page that loaded neither builder', async () => {
-  const p = eventPage();
+  const p = eventPage({ gated: false });
   await settle();
   p.eval('GZ_DRIVE_SYNC.create = (e) => { globalThis.driveEnv = e; return {}; }; openDriveSync();');
   const env = p.ctx.driveEnv;
@@ -163,7 +174,7 @@ test('a builder retries from the first missing prerequisite without running depe
 });
 
 test('a backup restores papers in a page that loaded no Writer schema', async () => {
-  const p = eventPage();
+  const p = eventPage({ gated: false });
   await settle();
   assert.ok(!p.ran.includes('vendor/pm.js'));
   p.ctx.io = { local: p.areas.local, sync: p.areas.sync, files: { has: async () => false, put: async () => {} } };
@@ -357,7 +368,7 @@ test('the list is the head and the worker\'s eager imports, in the worker\'s ord
   assert.deepEqual(new Set(E.scripts(source)), of(true));
   assert.deepEqual(new Set(E.scripts(source, { gated: false })), of(false));
   assert.equal(E.DEFER_GATED_GROUPS, true, 'stages 3–4 leave the list');
-  const p = eventPage({ scripts: E.scripts(source) });
+  const p = eventPage();
   assert.equal(p.eval('GZ_LAZY.gated'), true, 'so the gate is on');
   assert.ok(p.events['runtime.onMessage'].length < 40, 'and the browser holds the shim\'s listener in place of the worker\'s');
   const sender = { id: 'glaze', url: 'safari-web-extension://glaze/options.html', origin: 'safari-web-extension://glaze', frameId: 0, documentId: 'd0', tab: { id: 10, url: 'safari-web-extension://glaze/options.html' } };
@@ -372,7 +383,7 @@ test('the list is the head and the worker\'s eager imports, in the worker\'s ord
 const { replay } = require('../fixtures/event-page.js');
 
 test('active Drive sync skips route resolution when the manifest already holds its groups', async () => {
-  const p = eventPage({ local: { driveSync: { on: true } } });
+  const p = eventPage({ gated: false, local: { driveSync: { on: true } } });
   const calls = [];
   const need = p.ctx.GZ_LAZY.need;
   p.ctx.GZ_LAZY.need = (...names) => { calls.push(...names); return need(...names); };

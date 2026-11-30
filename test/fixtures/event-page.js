@@ -12,7 +12,7 @@ const settle = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise
 // A background page under a stub browser. events: what the browser holds per event (the real listeners).
 // files: sources standing in for (or added to) the extension's; routes: GZ_LAZY_ROUTES before any script runs.
 // listed: how getManifest() names the scripts (Firefox's own form may differ from the manifest's).
-const eventPage = ({ lang = 'en-US', gated = false, local = {}, sync = {}, scripts = E.scripts(source, { gated }), files = {}, routes, listed = (f) => f } = {}) => {
+const eventPage = ({ lang = 'en-US', gated = E.DEFER_GATED_GROUPS, local = {}, sync = {}, scripts = E.scripts(source, { gated }), files = {}, routes, listed = (f) => f } = {}) => {
   const events = {}, appended = [], ran = [], logged = [];
   let ctx;
   const run = (f) => { ran.push(f); vm.runInContext(Object.hasOwn(files, f) ? files[f] : read(f), ctx, { filename: f }); };

@@ -28,7 +28,13 @@ test('package-firefox.sh builds a Firefox manifest whose background scripts all 
     assert.ok(!m.background.scripts.includes('i18n/de.js'));
     assert.equal(m.background.scripts.at(-1), 'background/background.js');
     for (const f of m.background.scripts) assert.ok(files.has(f), `${f} is a background script but isn't packaged`);
-    for (const f of ['sharing/relay.js', 'sharing/sessions.js', 'content/defaults.js', 'navigation/sidebar.js', 'planner/gcal-auth.js']) assert.ok(m.background.scripts.includes(f), f);
+    // A routed group's script ships and loads when its event comes (background/lazy-routes.js), so it isn't listed.
+    const R = require('../../extension/background/lazy-routes.js');
+    const routed = (f) => Object.values(R.groups).some((g) => g.stage > 2 && g.files.includes(f));
+    const reached = (f) => files.has(f) && (m.background.scripts.includes(f) || routed(f));
+    for (const g of Object.values(R.groups)) for (const f of g.files.flatMap((x) => [x, ...(R.nested[x] || [])])) assert.ok(files.has(f), `${f} loads with a routed group but isn't packaged`);
+    for (const f of ['content/defaults.js', 'navigation/sidebar.js', 'planner/gcal-auth.js']) assert.ok(m.background.scripts.includes(f), f);
+    for (const f of ['sharing/relay.js', 'sharing/sessions.js']) assert.ok(reached(f), f);
     for (const f of ['navigation/page/sidebar.js', 'navigation/page/sidebar.css', 'courses/page/docreview.js', 'courses/page/docreview.css']) assert.ok(files.has(f), f);
     // Nothing without consent; agent access sends the student's course data to an app on this computer, outside the browser.
     assert.deepEqual(m.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'], optional: ['websiteContent'] });
@@ -41,16 +47,17 @@ test('package-firefox.sh builds a Firefox manifest whose background scripts all 
     assert.deepEqual(m.content_security_policy, { extension_pages: require('../../extension/manifest.json').content_security_policy.extension_pages });
     assert.ok(m.web_accessible_resources.every((e) => e.resources.length && e.resources.every((r) => !r.startsWith('mods/'))));
     assert.ok(![...files].some((f) => ['mods/boot.js', 'mods/host.html', 'mods/host.js', 'mods/page/mods.js'].includes(f)), 'no mods host, bootstrap or sandbox page side');
-    assert.ok(files.has('mods/modbroker.js') && m.background.scripts.includes('mods/modbroker.js'), 'the worker imports the broker, so it ships');
+    assert.ok(reached('mods/modbroker.js'), 'the worker imports the broker, so it ships');
     // Agent access: the link and every MCP file are background scripts, the frames before the link, which reads them as it loads.
     for (const f of ['agents/agent-frames.js', 'agents/agent-link.js', 'mods/modtools.js', 'ai/failure.js', 'ai/loop.js', 'agents/grants.js', 'agents/registry.js',
-      'agents/tools-study.js', 'agents/tools-grades.js', 'agents/wire.js', 'agents/approve.js', 'agents/calls.js']) assert.ok(m.background.scripts.includes(f), f);
-    assert.ok(m.background.scripts.indexOf('agents/agent-frames.js') < m.background.scripts.indexOf('agents/agent-link.js'));
+      'agents/tools-study.js', 'agents/tools-grades.js', 'agents/wire.js', 'agents/approve.js', 'agents/calls.js']) assert.ok(reached(f), f);
+    const order = m.background.scripts.includes('agents/agent-link.js') ? m.background.scripts : R.groups.agents.files;
+    assert.ok(order.indexOf('agents/agent-frames.js') >= 0 && order.indexOf('agents/agent-frames.js') < order.indexOf('agents/agent-link.js'));
     for (const f of ['agents/approve.html', 'agents/approve-page.js', 'agents/approve.css']) assert.ok(files.has(f), f);
     // Declarative widgets are not code: their page side, its renderer and the checks they run through ship, and nothing of theirs
     // reaches for the sandbox.
     for (const f of ['mods/page/modwidgets.js', 'mods/page/modui.js', 'mods/modwidget.js']) assert.ok(files.has(f), f);
-    assert.ok(m.background.scripts.includes('mods/modwidget.js') && m.background.scripts.includes('mods/modapi.js'), 'the worker imports what checks a widget');
+    assert.ok(reached('mods/modwidget.js') && reached('mods/modapi.js'), 'the worker imports what checks a widget');
     for (const f of ['mods/page/modwidgets.js', 'mods/page/modui.js', 'mods/modwidget.js']) {
       const src = execFileSync('unzip', ['-p', zip, f], { encoding: 'utf8' });
       assert.ok(!/mods\/(host|boot)|GZ_MODS\b|sandbox/.test(src.replace(/\/\/.*$/gm, '')), `${f} needs nothing the package drops`);
