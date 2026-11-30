@@ -2,6 +2,26 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const F = require('../../extension/looks/fonts.js');
 const G = require('../../extension/content/defaults.js');
+const { chain, cssRules, matches, parts, specificity } = require('../helpers/css-cascade.cjs');
+
+test('Ultra username text inherits the font wherever its subtree overlaps the site wrapper', () => {
+  const [rule] = cssRules('content/theme.css').find(([selector, body]) =>
+    selector.includes('bb-ui-username') && /font-family:\s*inherit\s*!important/.test(body));
+  for (const tag of ['bb-ui-username', 'bb-username']) {
+    for (const [path, inside] of [
+      [['div#site-wrap', tag, 'span'], true],
+      [[tag, 'div#site-wrap', 'span'], true],
+      [[tag + '#site-wrap', 'span'], true],
+      [[tag, 'div#site-wrap'], false],
+      [['div#site-wrap', 'span'], false],
+      [[tag, 'span'], false],
+    ]) {
+      const element = chain(...path);
+      const weights = parts(rule).filter((s) => matches(element, s)).map(specificity);
+      assert.equal(Math.max(...weights), inside ? specificity('#site-wrap') : -Infinity, path.join(' > '));
+    }
+  }
+});
 
 test('font settings: catalog ids and typed family names, nothing that could break out of CSS', () => {
   const look = (o) => G.GZ_SANITIZE({ look: o }).look;

@@ -113,7 +113,7 @@ test('a queued flush stays paused while hidden and rediscovers native roots on r
   const body = {}, gates = [], tags = [];
   const X = new Proxy({ gate: (n) => gates.push(n) }, { get: (o, k) => o[k] || (() => {}) });
   const context = vm.createContext({
-    timer: 1, dirty: new Set([{}]), touched: new Set(), full: true, wordsLate: false, hid: () => hidden, ultra: true, location: { pathname: '/ultra/stream' },
+    timer: 1, dirty: new Set([{}]), touched: new Set(), full: true, passPath: '', wordsLate: false, hid: () => hidden, ultra: true, location: { pathname: '/ultra/stream' },
     outermost: () => [], words: () => true, sweepAll: () => sweeps++, sweepRoots() {},
     document: { body }, X, tagExtras: (r) => tags.push(r), themeEditors() {}, tip: null,
     tintKey: () => '', tinted: '', lookHere: () => '', looked: '', placeScene() {},

@@ -90,7 +90,7 @@
   // What only one site does: its part puts its own over these (the site's part, below). Moodle's: nothing.
   const no = () => {};
   const X = { record: () => Promise.resolve(), planner: no, tagCards: no, tagExtras: no, lift: no, gate: no, stop: no, renderProgress: no,
-    renderNew: no, renderCalc: no, openNew: no, paintCourses: no, tintOf: no, courseColor: no, paintNav: no, paintTabs: no, syncNav: no, nickOf: () => '', syncNames: no,
+    renderNew: no, renderCalc: no, openNew: no, paintCourses: no, tintOf: no, courseColor: no, paintNav: no, reserveLayout: no, paintTabs: no, syncNav: no, nickOf: () => '', syncNames: no,
     unname: no, holding: () => false, wave: no, syncTodo: no, syncCardTasks: no, syncWidgets: no, syncRemind: no, syncSyl: no, syncInsights: no, fetch: null, ctx: {} };
 
   const hasText = (e) => { for (const n of e.childNodes) if (n.nodeType === 3 && n.textContent.trim()) return true; return false; };
@@ -568,8 +568,10 @@
     const all = full || (said && wordsLate);
     // Remount parts when their route or native content changes.
     const path = location.pathname + location.search;
-    const routed = all || reshaped || path !== passPath;
+    const moved = path !== passPath;
+    const routed = all || reshaped || moved;
     reshaped = false;
+    if (moved) X.reserveLayout();
     passPath = path;
     if (full) { full = false; if (ultra) X.gate(document.body); sweepAll(); } else sweepRoots(roots, alone);
     if (said) { tagExtras(all ? [document.body] : [...roots, ...alone]); wordsLate = false; } else wordsLate = true;
@@ -1319,7 +1321,7 @@
   // the slot is remembered per course id, on this device. flush() re-checks on every page change.
   const courseSlots = {};
   let courseList = {};
-  const surfaceCourse = () => chrome.runtime?.id ? GZ_COURSE_COLOR(settings, courseList, ultra ? courseId() : canvasCourseKey()) : '';
+  const surfaceCourse = () => chrome.runtime?.id && worn.look.surfaceTintSource === 'course' ? GZ_COURSE_COLOR(settings, courseList, ultra ? courseId() : canvasCourseKey()) : '';
   let cc = []; // worked out once per list and picks
   const courseColors = () => { const p = settings.courses.colors; if (cc[0] !== courseList || cc[1] !== p) cc = [courseList, p, GZ_COURSE_COLORS(courseList, p)]; return cc[2]; };
   // Ultra: a slot's own course's pick, by slot.
@@ -1578,8 +1580,7 @@
     armFlip();
     coursesSig = courseSig();
   };
-  // A new course list (another tab's, or this one's ten-minute read) changes the palette only where this page's course
-  // color, tint or a slot's own pick moves; otherwise what names or colors courses is redrawn, and a pass runs the rest.
+  // Repaint the palette only when the course surface, page tint or a picked slot changes.
   let coursesSig = '';
   const courseSig = () => JSON.stringify([surfaceCourse(), tintOf(), ultra && ownPicks()]);
   const coursesIn = () => {
@@ -1721,7 +1722,7 @@
   if (!partIn) takePart();
   // Moodle: first paint and lazy navigation.
   if (moodle) {
-    X.paintNav = () => {
+    X.reserveLayout = X.paintNav = () => {
       if (window.top !== window) return;
       const b = settings.navbar, course = /\bcourse-(?!1\b)\d+\b/.test(document.body?.className || '') || /\/course\/(view|section)\.php$/.test(location.pathname), c = course ? b.course : 'same';
       const place = c === 'same' ? b.place : c === 'icons' ? 'rail' : c === 'hide' ? 'none' : 'top';

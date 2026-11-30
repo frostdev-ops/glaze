@@ -72,7 +72,7 @@ const page = ({ site, preload, answer, raw = {}, local: own = {}, pathname }) =>
     navigator: { language: 'en' }, Element: El, HTMLElement: El, SVGElement: class {}, Node: El, NodeFilter: { SHOW_TEXT: 4 },
     getComputedStyle: () => ({ getPropertyValue: () => '', color: '', backgroundColor: '' }), CSS: { supports: () => false },
     matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {},
-    MutationObserver: class { constructor(f) { this.f = f; } observe(target) { if (target === body) swept.push(target); } disconnect() {} takeRecords() { return []; } },
+    MutationObserver: class { constructor(f) { this.f = f; } observe(target) { if (target === body) swept.push(this.f); } disconnect() {} takeRecords() { return []; } },
     IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
     addEventListener() {}, removeEventListener() {}, postMessage() {}, open() {},
     // Timers are left unrun: the boot is what is checked, not the throttled passes after it.
@@ -113,7 +113,14 @@ const page = ({ site, preload, answer, raw = {}, local: own = {}, pathname }) =>
   const sheets = () => head.kids.map((l) => String(l.href || '').split('/').pop()).filter((f) => f.endsWith('.css'));
   // The part's file arriving, as background/background.js would put it in, then the worker's answer.
   const arrive = () => { loadPart(); held.shift()({ ok: true }); };
-  return { c, html, sent, held, swept, sheets, done, arrive, storeListeners, asked: () => sent.filter((m) => m?.files?.includes(`content/content-${site}.js`)).length };
+  const navigate = (pathname) => {
+    let pass;
+    c.setTimeout = (fn, delay) => { if (delay === 150) pass = fn; return 1; };
+    c.location.pathname = pathname;
+    swept[0]([{ type: 'childList', target: body, addedNodes: [{ nodeType: 3 }], removedNodes: [] }]);
+    pass();
+  };
+  return { c, html, sent, held, swept, sheets, done, arrive, navigate, storeListeners, asked: () => sent.filter((m) => m?.files?.includes(`content/content-${site}.js`)).length };
 };
 
 const noUnhandled = async (run) => {
@@ -237,3 +244,59 @@ test('an existing Ultra grade request refreshes mounted course cards when it fin
   assert.equal(observed, '87%', 'the cache is ready before the callback');
   assert.equal(requests, 1, 'only the grade: who is signed in was asked once storage answered, before (D)');
 });
+
+// A course's color reaches the page only through a Look tinted by the course (surfaces.css mixes it in at
+// --gz-surface-course-weight, 0% otherwise): written on <html> without one, every course switch restyled the whole page for
+// nothing (23 ms in WebKit on a 5,100-element page, perf audit 2026-11-28).
+test('canvas: a course\'s color is on <html> only while the Look tints by the course', () => noUnhandled(async () => {
+  const local = { seenCourses: { 'canvas:https://school.test/7': { name: 'Biology', color: '#2e86de' } } };
+  const plain = page({ site: 'canvas', preload: true, pathname: '/courses/7', local });
+  await settle();
+  assert.equal(plain.html.style.getPropertyValue('--gz-surface-course-weight'), '0%');
+  assert.equal(plain.html.style.getPropertyValue('--gz-surface-course'), '');
+  const tinted = page({ site: 'canvas', preload: true, pathname: '/courses/7', local, raw: { look: { surfaceTintSource: 'course', surfaceTint: 40 } } });
+  await settle();
+  assert.equal(tinted.html.style.getPropertyValue('--gz-surface-course-weight'), '100%');
+  assert.equal(tinted.html.style.getPropertyValue('--gz-surface-course'), '#2e86de');
+}));
+
+test('Ultra reserves the course navbar layout on navigation while the renderer is loading', () => noUnhandled(async () => {
+  const p = page({ site: 'ultra', preload: true, pathname: '/ultra/course',
+    raw: { navbar: { on: true, place: 'rail', course: 'hide' } },
+    local: { seenCourses: { _7_1: { name: 'Biology', color: '#2e86de' } } } });
+  await settle();
+  assert.match(p.html.getAttribute('data-gz-navbar'), /^rail /);
+  p.navigate('/ultra/courses/_7_1/outline');
+  assert.match(p.html.getAttribute('data-gz-navbar'), /^none /);
+  p.navigate('/ultra/course');
+  assert.match(p.html.getAttribute('data-gz-navbar'), /^rail /);
+}));
+
+test('Canvas reserves the course tab strip on navigation while the tab renderer is loading', () => noUnhandled(async () => {
+  const p = page({ site: 'canvas', preload: true, pathname: '/',
+    raw: { navbar: { on: true, place: 'rail', course: 'top', tabs: true }, enhance: { tabs: true } },
+    local: { seenCourses: { 'canvas:https://school.test/7': { name: 'Biology', color: '#2e86de' } } } });
+  await settle();
+  assert.equal(p.html.getAttribute('data-gz-ctabs'), 'above medium');
+  p.navigate('/courses/7');
+  assert.equal(p.html.getAttribute('data-gz-ctabs'), 'nav');
+  p.navigate('/');
+  assert.equal(p.html.getAttribute('data-gz-ctabs'), 'above medium');
+}));
+
+test('canvas: a course\'s own Look turns the course color on <html> off and back on', () => noUnhandled(async () => {
+  const key = 'canvas:https://school.test/7';
+  const p = page({ site: 'canvas', preload: true, pathname: '/courses/7',
+    raw: { look: { surfaceTintSource: 'course', surfaceTint: 40 } },
+    local: { seenCourses: { [key]: { name: 'Biology', color: '#2e86de' } } } });
+  await settle();
+  const value = (v) => p.html.style.getPropertyValue(v);
+  const ctx = p.c.GZ_CTX, courses = ctx.settings().courses;
+  assert.equal(value('--gz-surface-course'), '#2e86de');
+  ctx.setCourses({ ...courses, looks: { [key]: 'Clear' } });
+  assert.equal(value('--gz-surface-course-weight'), '0%');
+  assert.equal(value('--gz-surface-course'), '');
+  ctx.setCourses(courses);
+  assert.equal(value('--gz-surface-course-weight'), '100%');
+  assert.equal(value('--gz-surface-course'), '#2e86de');
+}));

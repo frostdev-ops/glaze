@@ -110,9 +110,10 @@ test('course surface colors use only known valid records, with picks winning ind
   const vm = require('node:vm'), source = fs.readFileSync(require.resolve('../../extension/content/content.js'), 'utf8');
   const line = source.match(/^  const surfaceCourse = .*;$/m)[0];
   for (const site of ['ultra', 'canvas', 'moodle']) {
-    const c = vm.createContext({ chrome: { runtime: { id: 'glaze' } }, GZ_COURSE_COLOR: G.GZ_COURSE_COLOR, settings: s, courseList: list, ultra: site === 'ultra', courseId: () => key, canvasCourseKey: () => key });
+    const c = vm.createContext({ chrome: { runtime: { id: 'glaze' } }, GZ_COURSE_COLOR: G.GZ_COURSE_COLOR, settings: s, worn: { look: { surfaceTintSource: 'course' } }, courseList: list, ultra: site === 'ultra', courseId: () => key, canvasCourseKey: () => key });
     const get = vm.runInContext(`${line}\nsurfaceCourse`, c);
     list[key].color = '#445566'; assert.equal(get(), '#445566', site);
+    c.worn.look.surfaceTintSource = 'accent'; assert.equal(get(), '', `${site}: a Look that tints by the accent paints no course`); c.worn.look.surfaceTintSource = 'course';
     c.canvasCourseKey = c.courseId = () => null; assert.equal(get(), '', `${site}: navigation clears the old course`);
     c.canvasCourseKey = c.courseId = () => key; delete c.chrome.runtime.id; assert.equal(get(), '', `${site}: invalidated context clears`);
   }
