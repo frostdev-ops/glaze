@@ -91,6 +91,53 @@ test('a lifted frame that goes takes its hold with it', async () => {
   assert.ok(!box.root.hasAttribute('data-gz-writer'));
 });
 
+test('switching to compact with Submit open releases the window and honors the compact height', async () => {
+  const { c, frame } = await paper();
+  c.emit({ type: 'lift', on: true });
+  const hold = frame.previousElementSibling;
+  c.emit({ type: 'view', full: false, px: 280 });
+  assert.ok(!hold.isConnected, 'the full paper releases its place as soon as the view changes');
+  c.emit({ type: 'room', on: true });
+  c.emit({ type: 'lift', on: false });
+  assert.doesNotMatch(frame.style.cssText, /position:\s*fixed/);
+  assert.equal(height(frame), PAPER);
+  c.emit({ type: 'room', on: false });
+  assert.equal(height(frame), '280px');
+});
+
+test('an open sheet follows Full writer settings even when the sheet stays in the body', () => {
+  const source = require('node:fs').readFileSync(require.resolve('../../extension/writer/frame/writer-paper.js'), 'utf8');
+  const begin = source.indexOf('    // A sheet over the compact box'), end = source.indexOf('    await load();', begin);
+  const body = {}, html = {}, watches = [], messages = [];
+  let open = false;
+  const ctx = {
+    compact: false, boxEl: {}, host: { say: (m) => messages.push({ ...m }) },
+    document: { body, documentElement: html, querySelector: (selector) => open && selector.includes('.gs-layer') },
+    MutationObserver: class {
+      constructor(fn) { this.fn = fn; }
+      observe(target, options) { watches.push({ target, options, fn: this.fn }); }
+    },
+  };
+  require('node:vm').runInNewContext(source.slice(begin, end), ctx);
+  const mutate = (target, type) => {
+    for (const w of watches) {
+      if (w.target === target && w.options[type] && (type !== 'attributes' || !w.options.attributeFilter || w.options.attributeFilter.includes('data-view'))) w.fn([]);
+    }
+  };
+  open = true;
+  mutate(body, 'childList');
+  assert.deepEqual(messages.splice(0), [{ type: 'lift', on: true }]);
+  ctx.compact = true;
+  mutate(html, 'attributes');
+  assert.deepEqual(messages.splice(0), [{ type: 'room', on: true }, { type: 'lift', on: false }]);
+  ctx.compact = false;
+  mutate(html, 'attributes');
+  assert.deepEqual(messages.splice(0), [{ type: 'room', on: false }, { type: 'lift', on: true }]);
+  open = false;
+  mutate(body, 'childList');
+  assert.deepEqual(messages, [{ type: 'lift', on: false }]);
+});
+
 test('"Blackboard editor" from a paper gives the box back as it was, writing nothing', async () => {
   const { c, box, frame } = await paper();
   const before = box.editor.innerHTML;
