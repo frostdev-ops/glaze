@@ -12,11 +12,15 @@ const ST = require('../../extension/writer/writer-styles.js');
 const F = require('../../extension/writer/writer-format.js');
 const PA = require('../../extension/writer/writer-papers.js');
 const I = require('../../extension/core/i18n.js');
+globalThis.GZ_WRITER_SCHEMA ||= S;
+const P = require('../../extension/writer/frame/writer-paper.js');
 
 const source = fs.readFileSync(process.env.WRITER_PAPER_SOURCE || path.join(__dirname, '../../extension/writer/frame/writer-paper.js'), 'utf8');
 const cut = (a, b) => { const i = source.indexOf(a), j = source.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return source.slice(i, j); };
 // Open from Documents' pick, with the format change and the restore its Undo runs ('' in a source without it).
 const PICK = source.includes('    // ---- Open from Documents') ? cut('    // ---- Open from Documents', '    let docsSheet') : '';
+// The compact box's projection into Ultra's box (frame({ views: true })): projectSoon and what it keeps.
+const VIEWS = cut('    // ---- the two views', '    // While Ultra');
 const BLOCKS = `${cut('    // ---- saving', '    const setFormat = async')}\n${cut('    // ---- what the page says', '    const api = {')}\n${cut('    const setFormat = async', '    // ---- toolbar actions')}\n${cut('    const restore = async', '    const open2 =')}\n${PICK}`;
 
 const memory = () => {
@@ -32,9 +36,9 @@ let clock = 1e12;
 
 // One frame: its blocks in a sandbox, a view over a real paper state, and the page's context handed over by context(c).
 // extra: names over the sandbox's (a standalone document's host, own, titleIn and location).
-const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = [], timers = [], windowEvents = {}, extra = {} }) => {
+const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = [], timers = [], windowEvents = {}, extra = {}, html = '', views = false, said = [] }) => {
   let onContext = null;
-  const view = { state: E.state({ mode: 'paper' }), props: { editable: () => true }, updateState(s) { this.state = s; }, dispatch(tr) { this.state = this.state.apply(tr); }, setProps(p) { Object.assign(this.props, p); }, focus() {} };
+  const view = { state: E.state({ mode: 'paper', html }), props: { editable: () => true }, updateState(s) { this.state = s; }, dispatch(tr) { this.state = this.state.apply(tr); }, setProps(p) { Object.assign(this.props, p); }, focus() {} };
   const sandbox = vm.createContext({
     recoveryMessages: [], toast: (m) => sandbox.recoveryMessages.push(m),
     console, crypto, TextEncoder, Uint8Array, JSON, Date, Number, Object, Promise, Map, Set, Error, RangeError, structuredClone,
@@ -43,19 +47,22 @@ const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = []
     sessionStorage: ss, Intl, importing: false, chrome: { storage: { onChanged: { addListener: (fn) => changed.push(fn) } } },
     S, ST, F, PA, PM: S.PM || globalThis.GZ_PM, view, ed: { words: () => E.words(S.text(view.state.doc).text) },
     store: PA.open(local, () => (clock += 1000), { versions: async () => 40 }),
-    host: { context: () => context, onContext: (fn) => { onContext = fn; } }, ctx: context, prefs: {},
+    host: { context: () => context, onContext: (fn) => { onContext = fn; }, say: (m) => said.push(m) }, boxEl: null, project: P.project, queueMicrotask, ctx: context, prefs: {},
     format: ST.FORMATS.mla9, paper: null, keep: false, presets: [], zoom: 'fit', formatIssues: [], picked: null,
     t: (k) => k, state: { textContent: '' }, title: {}, due: {},
     restyleCSS() {}, counts() {}, setZoom() {}, PG: { relayout() {} }, runChecks() {}, runChecksSoon() {}, outlineDraw() {}, outlineAI: { stop() {} }, sourcesPanel: null,
     own: false, titleIn: null, URLSearchParams, location: { search: '' }, compact: false, ...extra,
   });
-  vm.runInContext(`${BLOCKS}\nglobalThis.__ = { load, changed, save, restore, key: () => key, keep: () => keep, edits: () => edits, format: () => format, dirty: () => dirty, fromDocs: typeof fromDocs === 'function' ? fromDocs : null, notSaved: typeof notSaved === 'function' ? notSaved : null };`, sandbox);
+  // mounted(): mount()'s last steps after load(), the paper loaded and its projection due.
+  vm.runInContext(`${BLOCKS}\n${views ? `${VIEWS}\nglobalThis.__mounted = () => { loaded = true; projectSoon(); }; globalThis.__projectSoon = () => projectSoon();` : ''}\nglobalThis.__ = { load, changed, save, restore, key: () => key, keep: () => keep, edits: () => edits, format: () => format, dirty: () => dirty, fromDocs: typeof fromDocs === 'function' ? fromDocs : null, notSaved: typeof notSaved === 'function' ? notSaved : null };`, sandbox);
   const $ = sandbox.__;
   await $.load();
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(setImmediate); };
   return {
     $, view, sandbox,
     shown: () => view.state.doc.textContent,
+    // views: mount()'s end, and a turn of the student's edits (the editor's update runs projectSoon), each let settle.
+    mounted: async () => { sandbox.__mounted(); await settle(); }, projected: async () => { sandbox.__projectSoon(); await settle(); },
     type: (text) => { view.dispatch(view.state.tr.insertText(text, view.state.doc.content.size - 1)); $.changed(); },
     context: async (c) => { onContext({ recovery: RECOVERY, assignment: { title: 'Essay 2' }, ...c }); await settle(); },
   };
@@ -698,4 +705,58 @@ test('Open from Documents at the cap says Documents is full; with room, a failed
   const roomy = await capped({ room: true });
   assert.equal(await roomy.f.$.fromDocs(DOC, 'Gone'), null);
   assert.deepEqual(roomy.toasts, ['Not saved. Try again in a moment.']);
+});
+
+// An existing Ultra draft opened in the compact box (live, 2026-11-30: opening a 1,301-word draft re-saved it to Ultra
+// without its five empty lines). test/fixtures/ultra-writer-draft-blanks.json: the draft as Ultra's Quill draws it.
+const DRAFT = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/ultra-writer-draft-blanks.json'), 'utf8'));
+const EMPTY = '<p><br></p>';
+const empties = (html) => html.split(EMPTY).length - 1;
+const linksOf = (delta) => delta.filter((op) => op.attributes?.link).map((op) => op.attributes.link);
+const DRAFT_LINKS = [...DRAFT.editor.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]);
+const compactDraft = async (local, said = []) => {
+  const f = await frame({ local, ss: session(), context: { recovery: RECOVERY, paper: PARTS }, extra: { compact: true, noteCache: new Map() }, html: DRAFT.editor, views: true, said });
+  await f.mounted();
+  return f;
+};
+
+test('a draft opened in the compact box writes nothing into Ultra\'s box until the student edits it', async () => {
+  const local = memory(), said = [];
+  const f = await compactDraft(local, said);
+  assert.deepEqual(said.map((m) => m.type), [], 'no change goes to the page on open');
+  assert.equal(f.shown(), S.parse(S.paper, DRAFT.editor).textContent);
+  f.type(' A new last line.');
+  await f.projected();
+  assert.deepEqual(said.map((m) => m.type), ['change'], 'an edit goes in');
+});
+
+test('a draft\'s empty lines and links are the paper\'s, and go back into Ultra\'s box with the student\'s edit', async () => {
+  const local = memory(), said = [];
+  const f = await compactDraft(local, said);
+  assert.equal(empties(S.serialize(S.paper, f.view.state.doc)), 5, 'the paper keeps the draft\'s five empty lines');
+  assert.equal(empties(S.serialize(S.paper, S.paper.nodeFromJSON((await stored(local)).paper.doc))), 5, 'and so does its stored copy');
+  f.type(' A new last line.');
+  await f.projected();
+  const [change] = said;
+  assert.equal(empties(change.html), 5, 'Ultra\'s box gets the five empty lines back');
+  assert.ok(change.html.startsWith(`<p>Sam Student</p><p>Professor Lane</p><p>ENG 1100</p><p>30 November 2026</p>${EMPTY}<p class="ql-align-center">`), change.html.slice(0, 200));
+  assert.ok(change.html.includes(`${EMPTY.repeat(4)}<p class="ql-align-center">Works Cited</p>`), 'four empty lines before Works Cited');
+  assert.deepEqual(linksOf(change.delta), DRAFT_LINKS, 'every reference keeps its link');
+  assert.match(change.text, /30 November 2026\n\nSleep/);
+});
+
+test('a version restored in the compact box keeps the draft\'s empty lines, and Ultra\'s box gets them', async () => {
+  const local = memory(), said = [];
+  const f = await compactDraft(local, said);
+  f.type(' A new last line.');
+  await f.$.save();
+  await f.projected();
+  const store = PA.open(local, () => (clock += 1000), { versions: async () => 40 });
+  const first = (await store.versions(KEY)).at(-1);
+  await f.$.restore(first.id);
+  await f.projected();
+  const back = said.at(-1);
+  assert.ok(!back.html.includes('A new last line.'), 'the version restored');
+  assert.equal(empties(back.html), 5);
+  assert.deepEqual(linksOf(back.delta), DRAFT_LINKS);
 });

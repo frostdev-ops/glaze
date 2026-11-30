@@ -75,6 +75,18 @@ test('project: a link goes to Ultra\'s own link format as { href, target }, neve
   assert.deepEqual(main(d).set, d, 'a Quill whose link takes the address keeps it as it is');
 });
 
+// A draft shaped as Ultra keeps it (test/fixtures/ultra-writer-draft-blanks.json, live shape 2026-11-30): its empty lines
+// and links go back through the page-world helper as Ultra's Quill takes them.
+test('project: a draft\'s empty lines and links reach Ultra\'s Quill as empty lines and its own links', () => {
+  const draft = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/ultra-writer-draft-blanks.json'), 'utf8'));
+  const p = P.project(S.parse(N, draft.editor)), r = main(p.delta, { ultra: true });
+  assert.equal(r.ok, true);
+  const text = r.set.map((op) => op.insert).join('');
+  assert.match(text, /30 November 2026\n\nSleep/, 'the empty line after the date');
+  assert.match(text, /later\.\n\n\n\n\nWorks Cited/, 'four before Works Cited');
+  assert.deepEqual(JSON.parse(JSON.stringify(r.set.filter((op) => op.attributes?.link).map((op) => op.attributes.link))), [...draft.editor.matchAll(/<a href="([^"]+)"/g)].map((m) => ({ href: m[1], target: '_blank' })));
+});
+
 test('compact: Ultra\'s Submit and Save and Close stay Ultra\'s; the full view\'s open the sheet', () => {
   for (const full of [false, true]) {
     const p = page({ full });
