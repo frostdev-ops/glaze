@@ -202,6 +202,28 @@ test('the gate holds one real listener per event and passes a type nothing defer
   assert.equal(p.ctx.SLOW, undefined);
 });
 
+test('worker registration still reaches the gate after collection of weakly cached native wrappers', async () => {
+  require('node:v8').setFlagsFromString('--expose-gc');
+  const collect = require('node:vm').runInNewContext('gc');
+  // WebKit caches JS wrappers weakly. The native event retains its registered callback.
+  const p = eventPage({ scripts: ['x/native.js', 'background/event-page.js'], routes: ROUTES,
+    files: { 'x/slow.js': 'globalThis.SLOW = 1;', 'x/native.js': `
+      const nativeAdd = chrome.runtime.onMessage.addListener;
+      let cached;
+      Object.defineProperty(chrome.runtime, 'onMessage', { get() {
+        const held = cached?.deref();
+        if (held) return held;
+        const wrapper = { addListener: nativeAdd };
+        cached = new WeakRef(wrapper);
+        return wrapper;
+      } });` } });
+  await settle(1);
+  collect();
+  p.eval("chrome.runtime.onMessage.addListener((m, s, reply) => reply(globalThis.SLOW));");
+  assert.equal(p.events['runtime.onMessage'].length, 1);
+  assert.equal(await p.send({ type: 'glaze:slow' }), 1);
+});
+
 test('a deferred message waits for its group, then each listener in order; one reply, and undefined when nobody answers', async () => {
   const p = gatePage(`chrome.runtime.onMessage.addListener((m, s, reply) => { seen.push('a:' + globalThis.SLOW); if (m.op === 'sync') reply('sync'); });
     chrome.runtime.onMessage.addListener((m, s, reply) => { seen.push('b'); if (m.op === 'late') { setTimeout(() => reply('late'), 5); return true; } if (m.op === 'then') return Promise.resolve('then'); if (m.op === 'sync') reply('second'); });`);
