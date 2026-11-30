@@ -135,23 +135,20 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
     const seen = new Map();
     const serial = (_k, fn) => { const p = (queues.get(store) || Promise.resolve()).then(fn, fn); queues.set(store, p.catch(() => {})); return p; };
 
-    // Version histories: the worker's file store's (o.history, documents/doc-files.js history: a storage area's get, set and
-    // remove), else in store beside their records. A write that publishes both writes the history first: a stop between the
-    // two leaves a version more, never a record ahead of its history.
+    // The worker stages mixed writes in its file store. Backup overlays keep both parts in memory until commit.
     const H = o.history || null;
     const vget = async (k) => (await (H || store).get(VERSIONS + k))[VERSIONS + k];
     const publish = async (values) => {
       if (!H) return store.set(values);
-      const names = Object.keys(values), vs = names.filter((n) => n.startsWith(VERSIONS)), rest = names.filter((n) => !n.startsWith(VERSIONS));
-      if (vs.length) await H.set(Object.fromEntries(vs.map((n) => [n, values[n]])));
-      if (rest.length) await store.set(Object.fromEntries(rest.map((n) => [n, values[n]])));
+      const versions = {}, records = {};
+      for (const [k, v] of Object.entries(values)) (k.startsWith(VERSIONS) ? versions : records)[k] = v;
+      if (!Object.keys(versions).length) return store.set(records);
+      if (!Object.keys(records).length) return H.set(versions);
+      if (H.publish) return H.publish(records, versions);
+      await H.set(versions);
+      await store.set(records);
     };
-    // The records go first; a history the store then fails to drop only stays longer (logged).
-    const unpublish = async (names) => {
-      if (!H) return store.remove(names);
-      await store.remove(names.filter((n) => !n.startsWith(VERSIONS)));
-      try { await H.remove(names.filter((n) => n.startsWith(VERSIONS))); } catch (e) { console.warn(e); }
-    };
+    const unpublish = (names) => H ? H.unpublish(names) : store.remove(names);
     const versionsOf = async (k) => { const v = await vget(k); return Array.isArray(v) ? v : []; };
     // Newest first, within the caps; the newest submitted version always stays.
     // limit: the bytes a record's versions may hold (a spreadsheet's packed ones, CAP.packed).
@@ -296,8 +293,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       if (version) paper.lastVersion = t;
       if (version && (reason === 'sending' || packed?.reason === 'sending') && Array.isArray(attached)) version.attached = attachedOf(attached);
       await claim(k, [paper, ...(history || [])], [patch]);
-      // One storage write publishes the document, history and index together. A quota refusal cannot evict
-      // a submitted version or expose a half-saved paper. The worker serializes this read/compute/write.
+      // A refusal before publication preserves the previous record, index and versions.
       await publish({ [PAPER + k]: paper, [INDEX]: await index(paper), ...(history ? { [VERSIONS + k]: history } : {}),
         ...Object.fromEntries(written.map((n) => [`${PART}${k}:${n}`, { ...parts[n], rev: paper.revision }])) });
       const stale = (paper.partDrops || []).map((n) => `${PART}${k}:${n}`);

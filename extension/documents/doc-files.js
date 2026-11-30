@@ -263,7 +263,21 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
     const ours = (keys) => [].concat(keys).filter((k) => typeof k === 'string' && k.startsWith(VERSIONS));
     // Whether this store opens (a test's stand-in always does). A failure after it opened is the call's, never a reason to
     // write storage.local over a list kept here.
-    const usable = () => (db.ready ? db.ready() : Promise.resolve(true));
+    const ACTIVE = 'writerHistoryDatabase', COMMIT = 'writerHistoryCommit', JOURNAL = 'history:pending';
+    let backend, marked = false;
+    // Choose one backend for this worker. After the first durable history, an outage must fail a read or
+    // backup instead of returning an incomplete list that a later save could publish as the whole history.
+    const usable = () => (backend ||= (async () => {
+      if (!db.ready || await db.ready()) return true;
+      const state = await legacy.get([ACTIVE, 'versionsMoved']);
+      if (state[ACTIVE] || state.versionsMoved) throw fail('unavailable');
+      return false;
+    })().catch((e) => { backend = null; throw e; }));
+    const mark = async () => {
+      if (marked) return;
+      if (!(await legacy.get(ACTIVE))[ACTIVE]) await legacy.set({ [ACTIVE]: true });
+      marked = true;
+    };
     // Keys storage.local is known not to hold this run, so a write doesn't ask it again.
     const clean = new Set();
     const join = (a, b) => {
@@ -298,6 +312,7 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
       const ks = ours(Object.keys(values));
       if (!ks.length) return true;
       if (!await usable()) { await legacy.set(Object.fromEntries(ks.map((k) => [k, values[k]]))); for (const k of ks) clean.delete(k); return true; }
+      await mark();
       await db.write(ks.map((k) => [id(k), values[k]]));
       await drop(ks);
       return true;
@@ -316,6 +331,7 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
       const old = (await legacy.get(key))[key];
       if (old === undefined) { clean.add(key); return false; }
       const next = join(await db.get(id(key)), old);
+      await mark();
       await db.write([[id(key), next]]);
       if (JSON.stringify(await db.get(id(key))) !== JSON.stringify(next)) throw fail('unavailable');
       await legacy.remove(key);
@@ -327,7 +343,52 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
       const old = typeof legacy.getKeys === 'function' ? ours(await legacy.getKeys()) : Object.keys(await legacy.get(null)).filter((k) => k.startsWith(VERSIONS));
       return [...new Set([...(await usable() ? (await db.keys('v:')).map((k) => VERSIONS + k.slice(2)) : []), ...old])];
     };
-    return { get, set, remove, move, keys, ready: usable };
+    // Stage the next history before the record write. The small local token commits them together.
+    // On a cold start, finish a committed journal or discard an uncommitted one before serving reads.
+    // For deletion the record and token disappear in the same local.remove.
+    let recovered = false, tail = Promise.resolve();
+    const finish = async (j) => {
+      const ks = j.remove || Object.keys(j.values);
+      await drop(ks);
+      await db.write(j.remove ? [] : ks.map((k) => [id(k), j.values[k]]),
+        [JOURNAL, ...(j.remove ? ks.map(id) : [])]);
+    };
+    const recover = async () => {
+      if (recovered || !await usable()) return;
+      const j = await db.get(JOURNAL);
+      if (j) {
+        const tag = (await legacy.get(COMMIT))[COMMIT];
+        if (j.remove ? tag === undefined : tag === j.token) await finish(j);
+        else await db.write([], [JOURNAL]);
+      }
+      recovered = true;
+    };
+    const ordered = (fn) => (...args) => {
+      const run = tail.then(async () => { await recover(); return fn(...args); });
+      tail = run.catch(() => {});
+      return run;
+    };
+    const commit = async (j, write) => {
+      await mark();
+      await db.write([[JOURNAL, j]]);
+      recovered = false;
+      await write();
+      await finish(j);
+      recovered = true;
+    };
+    const publish = async (records, values) => {
+      if (!await usable()) return legacy.set({ ...records, ...values });
+      const token = crypto.randomUUID();
+      await commit({ token, values }, () => legacy.set({ ...records, [COMMIT]: token }));
+    };
+    const unpublish = async (names) => {
+      if (!await usable()) return legacy.remove(names);
+      const token = crypto.randomUUID();
+      await legacy.set({ [COMMIT]: token });
+      await commit({ token, remove: ours(names) }, () => legacy.remove([...names, COMMIT]));
+    };
+    return { get: ordered(get), set: ordered(set), remove: ordered(remove), move: ordered(move),
+      keys: ordered(keys), publish: ordered(publish), unpublish: ordered(unpublish), ready: usable };
   };
 
   // ---- the worker's end of a port: one transfer each. put: { op: 'put', size, type } → { ready }; { op: 'chunk', data }
