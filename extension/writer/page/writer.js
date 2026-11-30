@@ -664,7 +664,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       hold.style.cssText = `display:block;margin:-3px;height:${PAPER_HEIGHT}`;
       f.before(hold);
       box.windowSlot = { style: f.style.cssText, hold };
-      f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;z-index:2147483647';
+      f.style.cssText += ';position:fixed;inset:0;width:100%;height:100dvh;margin:0;padding:0;z-index:2147483647';
     } else if (box.windowSlot) {
       if (f) {
         f.style.cssText = box.windowSlot.style;
