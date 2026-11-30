@@ -171,6 +171,31 @@ test('MCP loads only while it is on: the link at worker start, the rest with the
   await connected(on);
 });
 
+test('an event page keeps agent access cold while off and loads its tools on the first native frame', async () => {
+  const { eventPage } = require('../fixtures/event-page.js');
+  const base = 'moz-extension://glaze/';
+  const p = eventPage({ base });
+  p.ctx.indexedDB = fakeIDB().indexedDB;
+  p.ctx.chrome.permissions.contains = async () => true;
+  const host = nodeHost({ context: p.ctx });
+  const editor = { id: 'glaze', frameId: 0, origin: base.slice(0, -1), url: base + 'options.html' };
+  const ask = (m) => p.send({ type: 'glaze:mcp-config', ...m }, editor);
+
+  p.fire('storage.onChanged', { mcp: { newValue: { on: false } } }, 'local');
+  assert.equal((await ask({ op: 'state' })).link.state, 'off');
+  assert.deepEqual(p.appended, [], 'an off switch and a Settings state read need no agent scripts');
+  assert.equal((await ask({ op: 'apps' })).ok, true);
+  assert.ok(p.ctx.GZ_MCP_GRANTS);
+  assert.equal(p.ctx.GZ_AGENT_LINK, undefined);
+  assert.equal((await ask({ op: 'set', on: true })).ok, true);
+  await until(() => host.ports[0]?.sent.length, 'native hello');
+  assert.equal(p.ctx.GZ_MCP_CALLS, undefined, 'connecting the link needs no tool registry');
+  const app = agent(host.link(), 1);
+  assert.equal((await app.ask(INIT(0))).result.serverInfo.name, 'glaze');
+  assert.equal((await ask({ op: 'set', on: false })).ok, true);
+  assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), []);
+});
+
 // A student who never turned agent access on: removing a site, or Reset everything, clears the kept assignment reads with
 // agents/tools-assign.js alone, and leaves storage as it was.
 test('a site removal or Reset everything with agent access never on loads only the assignment cache\'s file and adds nothing', async () => {
