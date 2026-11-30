@@ -49,3 +49,28 @@ test('a Rime model downloaded (or a folder from before the mark): the harness lo
     assert.deepEqual(r.checks, ['gz-models:daily']);
   }
 });
+
+test('the event page checks for a model before loading the AI harness on an alarm', async () => {
+  const { eventPage, read } = require('../fixtures/event-page.js');
+  const file = 'ai/local/updates.js';
+  const p = eventPage({ base: 'moz-extension://glaze/', files: {
+    [file]: read(file) + '\nGZ_AI_MODEL_UPDATES.alarm = (env, a) => checked(a.name, env.store);',
+  } });
+  const checked = new Promise((resolve) => { p.ctx.checked = (name, store) => resolve({ name, store }); });
+  let present = false, reads = 0;
+  p.ctx.navigator.storage = { getDirectory: async () => ({ getDirectoryHandle: async () => {
+    reads++;
+    if (!present) throw Error('no model folder');
+    return { getFileHandle: async () => ({}) };
+  } }) };
+  p.fire('alarms.onAlarm', { name: 'gz-models:daily' });
+  await p.send({ type: 'fixture:drain' });
+  assert.equal(reads, 1);
+  assert.deepEqual(p.appended, [file]);
+  present = true;
+  p.fire('alarms.onAlarm', { name: 'gz-models:start' });
+  const result = await checked;
+  assert.equal(result.name, 'gz-models:start');
+  assert.ok(result.store && result.store === p.ctx.GZ_AI_STORE);
+  assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), []);
+});

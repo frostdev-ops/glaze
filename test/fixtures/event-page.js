@@ -12,12 +12,12 @@ const settle = async (n = 30) => { for (let i = 0; i < n; i++) await new Promise
 // A background page under a stub browser. events: what the browser holds per event (the real listeners).
 // files: sources standing in for (or added to) the extension's; routes: GZ_LAZY_ROUTES before any script runs.
 // listed: how getManifest() names the scripts (Firefox's own form may differ from the manifest's).
-const eventPage = ({ lang = 'en-US', gated = E.DEFER_GATED_GROUPS, local = {}, sync = {}, scripts = E.scripts(source, { gated }), files = {}, routes, listed = (f) => f } = {}) => {
+const eventPage = ({ base = BASE, lang = 'en-US', gated = E.DEFER_GATED_GROUPS, local = {}, sync = {}, scripts = E.scripts(source, { gated }), files = {}, routes, listed = (f) => f } = {}) => {
   const events = {}, appended = [], ran = [], logged = [];
   let ctx;
   const run = (f) => { ran.push(f); vm.runInContext(Object.hasOwn(files, f) ? files[f] : read(f), ctx, { filename: f }); };
   const head = { append: (el) => {
-    const f = el.src.slice(BASE.length);
+    const f = el.src.slice(base.length);
     appended.push(f);
     setImmediate(() => { try { run(f); } catch (e) { logged.push(['load', f, String(e)]); el.onerror?.(e); return; } el.onload?.(); });
   } };
@@ -30,7 +30,7 @@ const eventPage = ({ lang = 'en-US', gated = E.DEFER_GATED_GROUPS, local = {}, s
   const areas = { local: area(local), sync: area(sync), session: area({}) };
   const manifest = { ...JSON.parse(read('manifest.json')), background: { scripts: scripts.map(listed), persistent: false } };
   const known = {
-    'runtime.getURL': (f = '') => BASE + String(f).replace(/^\//, ''), 'runtime.getManifest': () => manifest, 'runtime.id': 'glaze',
+    'runtime.getURL': (f = '') => base + String(f).replace(/^\//, ''), 'runtime.getManifest': () => manifest, 'runtime.id': 'glaze',
     'runtime.lastError': undefined, 'i18n.getUILanguage': () => lang, 'i18n.getMessage': () => '',
     'storage.local': areas.local, 'storage.sync': areas.sync, 'storage.session': areas.session,
   };
