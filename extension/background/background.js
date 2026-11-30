@@ -1883,10 +1883,11 @@ const defaultEdits = async (m, { local, sync }) => {
   return !Object.keys(patch).length || await sync.set(patch);
 };
 const resumeDefaults = async (force = false) => {
+  // Seeding has settled once no install is pending; from then on only a change (a forced call) has anything to apply, and a
+  // broker turn reads none of sync, nor the layout (every broker message comes through here).
+  if (!force && !(await chrome.storage.local.get('freshDefaults')).freshDefaults?.pending) return;
   const local = await chrome.storage.local.get(['freshDefaults', 'freshDefaultAccount', 'widgetLayout', 'earlyWidgetEdits', 'starterTouched']);
   let state = local.freshDefaults;
-  // Seeding has settled once no install is pending; from then on only a change (a forced call) has anything to apply, and a
-  // broker turn reads none of sync.
   if (!force && !state?.pending) return;
   state ||= { fresh: false, pending: false };
   const sync = await chrome.storage.sync.get(null), patch = {};

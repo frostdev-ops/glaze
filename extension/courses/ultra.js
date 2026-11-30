@@ -758,6 +758,9 @@ var GZ_ULTRA = globalThis.GZ_ULTRA || (() => {
       // Canvas's course list's shape (list above).
       courses: () => mine().then((m) => list(m.mem, { origin: at() })),
       due: (from, to, prio) => due(from, to, prio),
+      // Whether this answer of due's is the caller's to keep (as 'glaze:todo'): true once per answer, for whichever part of
+      // the page keeps it first (planned below, or Better To Do, planner/page/todo.js).
+      claim: (r) => !!r && typeof r === 'object' && !published.has(r) && !!published.add(r),
       // Agenda/rail: this account's covered To Do copy for two minutes (for the student it's drawn for, uid, without
       // waiting on who is signed in); else, inside Better To Do's own range, that range's read, kept as the To Do copy
       // through the worker as Better To Do keeps it ('glaze:todo', newest wins); else this range's.
@@ -776,8 +779,7 @@ var GZ_ULTRA = globalThis.GZ_ULTRA || (() => {
         const w = await own(now);
         if (!w || Date.parse(w.start) > from || Date.parse(w.end) < to) return { key, ...await page.due(from, to, prio) };
         const r = await page.due(Date.parse(w.start), Date.parse(w.end), prio);
-        if (!published.has(r)) {
-          published.add(r);
+        if (page.claim(r)) {
           send({ type: 'glaze:todo', key, cache: { key, at: r.at, epoch: r.epoch, start: w.start, end: w.end, teach: w.teach, progress: w.progress, items: r.items, complete: r.complete, grading: [], sums: {} } });
         }
         return { key, ...r };

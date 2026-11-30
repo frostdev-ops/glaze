@@ -121,7 +121,8 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
       if (g !== gen || !box) throw new Error('stale');
       const r = await GZ_ULTRA.page.due(Date.parse(start), Date.parse(end));
       // complete: false, the calendar couldn't be read whole: the list says some work may be missing.
-      return [{ key, at: r.at ?? now, epoch: r.epoch, start, end, teach: o().teacher, progress: o().progress, items: r.items, complete: r.complete, grading: [], sums: {} }, undefined];
+      // An answer the page kept already (courses/ultra.js claim: the agenda or rail kept the same read) isn't sent again.
+      return [{ key, at: r.at ?? now, epoch: r.epoch, start, end, teach: o().teacher, progress: o().progress, items: r.items, complete: r.complete, grading: [], sums: {} }, undefined, GZ_ULTRA.page.claim?.(r) === false];
     }
     const own = reuse && cache?.teach === null && covers({ ...cache, teach: o().teacher, progress: o().progress }, now) ? cache : null;
     const { start, end } = own || L.fetchRange(o(), now, who.tz);
@@ -157,12 +158,12 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
       return done(summaries(cache).then(() => keep(cache)).finally(() => { if (g !== gen) return; if (typing()) drawn = ''; else render(true); }));
     }
     if (!cache) setBusy(true);
-    return done(load(!force).then(([c, due]) => {
+    return done(load(!force).then(([c, due, kept]) => {
       if (g !== gen) return;
       if (cache?.key === c.key && cache.at > c.at) return;
       retick(c);
       cache = c;
-      return keep(c, due);
+      if (!kept) return keep(c, due);
     }, () => {
       if (g !== gen) return;
       if (!cache) return fail();
