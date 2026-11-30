@@ -3205,7 +3205,12 @@ const aiFramePage = (course) => {
     return { href: location.href, origin: globalThis.origin || location.origin, ancestors, ...(course && { doc: globalThis.__gzDoc }), attemptKind: globalThis.GZ_WRITER_ULTRA?.pageKind?.(document) || '' };
   } catch { return null; }
 };
-// Read the owning page's course frames first, then read the sending document by its browser id.
+// A course tab (navigation/page/coursetabs.js) runs an attempt opened from the outline in a frame of the tab's page. A frame
+// counts as one only when Glaze made it for the attempt's course: the page's own Glaze, in its world where the page's scripts
+// can't reach, lists the frames it holds for that course (GZ_CTABS.seat: runtime frame ids, else content.js's document ids,
+// read in Glaze's world); then the sender's document, pinned by documentId, must be one of them, the page's direct child
+// named for that course, at the attempt's address, under an approved Ultra page outside an assessment. A frame on another
+// site, one inside a frame, or one the page made never is.
 const ctabOwner = (course) => ({
   ids: globalThis.GZ_CTX?.on?.() === true ? globalThis.GZ_CTABS?.seat?.(course) : [],
   href: location.href, origin: globalThis.origin || location.origin,
