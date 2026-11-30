@@ -128,7 +128,11 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     s.stop?.();
     s.layer.remove();
     for (const [el, was] of s.inert) el.inert = was;
-    if (s.back?.isConnected) s.back.focus({ preventScroll: !s.api.compact?.() });
+    if (s.back) {
+      const compact = !!s.api.compact?.();
+      const back = compact === s.compact ? s.back : document.querySelector(compact ? '#more' : '.gp-submit');
+      if (back?.isConnected) back.focus({ preventScroll: !compact });
+    }
   };
   // The compact box sends text through Ultra's own Submit: the sheet there is a brought file's (writer-import.js), or the
   // documents attached from Documents alone (opts.attach: the first one picked).
@@ -194,11 +198,12 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
           review ? h('div', { class: 'gs-open' }, h('span', { class: 'gs-dot' }), h('span', { class: 'gs-grow', text: t('{n} checks open', { n: issues }) }), review) : null,
           err, h('div', { class: 'gs-fix' }, replaceB, native)),
           h('div', { class: 'gs-foot' }, cancel, submit))));
-    const back = document.activeElement !== document.body ? document.activeElement : document.querySelector('.gp-submit');
+    const back = document.activeElement !== document.body ? document.activeElement :
+      document.querySelector(compact ? '#more' : other ? '.gk .gp-submit' : '.gp-submit');
     const inert = [...document.body.children].map((el) => [el, el.inert]);
     for (const [el] of inert) el.inert = true;
     document.body.append(layer);
-    sheet = { layer, first: note, back, api, inert, busy: false };
+    sheet = { layer, first: note, back, api, compact, inert, busy: false };
     const mine = sheet;
     layer.getBoundingClientRect();
     layer.setAttribute('data-open', '');
