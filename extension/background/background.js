@@ -3608,7 +3608,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
     const withoutMemory = (raw) => { const { memory: _memory, ...rest } = raw || {}; return JSON.stringify(rest); };
     if (withoutMemory(changes.ai.oldValue) === withoutMemory(changes.ai.newValue)) return;
   }
-  if ((area === 'local' && changes.ai) || (area === 'sync' && changes.enabled)) return rimeWakesSync();
+  if ((area === 'local' && changes.ai) || (area === 'sync' && changes.enabled)) {
+    if (globalThis.GZ_LAZY?.gated) return GZ_LAZY.need('@rime').then(rimeWakesSync).catch(console.warn);
+    return rimeWakesSync();
+  }
 });
 // The registry's state (agents/registry.js), read afresh for each call; mcpState is the last one read, for the list, which
 // the engine reads at once.

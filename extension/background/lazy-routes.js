@@ -86,7 +86,7 @@ var GZ_LAZY_ROUTES = (() => {
     'glaze:sites': ['mcp-assign', 'memory'],
     'glaze:writer-lookup': ['writer-lookup'], 'glaze:writerPapers': ['@papers'], 'glaze:writerSubmit': ['@papers'], 'glaze:writer': [], 'glaze:reader': [], 'glaze:papers': [],
     'glaze:bb-preview': ['bb-preview'],
-    'glaze:memory': ['memory', '@rime'], 'glaze:rime': ['@rime'], 'glaze:ai-config': ['ai'], 'glaze:mcp-config': [], 'glaze:mcp-ask': [],
+    'glaze:memory': ['memory', 'memory-manager'], 'glaze:rime': ['@rime'], 'glaze:ai-config': ['ai'], 'glaze:mcp-config': [], 'glaze:mcp-ask': [],
     'glaze:gcal': ['google'], 'glaze:google': ['google', 'drive'], 'glaze:drive': ['google', 'drive'], 'glaze:driveSync': ['@drive-sync'],
     'glaze:quick-ticket': [], 'glaze:sessions-open': [], 'glaze:settings-ticket': [], 'glaze:settings-claim': [], 'glaze:settings-action': [], 'glaze:settings-tab': [],
     'glaze:settings-at': [], 'glaze:landed': [], 'glaze:ultraMine': [], 'glaze:ultraCopy': [], 'glaze:consent': [], 'glaze:local': [], 'glaze:allow': [],
@@ -108,8 +108,6 @@ var GZ_LAZY_ROUTES = (() => {
   const storage = [
     { area: 'local', keys: ['lookHistory', 'lookFavorites'], groups: ['media'] },
     { area: 'sync', keys: ['lookX', 'colors', 'preset', 'auto', 'look', 'bg', 'parts'], groups: ['media'] },
-    { area: 'local', keys: ['ai'], groups: ['@rime'] },
-    { area: 'sync', keys: ['enabled'], groups: ['@rime'] },
   ];
   return { groups, nested, bundles, messages, rules, ports, alarms, storage };
 })();
