@@ -21,7 +21,8 @@ const cut = (a, b) => { const i = source.indexOf(a), j = source.indexOf(b, i); a
 // Open from Documents' pick, with the format change and the restore its Undo runs ('' in a source without it).
 const PICK = source.includes('    // ---- Open from Documents') ? cut('    // ---- Open from Documents', '    let docsSheet') : '';
 // The compact box's projection into Ultra's box (frame({ views: true })): projectSoon and what it keeps.
-const VIEWS = cut('    // ---- the two views', '    const setView = async');
+const VIEWS = cut('    // ---- the two views', '    // Settings → Writer → Full writer changed');
+const finishLoad = cut('    await load();\n    loaded = true;', '    view.setProps({ editable: editable');
 const BLOCKS = `${cut('    // ---- saving', '    const setFormat = async')}\n${cut('    // ---- what the page says', '    const api = {')}\n${cut('    const setFormat = async', '    // ---- toolbar actions')}\n${cut('    const restore = async', '    const open2 =')}\n${PICK}`;
 
 const memory = () => {
@@ -55,7 +56,12 @@ const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = []
     own: false, titleIn: null, URLSearchParams, location: { search: '' }, compact: false, projectSoon() {}, ...extra,
   });
   // mounted(): mount()'s last steps after load(), the paper loaded and its projection due.
-  vm.runInContext(`${BLOCKS}\n${views ? `${VIEWS}\nglobalThis.__mounted = () => { loaded = true; projectSoon(); }; globalThis.__projectSoon = () => projectSoon(); globalThis.__flush = flush;` : ''}\nglobalThis.__ = { load, changed, save, restore, key: () => key, keep: () => keep, edits: () => edits, format: () => format, dirty: () => dirty, fromDocs: typeof fromDocs === 'function' ? fromDocs : null, notSaved: typeof notSaved === 'function' ? notSaved : null };`, sandbox);
+  const viewAPI = views ? `${VIEWS}
+    globalThis.__mounted = async () => { ${finishLoad} };
+    globalThis.__projectSoon = projectSoon;
+    globalThis.__flush = flush;
+    globalThis.__setView = setView;` : '';
+  vm.runInContext(`${BLOCKS}\n${viewAPI}\nglobalThis.__ = { load, changed, save, restore, key: () => key, keep: () => keep, edits: () => edits, format: () => format, dirty: () => dirty, fromDocs: typeof fromDocs === 'function' ? fromDocs : null, notSaved: typeof notSaved === 'function' ? notSaved : null };`, sandbox);
   const $ = sandbox.__;
   await $.load();
   const settle = async () => { for (let i = 0; i < 40; i++) await new Promise(setImmediate); };
@@ -63,7 +69,7 @@ const frame = async ({ local, ss, context = { recovery: RECOVERY }, changed = []
     $, view, sandbox,
     shown: () => view.state.doc.textContent,
     // views: mount()'s end, and a turn of the student's edits (the editor's update runs projectSoon), each let settle.
-    mounted: async () => { sandbox.__mounted(); await settle(); }, projected: async () => { sandbox.__projectSoon(); await settle(); },
+    mounted: async () => { await sandbox.__mounted(); await settle(); }, projected: async () => { sandbox.__projectSoon(); await settle(); },
     type: (text) => { view.dispatch(view.state.tr.insertText(text, view.state.doc.content.size - 1)); $.changed(); },
     context: async (c) => { onContext({ recovery: RECOVERY, assignment: { title: 'Essay 2' }, ...c }); await settle(); },
   };
@@ -730,13 +736,39 @@ const mountFromPage = async (page, index, local) => {
   vm.runInNewContext(cut('  const frame = globalThis.GZ_WRITER_FRAME;', '  return self;'), {
     GZ_WRITER_FRAME: port, document: { documentElement: { dataset: {} } }, console,
     mount: (host) => (mounted = frame({ local, ss: session(), context: init.context, html: init.html,
-      extra: { compact: true, host, boxEl: { children: [] }, root: {}, h: () => ({ dataset: {} }), switches: [] }, views: true })),
+      extra: { compact: true, host, boxEl: { children: [], insertBefore() {}, querySelector() {} }, root: {}, h: () => ({ dataset: {} }), switches: [],
+        caret: {}, focus: false, close() {}, document: { addEventListener() {}, documentElement: { dataset: {} }, getElementById() {} },
+        drawn: [], flow: { append() {}, style: {} }, PG: { key: () => 'page', relayout() {} } }, views: true })),
   });
   events.ready({}, init);
   const f = await mounted;
+  f.view.hasFocus = () => false;
   await f.mounted();
   return f;
 };
+
+test('returning to compact rechecks the native editor and writes only if its draft changed', async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  const native = page.native().editor, original = '<p><span style="color: #c00000">My draft.</span></p>';
+  native.innerHTML = original;
+  await page.start();
+  const f = await mountFromPage(page, 0, memory());
+  await f.sandbox.__setView(true);
+  await f.sandbox.__setView(false);
+  assert.equal(native.innerHTML, original);
+  assert.equal(page.sets.length, 0);
+  await f.sandbox.__setView(true);
+  native.innerHTML = '<p><em>My draft.</em></p>';
+  await f.sandbox.__setView(false);
+  assert.equal(native.innerHTML, P.project(f.view.state.doc).html);
+  assert.equal(page.sets.length, 1, 'identical text with different native formatting needs a write');
+  await f.sandbox.__setView(true);
+  f.type(' Edited in full.');
+  await f.projected();
+  assert.equal(page.sets.length, 1, 'the full view keeps its edits local');
+  await f.sandbox.__setView(false);
+  assert.equal(native.innerHTML, '<p>My draft. Edited in full.</p>');
+});
 
 for (const action of ['submit', 'save']) test(`an untouched draft keeps its native formatting through ${action}`, async () => {
   const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
