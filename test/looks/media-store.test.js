@@ -545,8 +545,9 @@ test('worker: listing and reset handle legacy media even before the update migra
 test('worker: without getKeys, migrate known legacy files without reading all storage and preserve unseen copies', async () => {
   const bytes = fx('anim.webp'), unknown = fx('still.webp'), h = await M.sha(bytes), u = await M.sha(unknown);
   const key = `${M.KEY}${h}`, unseen = `${M.KEY}${u}`;
-  // channelKeysMoved: the mod-channel key move (WP-S3) has its own one-time read on such browsers; this is about media.
-  const w = worker({ keyListing: false, local: { channelKeysMoved: true, [key]: { t: 'image/webp', b: M.std(bytes) }, [unseen]: { t: 'image/webp', b: M.std(unknown) } }, sync: { lookX: await lookX(h) } });
+  // channelKeysMoved, versionsMoved: the mod-channel key move (WP-S3) and the version-history move each have their own one-time
+  // read on such browsers; this is about media.
+  const w = worker({ keyListing: false, local: { channelKeysMoved: true, versionsMoved: true, [key]: { t: 'image/webp', b: M.std(bytes) }, [unseen]: { t: 'image/webp', b: M.std(unknown) } }, sync: { lookX: await lookX(h) } });
   for (const f of w.on.installed) f({ reason: 'update' });
   await w.until(() => !w.local[key]);
   const listed = await w.ask({ type: 'glaze:media', op: 'list' }, editor);
