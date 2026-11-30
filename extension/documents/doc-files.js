@@ -278,20 +278,15 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
       if (!(await legacy.get(ACTIVE))[ACTIVE]) await legacy.set({ [ACTIVE]: true });
       marked = true;
     };
-    // Keys storage.local is known not to hold this run, so a write doesn't ask it again.
-    const clean = new Set();
     const join = (a, b) => {
       if (!Array.isArray(b)) return a;
       if (!Array.isArray(a)) return b;
       const ids = new Set(a.map((v) => v?.id)), more = b.filter((v) => !ids.has(v?.id));
       return more.length ? [...a, ...more].sort((x, y) => (y?.at || 0) - (x?.at || 0)) : a;
     };
-    const older = async (ks) => {
-      const want = ks.filter((k) => !clean.has(k)), got = want.length ? await legacy.get(want) : {};
-      for (const k of want) if (got[k] === undefined) clean.add(k);
-      return got;
+    const drop = async (ks) => {
+      if (ks.length) await legacy.remove(ks);
     };
-    const drop = async (ks) => { const gone = ks.filter((k) => !clean.has(k)); if (gone.length) await legacy.remove(gone); for (const k of gone) clean.add(k); };
     const get = async (keys) => {
       const on = await usable();
       if (keys == null) {
@@ -304,14 +299,14 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
       }
       const ks = ours(keys);
       if (!ks.length) return {};
-      const here = on ? await db.many(ks.map(id)) : [], old = on ? await older(ks) : await legacy.get(ks), out = {};
+      const here = on ? await db.many(ks.map(id)) : [], old = await legacy.get(ks), out = {};
       ks.forEach((k, i) => { const v = join(here[i], old[k]); if (v !== undefined) out[k] = v; });
       return out;
     };
     const set = async (values) => {
       const ks = ours(Object.keys(values));
       if (!ks.length) return true;
-      if (!await usable()) { await legacy.set(Object.fromEntries(ks.map((k) => [k, values[k]]))); for (const k of ks) clean.delete(k); return true; }
+      if (!await usable()) { await legacy.set(Object.fromEntries(ks.map((k) => [k, values[k]]))); return true; }
       await mark();
       await db.write(ks.map((k) => [id(k), values[k]]));
       await drop(ks);
@@ -329,13 +324,12 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
     const move = async (key) => {
       if (!await usable()) return false;
       const old = (await legacy.get(key))[key];
-      if (old === undefined) { clean.add(key); return false; }
+      if (old === undefined) return false;
       const next = join(await db.get(id(key)), old);
       await mark();
       await db.write([[id(key), next]]);
       if (JSON.stringify(await db.get(id(key))) !== JSON.stringify(next)) throw fail('unavailable');
       await legacy.remove(key);
-      clean.add(key);
       return true;
     };
     // The keys either holds.

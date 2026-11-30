@@ -88,6 +88,9 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
   const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
   // Whether a record or an index row is in Trash.
   const trashed = (r) => Number.isFinite(r?.trashed);
+  // Settings reads the local record and sheet bands together, then asks the worker for that record's versions.
+  // Submit and Trash can change a record without advancing its edit revision.
+  const historyStamp = (p) => p ? JSON.stringify([p.revision, p.updated, p.submitted, p.trashed]) : null;
   const queues = new WeakMap();
 
   // How many versions a paper keeps: Settings → Writer → Versions kept (storage.sync writer.versions, cleaned by
@@ -127,7 +130,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
         trash: (k) => turn(k, () => send('trash', [k])), untrash: (k, options) => turn(k, () => send('untrash', options ? [k, options] : [k])), purge: () => send('purge', []),
         migrate: (k, options) => turn(k, () => send('migrate', options ? [k, options] : [k])),
         // Versions are the worker's (its file store), read through it.
-        versions: (k) => send('versions', [k]), version: (k, id) => send('version', [k, id]), history: (k) => send('history', [k]), histories: () => send('histories', []) };
+        versions: (k) => send('versions', [k]), version: (k, id) => send('version', [k, id]), history: (...args) => send('history', args), histories: () => send('histories', []) };
     }
     store ||= globalThis.chrome?.storage?.local;
     const get = async (k) => (await store.get(k))[k];
@@ -419,7 +422,10 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
     const reown = (k) => serial(k, () => owned(k, null, null));
     // Paper k's versions whole (a backup's, the worker's sweep), and the papers that have any; moveHistory: k's list from
     // before the file store moved into it (o.history move), in this store's turn so no save lands between.
-    const history = (k) => versionsOf(k);
+    const history = async (k, stamp) => {
+      if (stamp !== undefined && historyStamp(await get(PAPER + k)) !== stamp) throw new Error('document changed during backup');
+      return versionsOf(k);
+    };
     const histories = async () => (H?.keys ? await H.keys() : Object.keys(await (H || store).get(null))).filter((n) => n.startsWith(VERSIONS)).map((n) => n.slice(VERSIONS.length));
     const moveHistory = (k) => serial(k, async () => (H?.move ? H.move(VERSIONS + k) : false));
     // Another copy of paper k kept as one of its versions, the paper itself unchanged (lib/drive-sync.js: Drive's side of a
@@ -512,7 +518,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
     return api;
   };
 
-  return { open, keyOf, scopeOf, measure, LOCAL, local, newKey, valid, copyOf, fromDocument, renamed, trashed, isRef, refs, CAP, KEYS: { INDEX, PAPER, VERSIONS, PRESETS, PART } };
+  return { open, historyStamp, keyOf, scopeOf, measure, LOCAL, local, newKey, valid, copyOf, fromDocument, renamed, trashed, isRef, refs, CAP, KEYS: { INDEX, PAPER, VERSIONS, PRESETS, PART } };
 })();
 
 if (typeof module !== 'undefined') module.exports = GZ_WRITER_PAPERS; else GZ_WRITER_PAPERS;

@@ -1680,7 +1680,11 @@ GZ_UI.load().then((s) => {
       }
       // The papers' versions are the worker's (documents/doc-files.js history).
       const store = GZ_WRITER_PAPERS.open();
-      for (const k of await store.histories()) all[`writerVersions:${k}`] = await store.history(k);
+      const paperKeys = Object.keys(all).filter((k) => k.startsWith('writerPaper:')).map((k) => k.slice('writerPaper:'.length));
+      for (const k of new Set([...paperKeys, ...await store.histories()])) {
+        const stamp = GZ_WRITER_PAPERS.historyStamp(all[`writerPaper:${k}`]);
+        all[`writerVersions:${k}`] = await store.history(k, stamp);
+      }
       const files = await GZ_BACKUP.filesOf(all);
       const entries = GZ_BACKUP.pack({ settings, tasks: { tasks, pets }, local: all, notes, keys: keys.keys, version: chrome.runtime.getManifest().version, files });
       const blob = new Blob(GZ_ZIP.zip(entries), { type: 'application/zip' });
