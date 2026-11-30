@@ -147,7 +147,7 @@ const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Dat
     check('an event effect is saved with only its kind; its sliders show the defaults', XP.same(fx, { kind: 'confetti' }));
     await press('Try it', '#x-motion');
     check('  Try it plays it in the preview', !!(await until(() => preview().evaluate(() => !!document.getElementById('gz-fx')), 3000)));
-    await pick('#x-motion', 'Cursor effect', 'sparkle');
+    await pick('#x-pointer', 'Cursor effect', 'sparkle');
     check('a cursor effect is saved', XP.same(await until(async () => (await stored())?.cursor), { kind: 'sparkle' }));
     await shot('motion');
 
