@@ -113,10 +113,9 @@
     later(groups, () => deliver(false, (v) => { if (!answered) { answered = true; respond(v); } }), () => respond());
     return true;
   });
-  // A port: at once; or a stand-in that keeps what the page posts, and its disconnect, until the worker's listeners have it.
+  // A port's messages and disconnect share the event queue, even when the connect itself can run immediately.
   wrap('runtime', 'onConnect', (list, port) => {
     const groups = own(R.ports, port?.name);
-    if (now(groups)) { call(list, [port]); return; }
     const message = hub(), gone = hub();
     let disconnected = false;
     const disconnect = () => { disconnected = true; port.disconnect(); };
@@ -129,7 +128,8 @@
     };
     port.onMessage.addListener((m) => notify(message.list, [m, stand]));
     port.onDisconnect.addListener(() => notify(gone.list, [stand]));
-    later(groups, () => { call(list, [stand]); }, disconnect);
+    if (now(groups)) call(list, [stand]);
+    else later(groups, () => { call(list, [stand]); }, disconnect);
   });
   wrap('alarms', 'onAlarm', (list, a) => plain(Object.entries(R.alarms).filter(([p]) => String(a?.name).startsWith(p)).flatMap(([, g]) => g))(list, a));
   wrap('storage', 'onChanged', (list, c, area) => plain(R.storage.filter((r) => r.area === area && r.keys.some((k) => Object.hasOwn(c || {}, k))).flatMap((r) => r.groups))(list, c, area));

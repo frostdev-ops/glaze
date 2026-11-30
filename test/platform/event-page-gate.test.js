@@ -259,7 +259,7 @@ test('a deferred port is a stand-in: what the page posts and its disconnect arri
   assert.deepEqual([...p.ctx.seen], ['loaded', 'connect:1:glaze', 'm:1', 'm:2', 'gone']);
   assert.deepEqual(c.replies, ['echo:1', 'echo:2'], 'its posts reach the page');
   const d = p.connect('slow'); d.post(3);
-  assert.deepEqual([...p.ctx.seen].slice(-2), ['connect:1:glaze', 'm:3'], 'a group already in: the real port, at once');
+  assert.deepEqual([...p.ctx.seen].slice(-2), ['connect:1:glaze', 'm:3'], 'a group already in: connect and message arrive at once');
 });
 
 test('a waiting port delivers messages and disconnect in order with other queued events', async () => {
