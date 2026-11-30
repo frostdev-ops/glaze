@@ -553,8 +553,10 @@
     const all = full || (said && wordsLate);
     // Remount parts when their route or native content changes.
     const path = location.pathname + location.search;
-    const routed = all || reshaped || path !== passPath;
+    const moved = path !== passPath;
+    const routed = all || reshaped || moved;
     reshaped = false;
+    if (moved) X.reserveLayout?.();
     passPath = path;
     if (full) { full = false; if (ultra) X.gate(document.body); sweepAll(); } else sweepRoots(roots, alone);
     if (said) { tagExtras(all ? [document.body] : [...roots, ...alone]); wordsLate = false; } else wordsLate = true;
@@ -1563,8 +1565,7 @@
     armFlip();
     coursesSig = courseSig();
   };
-  // A new course list (another tab's, or this one's ten-minute read) changes the palette only where this page's course
-  // color, tint or a slot's own pick moves; otherwise what names or colors courses is redrawn, and a pass runs the rest.
+  // Repaint the palette only when the course surface, page tint or a picked slot changes.
   let coursesSig = '';
   const courseSig = () => JSON.stringify([surfaceCourse(), tintOf(), ultra && ownPicks()]);
   const coursesIn = () => {
@@ -1704,7 +1705,7 @@
   if (!partIn) takePart();
   // Moodle: first paint and lazy navigation.
   if (moodle) {
-    X.paintNav = () => {
+    X.reserveLayout = X.paintNav = () => {
       if (window.top !== window) return;
       const b = settings.navbar, course = /\bcourse-(?!1\b)\d+\b/.test(document.body?.className || '') || /\/course\/(view|section)\.php$/.test(location.pathname), c = course ? b.course : 'same';
       const place = c === 'same' ? b.place : c === 'icons' ? 'rail' : c === 'hide' ? 'none' : 'top';

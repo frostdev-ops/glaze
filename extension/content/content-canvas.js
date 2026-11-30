@@ -449,12 +449,15 @@ var GZ_SITE_CANVAS = globalThis.GZ_SITE_CANVAS || ((I) => {
   };
 
   // ---- the global navigation (navigation/page/navbar.js) --------------------------------------------------
+  const reserveNav = () => {
+    if (window.top !== window || globalThis.GZ_NAVBAR_UI?.live()) return;
+    const b = I.settings.navbar, course = !!canvasCourseId(), c = course ? b?.course : 'same';
+    const p = c === 'same' ? b?.place : c === 'icons' ? 'rail' : c === 'hide' ? 'none' : 'top';
+    setAttr('data-gz-navbar', !!b?.on && navbarHere() && `${p}${p === 'rail' ? ` ${c === 'icons' ? 'icons' : b.rail}` : ''} ${b.style}${p !== 'none' && b.tabs && I.settings.enhance.tabs ? ' tabs' : ''}${p !== 'none' && course && b.cmenu !== false && document.querySelector('#section-tabs a[href]') ? ' menu' : ''}`);
+  };
   const paintNav = (n, picture) => {
     if (window.top !== window) { setAttr('data-gz-navbar-frame', I.tabFrame && I.settings.navbar.on && (I.settings.navbar.course === 'hide' ? 'none' : I.settings.navbar.cmenu !== false ? 'menu' : '')); return; }
-    // Reserve the bar's room before its lazy renderer arrives, using GZ_NAVBAR.layout's words.
-    const b = I.settings.navbar, c = /^\/courses\/\d+(?:\/|$)/.test(location.pathname) ? b?.course : 'same';
-    const p = c === 'same' ? b?.place : c === 'icons' ? 'rail' : c === 'hide' ? 'none' : 'top';
-    if (!globalThis.GZ_NAVBAR_UI?.live()) setAttr('data-gz-navbar', !!b?.on && !/^\/(?:login|logout)(?:\/|$)/.test(location.pathname) && `${p}${p === 'rail' ? ` ${c === 'icons' ? 'icons' : b.rail}` : ''} ${b.style}${p !== 'none' && b.tabs && I.settings.enhance.tabs ? ' tabs' : ''}${p !== 'none' && /^\/courses\/\d+(?:\/|$)/.test(location.pathname) && b.cmenu !== false && document.querySelector('#section-tabs a[href]') ? ' menu' : ''}`);
+    reserveNav();
     setAttr('data-gz-nav-size', n.size !== 'medium' || n.labels !== 'normal' || n.collapsed ? n.size : false);
     for (const k of ['labels', 'collapsed', 'f']) setAttr(`data-gz-nav-${k}`, n[k]);
     setAttr('data-gz-nav-no-logo', !n.logo);
@@ -462,8 +465,7 @@ var GZ_SITE_CANVAS = globalThis.GZ_SITE_CANVAS || ((I) => {
     setAttr('data-gz-nav', n.k !== 'default' && (n.k === 'image' && !src ? 'solid' : n.k));
     for (const [k, v] of [['ink', n.ink], ['c', n.c], ['d', n.d], ['a', `${n.a}deg`], ['o', n.o / 100], ['img', src ? `url("${src}")` : 'none']]) setVar(`--gz-nav-${k}`, v);
   };
-  // Course tabs (navigation/page/coursetabs.js, on demand): the strip's place and size as this browser tab last had them, else
-  // the defaults, as data-gz-ctabs from the first paint: canvas.css holds that room, so the row doesn't move when it comes.
+  // Course tabs reserve their saved or automatic placement until the strip mounts.
   const paintTabs = () => {
     let at = null;
     try { at = sessionStorage.getItem('gz-ctabs'); } catch { /* blocked */ }
@@ -492,6 +494,7 @@ var GZ_SITE_CANVAS = globalThis.GZ_SITE_CANVAS || ((I) => {
   return {
     record, stop: () => { globalThis.GZ_FOLDER_UI?.sync(false); globalThis.GZ_NAVBAR_UI?.sync(); }, planner: () => todoHere() || cardsHere(), tagCards: tagCanvasCards, tagExtras: tagCanvasExtras, lift: liftCourses,
     renderProgress: canvasProgress, renderNew: renderCanvasNew, renderCalc: canvasGrades, paintCourses, paintNav, paintTabs, syncNav,
+    reserveLayout: () => { reserveNav(); if (!globalThis.GZ_CTABS) paintTabs(); },
     wave, syncTodo, syncCardTasks, syncWidgets, syncRemind, syncSyl,
     syncInsights: () => {
       syncInsights();
