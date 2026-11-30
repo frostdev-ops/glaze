@@ -92,6 +92,21 @@ test('the full paper and its placeholder follow the same height when the viewpor
   assert.equal(height(frame), responsive);
 });
 
+test('closing the submit sheet keeps a Look applied while it was open', async () => {
+  const { c, frame } = await paper();
+  // Reflect the colorScheme property in cssText as CSSStyleDeclaration does.
+  Object.defineProperty(frame.style, 'colorScheme', {
+    get() { return /color-scheme:\s*(dark|light)/.exec(this.cssText)?.[1]; },
+    set(value) { this.cssText = this.cssText.replace(/color-scheme:\s*(dark|light)/, `color-scheme:${value}`); },
+  });
+  c.emit({ type: 'lift', on: true });
+  c.doc.documentElement.setAttribute('data-gz-dark-theme', '');
+  c.mutate(c.doc.documentElement);
+  assert.equal(frame.style.colorScheme, 'dark');
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.colorScheme, 'dark', 'the restored frame must still agree with the current Look');
+});
+
 test('a transformed attempt panel cannot contain the lifted frame, including across a frame replacement', async () => {
   const { c, frame, box } = await paper();
   const parent = frame.parentElement;
