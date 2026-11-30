@@ -2720,11 +2720,14 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:writerSubmit') return;
   // The pages on the assignment as a commit arrives, before it waits its turn: one opened after the submit went out is
   // the next attempt's. (A worker just woken reads them back from the session first.)
+  // The tab's page, or a frame by its document (a course tab's: a claim and a review check it is one, ctabFrame; the rest
+  // settle only what that document claimed).
+  const page = s.frameId === 0 || (s.frameId > 0 && typeof s.documentId === 'string' && !!s.documentId);
   const present = m.op === 'commit' ? new Set(aiAttempts.keys()) : null;
-  const restoring = present && !aiHydrated && s.id === chrome.runtime.id && s.tab && s.frameId === 0 ? aiKept() : null;
+  const restoring = present && !aiHydrated && s.id === chrome.runtime.id && s.tab && page ? aiKept() : null;
   const task = (brokerTurn ||= GZ_CARDS.queue())(async () => {
     const no = { ok: false };
-    if (s.id !== chrome.runtime.id || !s.tab || s.frameId !== 0 || !['claim', 'commit', 'release', 'review', 'reopen'].includes(m.op) ||
+    if (s.id !== chrome.runtime.id || !s.tab || !page || !['claim', 'commit', 'release', 'review', 'reopen'].includes(m.op) ||
       !/^[\w-]{32,64}$/.test(m.token || '') || !/^_\d+_\d+$/.test(m.user || '')) return no;
     // The page's own address, from the sender's origin: Chrome's sender.url stays at the address the document loaded at
     // (the assignment's overview) once Ultra opens the attempt in-app (live, 2026-11-14). A claim or review still needs
@@ -3168,7 +3171,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
         const live = frames?.[0];
         if (live?.documentId !== s.documentId || live?.frameId !== s.frameId || aiPage(live?.result?.href) !== aiPage(u.href)
           || live?.result?.origin !== u.origin || (s.origin !== undefined && s.origin !== u.origin) || !await aiLmsFrame(tab, live, s.frameId)
-          || !current() || aiReports.get(key) !== report) return false;
+          || (s.frameId !== 0 && !await ctabFrame(s)) || !current() || aiReports.get(key) !== report) return false;
         aiRetire(s.tab.id, s.frameId, s.documentId);
         aiAttempts.set(key, { ...at, kind: m.kind });
         return await aiKeep() && current() && aiReports.get(key) === report;
@@ -3189,6 +3192,38 @@ const aiFramePage = () => {
     for (let frame = window; frame !== frame.top;) { frame = frame.parent; ancestors.push(frame.location.href); }
     return { href: location.href, origin: globalThis.origin || location.origin, ancestors, attemptKind: globalThis.GZ_WRITER_ULTRA?.pageKind?.(document) || '' };
   } catch { return null; }
+};
+// A course tab (navigation/page/coursetabs.js) runs an attempt opened from the outline in a frame of the tab's page. A frame
+// counts as one only when Glaze made it: the frame's document marks the element holding it (its frameElement, which a frame
+// on another site never reaches, nor one inside another frame as the page's child), and the page's own Glaze, in its world
+// where the page's scripts can't reach, holds that element (GZ_CTABS.seat), on an approved Ultra page with Glaze on. Read
+// in the sender's document by its documentId (required: a frame id alone can hold another document by now).
+const ctabMark = (mark) => {
+  try {
+    const el = window.frameElement;
+    if (window === window.top || window.parent !== window.top || el?.localName !== 'iframe') return null;
+    el.setAttribute(`data-gz-seat-${mark}`, '');
+    return { origin: globalThis.origin || location.origin };
+  } catch { return null; }
+};
+const ctabOwner = (mark) => {
+  try {
+    const cid = globalThis.GZ_CTX?.on?.() === true ? globalThis.GZ_CTABS?.seat?.(mark) : '';
+    if (!cid) for (const e of document.querySelectorAll(`[data-gz-seat-${mark}]`)) e.removeAttribute(`data-gz-seat-${mark}`);
+    return { cid: typeof cid === 'string' ? cid : '', href: location.href, origin: globalThis.origin || location.origin };
+  } catch { return null; }
+};
+const ctabFrame = async (s) => {
+  if (s.id !== chrome.runtime.id || !(s.frameId > 0) || !Number.isInteger(s.tab?.id) || typeof s.documentId !== 'string' || !s.documentId) return false;
+  const mark = crypto.randomUUID().replace(/-/g, '');
+  try {
+    const [own] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: ctabMark, args: [mark] });
+    if (own?.documentId !== s.documentId || own.frameId !== s.frameId || typeof own.result?.origin !== 'string') return false;
+    const [top] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, frameIds: [0] }, func: ctabOwner, args: [mark] });
+    const r = top?.result;
+    if (top?.frameId !== 0 || !/^_\d+_\d+$/.test(r?.cid || '') || r.origin !== own.result.origin || new URL(r.href).origin !== r.origin) return false;
+    return !!await fromUltra({ id: chrome.runtime.id, tab: s.tab, frameId: 0, url: r.href });
+  } catch { return false; }
 };
 // The LMS document's own page may be an attempt. Every ancestor must be a same-origin LMS page outside a quiet route.
 const aiLmsFrame = async (tab, live, frameId) => {
@@ -3230,13 +3265,15 @@ const aiWriter = (s, { op, feature } = {}) => aiDuring(s.tab.id, async () => {
   const assignment = host.documentId && await aiAttempt(tab.id, host.documentId, page.href) === 'assignment' && page.attemptKind === 'assignment';
   return current() && (assignment || 'attempt');
 });
-// Submit messages can outlive the route that sent them. Only a new claim or review needs live admission.
+// Submit messages can outlive the route that sent them. Only a new claim or review needs live admission: from the tab's page,
+// or a course tab's frame (ctabFrame).
 const aiSubmitAssignment = (s, url) => aiDuring(s.tab.id, async () => {
   if (!s.documentId) return false;
   await aiKept();
   const [live] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage });
-  return live?.frameId === 0 && live.documentId === s.documentId && live.result?.attemptKind === 'assignment'
+  return live?.frameId === s.frameId && live.documentId === s.documentId && live.result?.attemptKind === 'assignment'
     && live.result.origin === url.origin && aiPage(live.result.href) === aiPage(url.href)
+    && (s.frameId === 0 || await ctabFrame(s))
     && await aiAttempt(s.tab.id, s.documentId, url.href) === 'assignment';
 });
 const aiSender = async (s, what = {}) => {

@@ -2658,7 +2658,16 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       return true;
     },
   };
-  return { sync, held, petSurface, bar, visible, palette, sidebar: askSidebar, timer: askTimer, drawer, showing: () => showing, frames: () => frames.size, revoked: () => signedOut, snapshots: () => snaps.size };
+  // The worker's proof that a frame is one of these course tabs (background/background.js ctabFrame): the frame's document has
+  // marked the element holding it, and only an element this page made and still holds answers, with its course. The mark goes.
+  const seat = (mark) => {
+    if (framed || typeof mark !== 'string' || !/^[a-f0-9]{32}$/.test(mark)) return '';
+    const name = `data-gz-seat-${mark}`;
+    const el = [...frames.values(), ...[...spare.values()].flat(), ...next.values()].map((f) => f?.el).find((e) => e?.hasAttribute(name));
+    for (const e of document.querySelectorAll(`[${name}]`)) e.removeAttribute(name);
+    return el?.isConnected && !!host?.contains(el) && /^gz-ctab:_\d+_\d+$/.test(el.name) ? el.name.slice(8) : '';
+  };
+  return { sync, held, petSurface, bar, visible, palette, sidebar: askSidebar, timer: askTimer, drawer, seat, showing: () => showing, frames: () => frames.size, revoked: () => signedOut, snapshots: () => snaps.size };
 })();
 
 GZ_CTABS;
