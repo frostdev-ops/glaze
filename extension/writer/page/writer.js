@@ -275,7 +275,8 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     const l = look();
     worn = JSON.stringify(l);
     const native = A().read(ed);
-    if (!box.recovered || A().HOLD && !box.owns && !box.snapshot) { box.latest = native.html; box.delta = null; }
+    // Before the first swap the student can still type in the visible native box while a frame restarts.
+    if (!box.recovered || !box.owns && (box.mode === 'paper' || A().HOLD && !box.snapshot)) { box.latest = native.html; box.delta = null; }
     else if (box.mode === 'paper' && native.html !== box.nativeHTML) box.unsynced = true;
     if (box.mode === 'paper') box.openingHTML = box.unsynced ? null : native.html;
     box.nativeHTML = native.html;
