@@ -198,7 +198,16 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     f.addEventListener('error', () => { if (box.frame === f) reopen(box); });
     // The parent origin is public; it lets the boot signal use an exact target even with an empty referrer.
     f.src = `${src}?host=${encodeURIComponent(location.origin)}`;
-    box.root.before(f);
+    if (box.mode === 'paper' && !f.showPopover && typeof HTMLDialogElement !== 'undefined') {
+      // Mount the legacy top-layer host before connecting the iframe. Moving a live frame into
+      // a dialog later would reload it. The closed host has no layout box.
+      const dialog = box.sheetDialog = document.createElement('dialog');
+      dialog.className = 'gz-writer-window';
+      dialog.setAttribute('aria-label', f.title);
+      dialog.addEventListener('cancel', (e) => e.preventDefault()); // the sheet handles Escape
+      dialog.append(f);
+      box.root.before(dialog);
+    } else box.root.before(f);
   };
   // A crashed or navigated frame gets a fresh one-use channel, initialized from Writer's buffered document.
   const retire = (box) => {
@@ -219,6 +228,8 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     box.port?.close();
     box.port = null;
     box.frame?.remove();
+    box.sheetDialog?.remove();
+    box.sheetDialog = null;
     box.frame = null;
     box.ready = false;
   };
@@ -662,7 +673,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       const hold = document.createElement('div');
       hold.setAttribute('aria-hidden', 'true');
       hold.style.cssText = `display:block;margin:-3px;height:${PAPER_HEIGHT}`;
-      f.before(hold);
+      (box.sheetDialog || f).before(hold);
       box.windowSlot = { style: f.style.cssText, hold };
       f.style.cssText += ';position:fixed;inset:0;width:100%;height:100dvh;margin:0;padding:0;z-index:2147483647';
     } else if (box.windowSlot) {
@@ -694,6 +705,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (!!box.lifted === on || (on && (box.reopening || !box.ready || !box.frame?.isConnected))) return;
     const f = box.frame;
     box.lifted = on;
+    if (!on && box.sheetDialog?.open) box.sheetDialog.close();
     if (!on && box.sheetPopover) {
       f?.removeAttribute('popover'); // also closes the popover, including during frame retirement
       box.sheetPopover = false;
@@ -705,7 +717,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       f.setAttribute('popover', 'manual');
       try { f.showPopover(); box.sheetPopover = true; }
       catch { f.removeAttribute('popover'); }
-    }
+    } else if (on && box.sheetDialog?.isConnected) box.sheetDialog.showModal();
   };
   // The frame out and Ultra's editor back, as it was.
   const drop = (box) => {

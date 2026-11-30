@@ -201,7 +201,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
       soft(await scrolled() === was.scroll, `${w}×${h}: Cancel clicked where it stood closes the sheet and leaves the page where it was`);
       if (w === 1440) {
         await fe.evaluate((f) => {
-          f.parentElement.style.transform = 'translateY(96px)';
+          f.closest('.bb-editor-wrapper').style.transform = 'translateY(96px)';
           document.documentElement.dir = 'rtl';
         });
         await fm.evaluate(() => document.querySelector('.gp-submit').click());
@@ -214,7 +214,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
         'the sheet fills the viewport and receives clicks inside a transformed RTL panel');
         await pg.setViewportSize({ width: w, height: 820 });
         const resized = await fe.evaluate((f) => {
-          const r = f.previousElementSibling.getBoundingClientRect();
+          const r = (f.closest('dialog.gz-writer-window') || f).previousElementSibling.getBoundingClientRect();
           return [r.top, r.height];
         });
         await pg.keyboard.press('Escape');

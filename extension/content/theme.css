@@ -558,6 +558,9 @@ bb-assignment-attempt-authoring-panel [class*="makeStylessubmission-"] > h2 { in
    runs the frame in its own process, and with a rounded clip or an outline on it a click right after Focus ended went to
    the page instead (checks/writer/writer-paper-check.js, "Fix applies the citation fix"). */
 html[data-gz-bg]:not([data-gz-bg="solid"]) #site-wrap iframe.gz-writer[data-gz-writer-frame="assignment"] { backdrop-filter: blur(var(--gz-glass, 0px)) saturate(1.2); }
+dialog.gz-writer-window:not([open]) { display: contents; }
+dialog.gz-writer-window[open] { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; max-width: none; max-height: none; width: 100%; height: 100dvh; contain: layout; background: transparent; }
+dialog.gz-writer-window::backdrop { background: transparent; }
 /* Blackboard's empty native composer may collapse as focus moves to Writer. Its actions belong to the ready Writer
    until Cancel or hand-back, including when Angular leaves ng-hide on the native control row. */
 #site-wrap form[data-gz-writer-post] .panel-editor-controls { display: flex !important; }
