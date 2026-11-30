@@ -366,10 +366,11 @@ const THANKSGIVING = 797 + 401;
 // allowance; perf/w4-first-paint): defaults.js's hint test and content.js's writes and drops, 339 bytes on every site, less 59 in
 // content-ultra.js's gate on Ultra. Measured against 9e43d2f9f.
 const FIRST_PAINT_HINT = { ultra: 280, canvas: 339, moodle: 339 };
-// A course tab's frame starts its tabs once they are in and its body is, and again after a recovered load (a named raise under
-// the owner's 2026-10-19 approval; perf/sweep-tabs): hidden before its first pass, the standby never said who was signed in.
-// content.js 16 bytes on every site, content-ultra.js 64 more on Ultra. Measured against 14864cd2a.
-const FRAME_TABS = { ultra: 80, canvas: 16, moodle: 16 };
+// An Ultra tab's frame runs its first pass at startup, quiet or not, its course tabs coming with it, and starts them again
+// after a recovered load (a named raise under the owner's 2026-10-19 approval; perf/sweep-tabs, perf/sweep-instant): hidden
+// before that pass, the standby never said who was signed in nor started its page copies. content.js 69 bytes on every site,
+// content-ultra.js 49 more on Ultra. Measured against 14864cd2a.
+const FRAME_TABS = { ultra: 118, canvas: 69, moodle: 69 };
 // Each site's first script is the manifest's: Ultra's, Canvas's, and MoodleCloud's, which is what background/background.js registers
 // for other Moodle hosts: Canvas's without its part.
 const entry = (has) => m.content_scripts.find(has).js;
