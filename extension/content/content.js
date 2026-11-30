@@ -1523,7 +1523,7 @@
     if (kind === 'aurora') need('looks/scene-host.js', () => globalThis.GZ_SCENE_HOST).then(() => globalThis.GZ_SCENE_HOST?.drift(html), () => {});
     // What the background is made of: a course tab's frame wearing the same shows the page's (syncThrough).
     let h = 2166136261;
-    for (const c of JSON.stringify([s.bg, colors, partsOf()?.bg, html.getAttribute('data-gz-motion'), bgKind() === 'aurora' && [s.look.surfaceCustom && s.look.surfaceColor, s.look.surfaceTint, surfaceCourse(), s.look.surfaceFrost]])) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    for (const c of JSON.stringify([s.bg, colors, partsOf()?.bg, html.getAttribute('data-gz-motion'), bgKind() === 'aurora' && [s.look.surfaceCustom && s.look.surfaceColor, s.look.surfaceTint, s.look.surfaceTintSource === 'course' && surfaceCourse(), s.look.surfaceFrost]])) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
     bgSig = (h >>> 0).toString(36);
     if (settingsKnown && on(s) && motion === 'expressive') need('looks/page/light.js', () => globalThis.GZ_LIGHT).catch(() => {});
     moveParts();
