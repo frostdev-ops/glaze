@@ -108,7 +108,7 @@ test('switching to compact with Submit open releases the window and honors the c
 test('an open sheet follows Full writer settings even when the sheet stays in the body', () => {
   const source = require('node:fs').readFileSync(require.resolve('../../extension/writer/frame/writer-paper.js'), 'utf8');
   const begin = source.indexOf('    // A sheet over the compact box'), end = source.indexOf('    await load();', begin);
-  const body = {}, html = {}, watches = [], messages = [];
+  const body = {}, html = { dataset: { view: 'full' } }, watches = [], messages = [];
   let open = false;
   const ctx = {
     compact: false, boxEl: {}, host: { say: (m) => messages.push({ ...m }) },
@@ -128,14 +128,23 @@ test('an open sheet follows Full writer settings even when the sheet stays in th
   mutate(body, 'childList');
   assert.deepEqual(messages.splice(0), [{ type: 'lift', on: true }]);
   ctx.compact = true;
+  html.dataset.view = 'compact';
   mutate(html, 'attributes');
   assert.deepEqual(messages.splice(0), [{ type: 'room', on: true }, { type: 'lift', on: false }]);
   ctx.compact = false;
+  html.dataset.view = 'full';
   mutate(html, 'attributes');
   assert.deepEqual(messages.splice(0), [{ type: 'room', on: false }, { type: 'lift', on: true }]);
   open = false;
   mutate(body, 'childList');
-  assert.deepEqual(messages, [{ type: 'lift', on: false }]);
+  assert.deepEqual(messages.splice(0), [{ type: 'lift', on: false }]);
+
+  // writer-kinds mounts PDF, Slides and Sheets full-screen over a parked compact paper.
+  ctx.compact = true;
+  html.dataset.doc = 'pdf';
+  open = true;
+  mutate(body, 'childList');
+  assert.deepEqual(messages, [{ type: 'lift', on: true }], 'the active file viewer owns the sheet layout');
 });
 
 test('"Blackboard editor" from a paper gives the box back as it was, writing nothing', async () => {
