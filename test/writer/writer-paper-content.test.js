@@ -92,6 +92,31 @@ test('the full paper and its placeholder follow the same height when the viewpor
   assert.equal(height(frame), responsive);
 });
 
+test('a transformed attempt panel cannot contain the lifted frame, including across a frame replacement', async () => {
+  const { c, frame, box } = await paper();
+  const parent = frame.parentElement;
+  parent.style.transform = 'translateY(96px)';
+  // The top layer uses the viewport as the containing block without reparenting the live iframe.
+  let shown = false;
+  frame.showPopover = () => { assert.equal(frame.getAttribute('popover'), 'manual'); shown = true; };
+  frame.hidePopover = () => { shown = false; };
+  c.emit({ type: 'lift', on: true });
+  assert.equal(frame.parentElement, parent);
+  assert.ok(shown);
+  const hold = frame.previousElementSibling;
+  frame.dispatchEvent({ type: 'error' });
+  const fresh = box.root.previousElementSibling;
+  assert.ok(!hold.isConnected && !frame.isConnected && fresh !== frame);
+  await c.boot(fresh);
+  c.emit({ type: 'ready' }, 1);
+  c.emit({ type: 'lift', on: true }, 1);
+  const nextHold = fresh.previousElementSibling;
+  c.emit({ type: 'lift', on: false }, 0);
+  assert.ok(nextHold.isConnected);
+  c.emit({ type: 'lift', on: false }, 1);
+  assert.ok(!nextHold.isConnected && !fresh.hasAttribute('popover'));
+});
+
 test('a lifted frame that goes takes its hold with it', async () => {
   const { c, box, frame } = await paper();
   c.emit({ type: 'lift', on: true });

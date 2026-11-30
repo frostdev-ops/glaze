@@ -200,8 +200,18 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
       soft(back, `${w}×${h}: the frame is back where it was (${was.slot.map((v) => v.toFixed(1))} → ${(await slot()).map((v) => v.toFixed(1))})`);
       soft(await scrolled() === was.scroll, `${w}×${h}: Cancel clicked where it stood closes the sheet and leaves the page where it was`);
       if (w === 1440) {
+        await fe.evaluate((f) => {
+          f.parentElement.style.transform = 'translateY(96px)';
+          document.documentElement.dir = 'rtl';
+        });
         await fm.evaluate(() => document.querySelector('.gp-submit').click());
         await until(() => fe.evaluate((f) => getComputedStyle(f).position === 'fixed'), 'sheet lifted before resize');
+        const actions = await settledView(fe, fm);
+        soft(await fe.evaluate((f) => {
+          const r = f.getBoundingClientRect();
+          return Math.abs(r.top) <= 1 && Math.abs(r.left) <= 1 && Math.abs(r.bottom - innerHeight) <= 1;
+        }) && [actions.cancel, actions.submit].every((b) => b.inside && b.inFrame && b.inPage === 'the frame'),
+        'the sheet fills the viewport and receives clicks inside a transformed RTL panel');
         await pg.setViewportSize({ width: w, height: 820 });
         const resized = await fe.evaluate((f) => {
           const r = f.previousElementSibling.getBoundingClientRect();
