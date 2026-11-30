@@ -109,17 +109,18 @@ const until = async (f, what, timeout = 15000) => {
     await opts.evaluate(async ({ k, courses }) => {
       await chrome.storage.local.set({ [k]: { tabs: courses.map(([cid, name], i) => ({ cid, name, path: `/ultra/courses/${cid}/outline`, top: 0, at: i, pin: false })) } });
     }, { k: `ctabs:${ORIGIN}:_900_1`, courses: COURSES });
-    // Each copy with the newest visit the worker took it from: a visit showing what is kept already moves only the copy's
-    // clock (the student's visits in storage.session, a course copy's index), not the copy.
-    const copies = () => opts.evaluate(async () => {
-      const local = await chrome.storage.local.get(null), clocks = chrome.storage.session ? await chrome.storage.session.get(null) : local;
-      return Object.entries(local).filter(([k]) => k.startsWith('ultraCopy:')).map(([k, v]) => {
-        const prefix = typeof v?.uid === 'string' ? k.slice(0, k.indexOf(`/${v.uid}/`) + v.uid.length + 2) : null;
-        return [k, prefix == null || v.at == null ? v.at : Math.max(v.at, clocks[`${prefix}visits`]?.[k] || 0, local[`${prefix}index`]?.[k] || 0)];
-      });
-    });
-    const kept = async (key, after = 0) => (await copies()).some(([k, at]) => k === key && at > after);
-    const key = (uid, kind, cid) => `ultraCopy:${ORIGIN}/${uid}/${kind}${cid ? `/${cid}` : ''}`;
+    const prefix = (uid) => `ultraCopy:${ORIGIN}/${uid}/`;
+    const key = (uid, kind, cid) => prefix(uid) + kind + (cid ? `/${cid}` : '');
+    // A duplicate visit can advance the session clock or course index while leaving the copy untouched.
+    const copyAt = (uid, kind, cid) => opts.evaluate(async ({ k, visits, index }) => {
+      const { local, session } = chrome.storage;
+      const [saved, clocks] = await Promise.all([
+        local.get(session ? [k, index] : [k, index, visits]),
+        session?.get(visits),
+      ]);
+      return saved[k] ? Math.max(saved[k].at, saved[index]?.[k] || 0, (clocks || saved)[visits]?.[k] || 0) : 0;
+    }, { k: key(uid, kind, cid), visits: prefix(uid) + 'visits', index: prefix(uid) + 'index' });
+    const kept = async (uid, kind, cid, after = 0) => (await copyAt(uid, kind, cid)) > after;
     const copiesGone = (origin = '') => opts.evaluate(async (prefix) => {
       for (const store of [chrome.storage.local, chrome.storage.session]) {
         if (!store) continue;
@@ -151,7 +152,7 @@ const until = async (f, what, timeout = 15000) => {
           strip: !!document.querySelector('#gz-instant #gz-ctabs') };
       });
       if (out && expect) await page.screenshot({ path: path.join(out, `instant-${kind}-copy.png`) });
-      const saved = (await copies()).find(([k]) => k === key(who, kind, COURSE[kind] && (cid || '_101_1')))?.[1] || 0;
+      const saved = await copyAt(who, kind, COURSE[kind] && (cid || '_101_1'));
       await page.evaluate(() => window.fill());
       if (before.copy) await page.waitForSelector('#gz-instant', { state: 'detached' });
       const after = await page.evaluate(() => ({ ...window.probe, filledAt: window.filledAt, html: document.documentElement.getAttribute('data-gz-instant') }));
@@ -166,7 +167,7 @@ const until = async (f, what, timeout = 15000) => {
     for (const kind of Object.keys(PAGES)) {
       const first = await visit(kind, { expect: false });
       check(!first.v.before.copy && first.v.copyAt == null, `${kind}: a first visit shows no copy`);
-      await until(() => kept(key(who, kind)), `${kind} kept`);
+      await until(() => kept(who, kind), `${kind} kept`);
       check(true, `${kind}: kept once Ultra's view is ready`);
       await first.page.close();
       const second = await visit(kind, { expect: true });
@@ -177,7 +178,7 @@ const until = async (f, what, timeout = 15000) => {
       check(second.v.goneAt != null && second.v.html == null, `${kind}: Ultra's view replaces it`);
       check(second.v.swapShift <= 0.01, `${kind}: layout shift from the swap <= 0.01`, { swapShift: second.v.swapShift });
       check(second.v.errors.length === 0, `${kind}: no page errors`, second.v.errors);
-      await until(() => kept(key(who, kind), second.saved), `${kind} kept again`);
+      await until(() => kept(who, kind, '', second.saved), `${kind} kept again`);
       await second.page.close();
     }
 
@@ -185,12 +186,12 @@ const until = async (f, what, timeout = 15000) => {
     for (const kind of Object.keys(COURSE)) {
       const first = await visit(kind, { expect: false });
       check(!first.v.before.copy && first.v.copyAt == null, `${kind}: a first visit shows no copy`);
-      await until(() => kept(key(who, kind, '_101_1')), `${kind} kept`);
+      await until(() => kept(who, kind, '_101_1'), `${kind} kept`);
       check(true, `${kind}: kept for its course once Ultra's view is ready`);
       await first.page.close();
       const other = await visit(kind, { expect: false, cid: '_102_1' });
       check(!other.v.before.copy && other.v.copyAt == null, `${kind}: another course's page never shows it`);
-      await until(() => kept(key(who, kind, '_102_1')), `${kind} kept for the other course`);
+      await until(() => kept(who, kind, '_102_1'), `${kind} kept for the other course`);
       await other.page.close();
       const second = await visit(kind, { expect: true });
       const b = second.v.before;
@@ -199,7 +200,7 @@ const until = async (f, what, timeout = 15000) => {
       check(second.v.copyAt < second.v.filledAt && second.v.goneAt != null && second.v.html == null, `${kind}: there before Ultra's view, which replaces it`);
       check(second.v.swapShift <= 0.01, `${kind}: layout shift from the swap <= 0.01`, { swapShift: second.v.swapShift });
       check(second.v.errors.length === 0, `${kind}: no page errors`, second.v.errors);
-      await until(() => kept(key(who, kind, '_101_1'), second.saved), `${kind} kept again`);
+      await until(() => kept(who, kind, '_101_1', second.saved), `${kind} kept again`);
       await second.page.close();
     }
 
@@ -289,8 +290,8 @@ const until = async (f, what, timeout = 15000) => {
     who = '_800_1';
     const other = await visit('grades', { expect: false });
     check(!other.v.before.copy && other.v.copyAt == null, 'another student never sees the copy');
-    await until(() => kept(key('_800_1', 'grades')), 'kept for the other student');
-    check((await copies()).some(([k]) => k === key('_900_1', 'grades')), 'and the first student\'s stays theirs');
+    await until(() => kept('_800_1', 'grades'), 'kept for the other student');
+    check(await kept('_900_1', 'grades'), 'and the first student\'s stays theirs');
     await other.page.close();
     who = '_900_1';
 
@@ -306,7 +307,7 @@ const until = async (f, what, timeout = 15000) => {
 
     // ---- signing out drops this site's copies ----
     const again = await visit('courses', { expect: false });
-    await until(() => kept(key(who, 'courses')), 'kept before signing out');
+    await until(() => kept(who, 'courses'), 'kept before signing out');
     await again.page.evaluate(() => document.getElementById('signout').click());
     await until(() => copiesGone(ORIGIN), 'copies dropped on sign-out');
     check(true, 'signing out drops this site\'s copies');
