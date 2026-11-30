@@ -717,11 +717,11 @@ var GZ_ULTRA = globalThis.GZ_ULTRA || (() => {
       const o = L && await Promise.resolve().then(() => env.todoPrefs()).catch(() => null);
       return o ? { ...L.fetchRange(o, now, zone()), teach: o.teacher, progress: o.progress } : null;
     };
-    let published = new WeakSet();
+    let published = new WeakMap();
     const painted = new Map();
     const invalidate = ({ identity = false, retire = false } = {}) => {
       generation++; flying = { n: 0 }; retired ||= retire; permit = retired ? null : env.begin?.();
-      writes.clear(); books.clear(); keptBooks.clear(); outlines.clear(); reads.length = 0; toKeep.clear(); painted.clear(); published = new WeakSet();
+      writes.clear(); books.clear(); keptBooks.clear(); outlines.clear(); reads.length = 0; toKeep.clear(); painted.clear(); published = new WeakMap();
       if (identity || retire) { meP = mineP = copy = seen = null; confirmed = ''; meAt = mineAt = -Infinity; }
       env.refresh?.({ identity, retire: retired });
     };
@@ -758,6 +758,18 @@ var GZ_ULTRA = globalThis.GZ_ULTRA || (() => {
       // Canvas's course list's shape (list above).
       courses: () => mine().then((m) => list(m.mem, { origin: at() })),
       due: (from, to, prio) => due(from, to, prio),
+      // Share both the write and its acknowledgement. A refused write may be tried again.
+      publish: (answer, cache) => {
+        const signature = JSON.stringify([cache.key, cache.start, cache.end, cache.teach, cache.progress]);
+        const prior = published.get(answer);
+        if (prior?.signature === signature) return prior.reply;
+        const reply = send({ type: 'glaze:todo', key: cache.key, cache }).then((r) => {
+          if (!r?.ok && published.get(answer)?.reply === reply) published.delete(answer);
+          return r;
+        });
+        published.set(answer, { signature, reply });
+        return reply;
+      },
       // Agenda/rail: this account's covered To Do copy for two minutes (for the student it's drawn for, uid, without
       // waiting on who is signed in); else, inside Better To Do's own range, that range's read, kept as the To Do copy
       // through the worker as Better To Do keeps it ('glaze:todo', newest wins); else this range's.
@@ -776,10 +788,7 @@ var GZ_ULTRA = globalThis.GZ_ULTRA || (() => {
         const w = await own(now);
         if (!w || Date.parse(w.start) > from || Date.parse(w.end) < to) return { key, ...await page.due(from, to, prio) };
         const r = await page.due(Date.parse(w.start), Date.parse(w.end), prio);
-        if (!published.has(r)) {
-          published.add(r);
-          send({ type: 'glaze:todo', key, cache: { key, at: r.at, epoch: r.epoch, start: w.start, end: w.end, teach: w.teach, progress: w.progress, items: r.items, complete: r.complete, grading: [], sums: {} } });
-        }
+        page.publish(r, { key, at: r.at, epoch: r.epoch, start: w.start, end: w.end, teach: w.teach, progress: w.progress, items: r.items, complete: r.complete, grading: [], sums: {} });
         return { key, ...r };
       },
       book, saved, outline, outlineNow, fresh, invalidate, changed, active: () => !retired && env.live(),

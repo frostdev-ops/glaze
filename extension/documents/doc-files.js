@@ -6,7 +6,8 @@
 // points at its file as { hash, size, type } (writer/writer-papers.js); the worker keeps, per document, the hashes its
 // record and versions point at (owners), and a file goes once no document points at it. One object store, string keys:
 // f:<hash> a file (its chunks' id and count, its owners), c:<id>:<n> a chunk, u:<id> an upload under way, o:<document>
-// the hashes a document holds, r: files let go within HOLD of their put, to go once it has passed.
+// the hashes a document holds, r: files let go within HOLD of their put, to go once it has passed, v:<document> its versions
+// (history).
 // Classic script for the worker and the pages; module.exports for node.
 var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
   const PORT = 'glaze:docFiles';
@@ -120,6 +121,7 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
     };
     const range = (prefix) => Range.bound(prefix, `${prefix}￿`);
     return {
+      ready: () => open().then(() => true, () => false),
       get: (k) => tx('readonly', (st) => { const r = st.get(k); return () => r.result; }),
       many: (ks) => tx('readonly', (st) => { const rs = ks.map((k) => st.get(k)); return () => rs.map((r) => r.result); }),
       keys: (prefix) => tx('readonly', (st) => { const r = st.getAllKeys(range(prefix)); return () => r.result; }),
@@ -250,6 +252,150 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
     return { begin, chunk, end, abort, put, stat, read, own, sweep };
   };
 
+  // ---- the papers' version histories (writer/writer-papers.js writerVersions:<k>), kept here as v:<k>: in storage.local each
+  // write would reach every frame with a storage listener, old list and new, up to 16 MB. A storage area's get/set/remove, keyed
+  // as storage.local was. legacy: storage.local, where a list from before this store waits until move takes it. A read joins
+  // both (by version id, this store's copy first); a write lands here and then takes the legacy copy away; where this store
+  // can't be opened (a browser that refuses the worker IndexedDB), storage.local holds them as before.
+  const VERSIONS = 'writerVersions:';
+  const history = (db, legacy) => {
+    const id = (k) => `v:${k.slice(VERSIONS.length)}`;
+    const ours = (keys) => [].concat(keys).filter((k) => typeof k === 'string' && k.startsWith(VERSIONS));
+    // Whether this store opens (a test's stand-in always does). A failure after it opened is the call's, never a reason to
+    // write storage.local over a list kept here.
+    const ACTIVE = 'writerHistoryDatabase', COMMIT = 'writerHistoryCommit', JOURNAL = 'history:pending';
+    let backend, marked = false;
+    // Choose one backend for this worker. After the first durable history, an outage must fail a read or
+    // backup instead of returning an incomplete list that a later save could publish as the whole history.
+    const usable = () => (backend ||= (async () => {
+      if (!db.ready || await db.ready()) return true;
+      const state = await legacy.get([ACTIVE, 'versionsMoved']);
+      if (state[ACTIVE] || state.versionsMoved) throw fail('unavailable');
+      return false;
+    })().catch((e) => { backend = null; throw e; }));
+    const mark = async () => {
+      if (marked) return;
+      if (!(await legacy.get(ACTIVE))[ACTIVE]) await legacy.set({ [ACTIVE]: true });
+      marked = true;
+    };
+    const join = (a, b) => {
+      if (!Array.isArray(b)) return a;
+      if (!Array.isArray(a)) return b;
+      const ids = new Set(a.map((v) => v?.id)), more = b.filter((v) => !ids.has(v?.id));
+      return more.length ? [...a, ...more].sort((x, y) => (y?.at || 0) - (x?.at || 0)) : a;
+    };
+    const drop = async (ks) => {
+      if (ks.length) await legacy.remove(ks);
+    };
+    const get = async (keys) => {
+      const on = await usable();
+      if (keys == null) {
+        const ks = typeof legacy.getKeys === 'function' ? ours(await legacy.getKeys()) : null;
+        const old = ks ? (ks.length ? await legacy.get(ks) : {}) : Object.fromEntries(Object.entries(await legacy.get(null)).filter(([k]) => k.startsWith(VERSIONS)));
+        const out = {};
+        for (const [k, v] of on ? await db.entries('v:') : []) out[VERSIONS + k.slice(2)] = v;
+        for (const [k, v] of Object.entries(old)) out[k] = join(out[k], v);
+        return out;
+      }
+      const ks = ours(keys);
+      if (!ks.length) return {};
+      const here = on ? await db.many(ks.map(id)) : [], old = await legacy.get(ks), out = {};
+      ks.forEach((k, i) => { const v = join(here[i], old[k]); if (v !== undefined) out[k] = v; });
+      return out;
+    };
+    const set = async (values) => {
+      const ks = ours(Object.keys(values));
+      if (!ks.length) return true;
+      if (!await usable()) { await legacy.set(Object.fromEntries(ks.map((k) => [k, values[k]]))); return true; }
+      await mark();
+      await db.write(ks.map((k) => [id(k), values[k]]));
+      await drop(ks);
+      return true;
+    };
+    const remove = async (keys) => {
+      const ks = ours(keys);
+      if (!ks.length) return true;
+      if (await usable()) await db.write([], ks.map(id));
+      await drop(ks);
+      return true;
+    };
+    // storage.local's list for key, moved: joined with what is here, written, read back the same, and only then taken from
+    // storage.local. A stop at any step leaves it where a read finds it, and the next move does the rest. → whether one moved.
+    const move = async (key) => {
+      if (!await usable()) return false;
+      const old = (await legacy.get(key))[key];
+      if (old === undefined) return false;
+      const next = join(await db.get(id(key)), old);
+      await mark();
+      await db.write([[id(key), next]]);
+      if (JSON.stringify(await db.get(id(key))) !== JSON.stringify(next)) throw fail('unavailable');
+      await legacy.remove(key);
+      return true;
+    };
+    // The keys either holds.
+    const keys = async () => {
+      const old = typeof legacy.getKeys === 'function' ? ours(await legacy.getKeys()) : Object.keys(await legacy.get(null)).filter((k) => k.startsWith(VERSIONS));
+      return [...new Set([...(await usable() ? (await db.keys('v:')).map((k) => VERSIONS + k.slice(2)) : []), ...old])];
+    };
+    // Stage the next history before the record write. The small local token commits them together.
+    // On a cold start, finish a committed journal or discard an uncommitted one before serving reads.
+    // For deletion the record and token disappear in the same local.remove.
+    let recovered = false, tail = Promise.resolve();
+    const stage = (k) => `pending:${id(k)}`;
+    const discard = (j) => [JOURNAL, ...j.put.map(stage)];
+    const finish = async (j, values) => {
+      const lists = values || await db.many(j.put.map(stage));
+      if (j.deleting) {
+        // A restart may find the records already deleted. Keep rows for any keys since recreated.
+        const gone = new Set(j.keys);
+        const paperKeys = j.keys.map((k) => `writerPaper:${k}`);
+        const saved = await legacy.get([j.index, ...paperKeys]), rows = saved[j.index] || [];
+        const next = rows.filter((r) => !gone.has(r?.key) || saved[`writerPaper:${r.key}`]);
+        if (rows.length !== next.length) await legacy.set({ [j.index]: next });
+      } else await drop([...j.put, ...j.del]);
+      await db.write(j.put.map((k, i) => [id(k), lists[i]]), [...discard(j), ...j.del.map(id)]);
+    };
+    const recover = async () => {
+      if (recovered || !await usable()) return;
+      const j = await db.get(JOURNAL);
+      if (j) {
+        const tag = (await legacy.get(COMMIT))[COMMIT];
+        if (j.deleting ? tag === undefined : tag === j.token) await finish(j);
+        else await db.write([], discard(j));
+      }
+      recovered = true;
+    };
+    const ordered = (fn) => (...args) => {
+      const run = tail.then(async () => { await recover(); return fn(...args); });
+      tail = run.catch(() => {});
+      return run;
+    };
+    const commit = async (j, values, write) => {
+      await mark();
+      await db.write([[JOURNAL, j], ...j.put.map((k, i) => [stage(k), values[i]])]);
+      recovered = false;
+      await write();
+      // The local change is durable. A cleanup failure leaves its journal for the next read.
+      try { await finish(j, values); recovered = true; } catch (e) { console.warn(e); }
+    };
+    const publish = async (records, versions, del = []) => {
+      if (!await usable()) {
+        await legacy.set({ ...records, ...versions });
+        if (del.length) await legacy.remove(del);
+        return;
+      }
+      const token = crypto.randomUUID(), put = Object.keys(versions);
+      await commit({ token, put, del }, Object.values(versions), () => legacy.set({ ...records, [COMMIT]: token }));
+    };
+    const unpublish = async (names, index, keys) => {
+      const token = crypto.randomUUID();
+      await legacy.set({ [COMMIT]: token });
+      await commit({ token, put: [], del: ours(names), deleting: true, index, keys }, [], () => legacy.remove([...names, COMMIT]));
+    };
+    return { get: ordered(get), set: ordered(set), remove: ordered(remove), move: ordered(move),
+      keys: ordered(keys), publish: ordered(publish), unpublish: ordered(unpublish), ready: usable };
+  };
+
   // ---- the worker's end of a port: one transfer each. put: { op: 'put', size, type } → { ready }; { op: 'chunk', data }
   // → { ack: 1, 2, … } each; { op: 'end' } → { file }. get: { op: 'get', hash } → { data } each, answered { op: 'ack' }, then
   // { done, file }. stat: { op: 'stat', hash } → { file } or { file: null }. Any failure: { error: WHY }, and the port
@@ -372,7 +518,7 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
     return { put, get, stat };
   };
 
-  return { PORT, CHUNK, MAX, LEGACY, GRACE, HOLD, TYPES, typeOf, ref, same, refsOf, b64, unb64, digest, sha256, idb, store, serve, client, why, fail };
+  return { PORT, CHUNK, MAX, LEGACY, GRACE, HOLD, TYPES, typeOf, ref, same, refsOf, b64, unb64, digest, sha256, idb, store, history, serve, client, why, fail };
 })();
 
 if (typeof module !== 'undefined') module.exports = GZ_DOC_FILES;

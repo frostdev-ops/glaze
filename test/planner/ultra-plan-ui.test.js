@@ -223,7 +223,7 @@ test('reminders on Ultra: quiet on a test, assignment or tool page; links made w
 
 test('content-ultra.js loads each where it goes: Better To Do on the Courses page and outlines, cards with cards, reminders anywhere; top frame only', async () => {
   const src = read('content/content-ultra.js');
-  const decls = ['load', 'top', 'sidebarHere', 'sidebarOn', 'syncTodo', 'streamHere', 'syncCardTasks', 'syncRemind'].map((n) => src.match(new RegExp(` {2}const ${n} = .*\\n`))[0]).join('');
+  const decls = ['load', 'top', 'sidebarHere', 'sidebarOn', 'TODO', 'todoPage', 'syncTodo', 'streamHere', 'syncCardTasks', 'syncRemind'].map((n) => src.match(new RegExp(` {2}const ${n} = .*\\n`))[0]).join('');
   const asked = [];
   const ctx = {
     I: { links: [1], settings: { stream: { status: true }, enhance: { todo: true, cardTasks: true, remind: false, remindExam: false, remindPlan: false, remindClass: false, streak: true } } },
@@ -262,7 +262,7 @@ test('content-ultra.js loads each where it goes: Better To Do on the Courses pag
 test('review (B2 1): a module that lands after Glaze or its switch went off stays off; a list turned off while courses/ultra.js loads reads nothing', async () => {
   // content-ultra.js: the switches are asked again when the file lands, not taken from when it was asked for.
   const src = read('content/content-ultra.js');
-  const decls = ['load', 'top', 'sidebarHere', 'sidebarOn', 'syncTodo'].map((n) => src.match(new RegExp(` {2}const ${n} = .*\\n`))[0]).join('');
+  const decls = ['load', 'top', 'sidebarHere', 'sidebarOn', 'TODO', 'todoPage', 'syncTodo'].map((n) => src.match(new RegExp(` {2}const ${n} = .*\\n`))[0]).join('');
   let arrive;
   const asked = [];
   const ctx = { I: { links: [1], settings: { enhance: { todo: true } } }, location: { pathname: '/ultra/course' }, window: {}, need: () => new Promise((r) => { arrive = r; }) };
@@ -687,4 +687,37 @@ test('Ultra To Do revalidates a fresh saved copy at startup', async () => {
   vm.runInContext(read('planner/page/todo.js'), p.c);
   p.c.GZ_TODO_UI.sync(true); await settle();
   assert.equal(p.due.length, 1);
+});
+
+// One planner answer, one 'glaze:todo': the agenda or rail (courses/ultra.js planned) and Better To Do keep the same read
+// (page.due's), whichever claims it first.
+test('Better To Do keeps an Ultra answer only when no other part of the page kept that same answer', async () => {
+  for (const claimed of [false, true]) {
+    const p = page();
+    const real = require('../../extension/courses/ultra.js').makePage({ send: (m) => new Promise((done) => p.c.chrome.runtime.sendMessage(m, done)) });
+    const answer = { items: [], at: NOW };
+    p.c.GZ_ULTRA.page.due = async () => answer;
+    p.c.GZ_ULTRA.page.publish = async (r, c) => {
+      if (claimed) { await real.publish(r, c); p.sent.length = 0; }
+      return real.publish(r, c);
+    };
+    vm.runInContext(probe(read('planner/page/todo.js'), 'get: () => ({ box })'), p.c);
+    p.c.GZ_TODO_UI.sync(true);
+    await settle();
+    assert.equal(p.sent.filter((m) => m.type === 'glaze:todo' && m.cache).length, claimed ? 0 : 1, claimed ? 'kept already' : 'kept once');
+  }
+});
+
+test('an unmounted To Do list cannot claim a still-pending read from the agenda', async () => {
+  const p = page(), shared = p.c.GZ_ULTRA.page;
+  let finish, claimed = 0;
+  shared.due = () => new Promise((resolve) => { finish = resolve; });
+  shared.publish = () => { claimed++; return Promise.resolve({ ok: true }); };
+  vm.runInContext(probe(read('planner/page/todo.js'), 'get: () => ({ box })'), p.c);
+  p.c.GZ_TODO_UI.sync(true);
+  await settle();
+  p.c.GZ_TODO_UI.sync(false);
+  finish({ items: [], at: NOW });
+  await settle();
+  assert.equal(claimed, 0);
 });

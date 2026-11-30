@@ -41,6 +41,7 @@ const site = ({ answers = {}, now = LATER, local = {}, session = null, framed = 
     // The worker's 'glaze:ultraMine' (background/background.js), over box.session.
     send: async (m) => {
       sent.push(structuredClone(m));
+      if (m.type === 'glaze:todo') return { ok: true, kept: true };
       if (m.type !== 'glaze:ultraMine') return null;
       if (m.op === 'get') return structuredClone(box.session);
       if (m.op === 'touch' && box.session?.uid === m.uid) box.session.at = clock.t;
@@ -511,4 +512,15 @@ test('a newer stored gradebook wins over an older request still in flight', asyn
   s.release();
   assert.deepEqual(await old, rows);
   assert.deepEqual(s.store[key]._101_1.rows, rows);
+});
+
+test('the agenda retries a failed publication of the same Ultra answer', async () => {
+  const s = site({ answers: ANSWERS(), prefs: PREFS }), send = s.env.send;
+  let attempts = 0;
+  s.env.send = (m) => m.type === 'glaze:todo' ? { ok: ++attempts > 1 } : send(m);
+  for (let i = 0; i < 3; i++) {
+    await s.page.planned(LATER, LATER + 3600000, null);
+    await settle();
+  }
+  assert.equal(attempts, 2);
 });

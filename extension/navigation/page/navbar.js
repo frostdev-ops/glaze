@@ -1201,7 +1201,8 @@ function GZ_NAVBAR_ULTRA(X) {
     if (retired) return;
     if (!who) { held = items; return; }
     held = null;
-    const list = items.filter((i) => i.id !== 'logout').map((i) => { try { const u = new URL(i.href); return u.origin === location.origin ? { id: i.id, label: i.label.slice(0, 80), path: u.pathname } : null; } catch { return null; } }).filter(Boolean);
+    // Sign Out, and Glaze's own item (its #glaze is whichever page is open: kept, each route would rewrite this), aren't Ultra's pages.
+    const list = items.filter((i) => i.id !== 'logout' && i.id !== 'glaze').map((i) => { try { const u = new URL(i.href); return u.origin === location.origin ? { id: i.id, label: i.label.slice(0, 80), path: u.pathname } : null; } catch { return null; } }).filter(Boolean);
     const json = JSON.stringify(list);
     if (!list.length || json === saved || json === JSON.stringify(seen)) { saved = json; return; }
     saved = json; seen = list;

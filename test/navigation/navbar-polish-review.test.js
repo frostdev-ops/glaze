@@ -102,14 +102,14 @@ const backupFixture = () => {
   const c = { s, navItems: {}, GZ_UI: { load: async () => ({ ...staged.restore.settings, parts: staged.restore.parts }) }, navigator: {}, GZ_SANITIZE: G.GZ_SANITIZE, GZ_CARDS: require('../../extension/courses/cards.js'), GZ_XPARTS: require('../../extension/looks/lookparts.js'),
     GZ_NAVBAR: require('../../extension/navigation/navbar.js'), GZ_TODO: { STORE_KEY: /^todo:/ }, GZ_PET: { KEY: /^pet:/, backup: () => ({}) }, GZ_FOLDERS: { backup: () => ({}) },
     N: { clean: () => ({}) }, Blob, URL: { createObjectURL: (blob) => { downloads.push(blob); return 'blob:backup'; }, revokeObjectURL() {} }, setTimeout() {},
-    GZ_BACKUP: require('../../extension/background/backup.js'), GZ_HISTORY: require('../../extension/looks/history.js'), GZ_ZIP: require('../../extension/core/zip.js'), askRestore: async (file, plan) => ({ ticked: new Set(Object.keys(plan.cats)), account: '' }),
+    GZ_BACKUP: require('../../extension/background/backup.js'), GZ_WRITER_PAPERS: { open: () => ({ histories: async () => [], history: async () => [] }) }, GZ_HISTORY: require('../../extension/looks/history.js'), GZ_ZIP: require('../../extension/core/zip.js'), askRestore: async (file, plan) => ({ ticked: new Set(Object.keys(plan.cats)), account: '' }),
     document: { createElement: () => ({ click() {} }) },
     $: (id) => (elements[id] ||= { focus() {}, addEventListener: (type, fn) => { elements[id][type] = fn; } }),
     addEventListener() {}, removeEventListener() {}, flush() {}, fill() {}, renderNavItems() {}, showNavPreview() {}, cardsOp: async () => true, hint() {}, t: (s) => s,
     chrome: { storage: { sync: { get: async () => ({}) }, local: { get: async () => ({}) } }, runtime: { getManifest: () => ({ version: '1' }), sendMessage: (m, cb) => { if (m.restore?.op === 'stage' && m.restore.action === 'settings') { staged = m.restore.value; writes.push(staged); } const r = { ok: true, keys: [], token: 'test' }; cb?.(r); return Promise.resolve(r); } } },
   };
   const src = read('settings/options.js'); vm.runInNewContext(part(src, '  // ---- backup ----', '  // The defaults this device started with'), c);
-  return { s, elements, writes, downloads };
+  return { s, elements, writes, downloads, context: c };
 };
 
 test('a settings backup exports Glaze in place of the device-only navigation logo', async () => {
@@ -174,4 +174,20 @@ test('first paint reserves the fallback strip when cached nav placement no longe
       parent: { document: { documentElement: { getAttribute: () => parentWords } } }, location: { pathname: path } });
     run(); assert.equal(word, expected, JSON.stringify({ navbar, path, framed, parentWords }));
   }
+});
+
+test('Settings never exports a paper read before its history was deleted', async () => {
+  const f = backupFixture(), ctx = f.context;
+  const key = 'doc:00000000-0000-4000-8000-000000000001';
+  const record = { key, revision: 1, updated: 1, kind: 'paper', doc: { type: 'doc', content: [{ type: 'paragraph' }] } };
+  const data = { [`writerPaper:${key}`]: record };
+  ctx.chrome.storage.local.get = async (k) => structuredClone(k === null ? data : Object.fromEntries([].concat(k).filter((x) => x in data).map((x) => [x, data[x]])));
+  const papers = require('../../extension/writer/writer-papers.js').open(ctx.chrome.storage.local);
+  ctx.GZ_WRITER_PAPERS = { ...require('../../extension/writer/writer-papers.js'), open: () => ({ ...papers,
+    histories: async () => { delete data[`writerPaper:${key}`]; return []; } }) };
+  const hints = [];
+  ctx.hint = (s) => hints.push(s);
+  await f.elements['#export'].click({ isTrusted: true });
+  assert.equal(f.downloads.length, 0);
+  assert.match(hints.at(-1), /try again/i);
 });
