@@ -211,3 +211,50 @@ test('a temporary database outage cannot export an empty history or overwrite ve
   available = true;
   assert.deepEqual((await F.history(s.db, s.l).get(VK))[VK], before);
 });
+
+test('after the local commit, a stopped promotion is recoverable for both a save and a permanent removal', async () => {
+  for (const removing of [false, true]) {
+    const s = setup(), P = PA.open(s.l, () => 2e12, { history: s.history });
+    await P.save(K, { doc: doc('A') });
+    const write = s.db.write;
+    const method = removing ? 'remove' : 'set', localWrite = s.l[method];
+    s.l[method] = async (values) => {
+      await localWrite(values);
+      if (removing ? values.includes(PK) : PK in values) s.db.write = async () => { throw Error('stopped after commit'); };
+    };
+    if (removing) await P.remove(K);
+    else await P.save(K, { doc: doc('B') }, { reason: 'submit' });
+    s.db.write = write;
+    const cold = PA.open(s.l, () => 2e12, { history: F.history(s.db, s.l) });
+    if (removing) {
+      assert.equal(await cold.get(K), null);
+      assert.deepEqual(await cold.list(), []);
+      assert.deepEqual(await cold.history(K), []);
+    } else {
+      assert.ok((await cold.history(K)).some((v) => v.reason === 'submit' && v.doc.content[0].content[0].text === 'B'));
+    }
+  }
+});
+
+test('the restored paper and its staged versions become visible at the same local commit', async () => {
+  const s = setup(), record = { key: K, kind: 'paper', title: 'Essay', doc: doc('Restored'), updated: 1 };
+  const set = s.l.set, before = legacyList(1);
+  let visible;
+  s.l.set = async (values) => {
+    await set(values);
+    if (PK in values) visible = (await F.history(s.db, s.l).get(VK))[VK];
+  };
+  const r = await B.atomic([{ action: 'own', value: { papers: { [PK]: record, [VK]: before } } }],
+    { local: s.l, sync: local(), versions: s.history });
+  assert.equal(r.ok, true);
+  assert.deepEqual(visible?.map((v) => v.id), ['old-0']);
+});
+
+test('startup moves unindexed legacy histories on browsers without storage.getKeys', async () => {
+  const idb = fakeIDB(), old = legacyList(1);
+  const w = require('../helpers/worker-env.cjs')({ globals: idb, store: { sync: {}, local: { [VK]: old, writerPapers: [] }, session: {} } });
+  await Promise.all(w.startup.map((f) => f()));
+  assert.equal(w.store.local.versionsMoved, true);
+  assert.equal(VK in w.store.local, false);
+  assert.deepEqual(idb.indexedDB.dbs.get('glaze-docs').get('files').get(`v:${K}`), old);
+});
