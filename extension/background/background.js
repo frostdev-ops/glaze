@@ -1425,6 +1425,10 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
 // COURSE_COPIES newest a site and student, by ultraCopy:<origin>/<uid>/index): a site's go when its student signs out (its
 // top page says so: 'glaze:ultraCopy' drop), every one with the switch off.
 const COPY_KINDS = ['grades', 'courses', 'stream'], COURSE_COPY_KINDS = ['outline', 'announcements', 'gradebook'], COURSE_COPIES = 48;
+// A copy that shows what is kept already isn't written again (each write reaches every frame listening to storage) until its
+// stamp is COPY_RESTAMP old, well inside courses/instant.js MAX_AGE. copyAt: the newest visit each key heard this run, so an
+// older visit's late save is still refused when the newer one wrote nothing.
+const COPY_RESTAMP = 864e5, copyAt = new Map();
 const copyKeys = async (origin) => (chrome.storage.local.getKeys ? await chrome.storage.local.getKeys() : Object.keys(await chrome.storage.local.get(null)))
   .filter((k) => k.startsWith(origin ? `ultraCopy:${origin}/` : 'ultraCopy:'));
 // Saves and purges share the broker queue. A visit holds a generation, invalidated on sign-out or switch-off, so a
@@ -1502,8 +1506,10 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
       || (course ? typeof r.course !== 'string' || !/^_\d+_\d+$/.test(r.course) : r.course !== undefined)
       || !Number.isFinite(r.at) || !Array.isArray(r.nodes) || JSON.stringify(r).length > 201024) return { ok: false };
     const key = `ultraCopy:${origin}/${r.uid}/${r.kind}${course ? `/${r.course}` : ''}`, was = (await chrome.storage.local.get(key))[key];
-    if (was?.at > r.at) return { ok: true, kept: false };
+    if (Math.max(was?.at || 0, copyAt.get(key) || 0) > r.at) return { ok: true, kept: false };
+    copyAt.set(key, r.at);
     const rec = { v: 1, uid: r.uid, kind: r.kind, ...(course && { course: r.course }), at: r.at, full: !!r.full, nodes: r.nodes };
+    if (was && was.uid === rec.uid && was.full === rec.full && r.at - was.at < COPY_RESTAMP && JSON.stringify(was.nodes) === JSON.stringify(rec.nodes)) return { ok: true, ...(course && { kept: true }) };
     if (!course) { await chrome.storage.local.set({ [key]: rec }); return { ok: true }; }
     const ik = `ultraCopy:${origin}/${r.uid}/index`, had = (await chrome.storage.local.get(ik))[ik];
     const index = { ...(had && typeof had === 'object' ? had : {}), [key]: r.at };

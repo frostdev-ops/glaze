@@ -129,6 +129,10 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
     const c = L.capture(m, where());
     // A course page's copy is whole or not kept: a cut-short outline would end mid-list.
     if (!c || (x.course && c.full)) return;
+    // The same page as this visit last sent (its idle save, then pagehide): nothing to send.
+    const shown = JSON.stringify([x.uid, c.full, c.nodes]);
+    if (x.sent === shown) return;
+    x.sent = shown;
     send({ op: 'put', epoch: x.epoch, record: { v: L.VERSION, uid: x.uid, kind: x.kind, ...(x.course && { course: x.course }), at: x.at, full: c.full, nodes: c.nodes } });
   };
   const keepIdle = (x) => (globalThis.requestIdleCallback ? requestIdleCallback(() => keep(x), { timeout: 2000 }) : setTimeout(() => keep(x), 200));
