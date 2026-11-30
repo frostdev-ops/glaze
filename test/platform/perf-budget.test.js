@@ -863,6 +863,15 @@ test('the rule scan sees what Chrome files', () => {
     ['#site-wrap .a', false], ['#site-wrap :is([class*="a"], [class*="b"])', false], ['#site-wrap :where(:not(a, b))', false], ['.a:is(.b, .c) *', false]]) assert.equal(splittable(sel), can, sel);
 });
 
+test('the ancestor walk budget needs a selective key on an actual ancestor', () => {
+  for (const prefix of ['#site-wrap', ':where(#site-wrap)', ':is(:where(body))', '.sibling + #site-wrap', '.sibling ~ body']) {
+    assert.equal(walksUp(prefix + ' :is(.a, .b) div'), true, prefix);
+  }
+  for (const prefix of [':where(.panel)', '.panel > .sibling + #site-wrap']) {
+    assert.equal(walksUp(prefix + ' :is(.a, .b) div'), false, prefix);
+  }
+});
+
 test('the CSS ratchet treats quoted delimiters and CSS escapes as selector data', () => {
   assert.deepEqual(cssRules(String.raw`.a\{b{} [title="/*literal*/"]{} @media (width > 1px){.c{}}`), [String.raw`.a\{b`, '[title="/*literal*/"]', '.c']);
   assert.equal(splittable(':is([title=")"], .a)'), true, 'a quoted parenthesis cannot close :is()');
