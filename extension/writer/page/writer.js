@@ -664,7 +664,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       hold.style.cssText = `display:block;margin:-3px;height:${PAPER_HEIGHT}`;
       f.before(hold);
       box.windowSlot = { style: f.style.cssText, hold };
-      f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;z-index:2147483647';
+      f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;padding:0;z-index:2147483647';
     } else if (box.windowSlot) {
       if (f) f.style.cssText = box.windowSlot.style;
       box.windowSlot.hold.remove();
@@ -689,8 +689,20 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   };
   const lift = (box, on) => {
     if (!!box.lifted === on || (on && (box.reopening || !box.ready || !box.frame?.isConnected))) return;
+    const f = box.frame;
     box.lifted = on;
+    if (!on && box.sheetPopover) {
+      f?.removeAttribute('popover'); // also closes the popover, including during frame retirement
+      box.sheetPopover = false;
+    }
     paperWindow(box);
+    // Ultra's sliding panels can establish a fixed containing block. The top layer escapes it
+    // without moving the iframe, which would reload the paper and sever the submit channel.
+    if (on && f.showPopover && !f.hasAttribute('popover')) {
+      f.setAttribute('popover', 'manual');
+      try { f.showPopover(); box.sheetPopover = true; }
+      catch { f.removeAttribute('popover'); }
+    }
   };
   // The frame out and Ultra's editor back, as it was.
   const drop = (box) => {
