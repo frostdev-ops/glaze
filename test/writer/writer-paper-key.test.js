@@ -738,6 +738,24 @@ const mountFromPage = async (page, index, local) => {
   return f;
 };
 
+for (const late of [true, false]) test(`compact projects a stored paper when ${late ? 'the assignment key arrives late' : 'another frame saves it'}`, async () => {
+  const local = memory(), said = [], changed = [];
+  const f = await frame({ local, ss: session(), context: late ? { recovery: RECOVERY } : { recovery: RECOVERY, paper: PARTS },
+    extra: { compact: true }, html: '<p>Opening draft.</p>', views: true, said, changed });
+  await f.mounted();
+  assert.equal(said.length, 0);
+  const previous = f.view.state;
+  await seed(local, { doc: docOf('Stored revision.') });
+  if (late) await f.context({ paper: PARTS });
+  else {
+    for (const notify of changed) notify({ [PA.KEYS.PAPER + KEY]: { newValue: (await stored(local)).paper } }, 'local');
+    await new Promise(setImmediate);
+  }
+  assert.equal(f.shown(), 'Stored revision.');
+  assert.notEqual(f.view.state.plugins, previous.plugins, 'a fresh editor state recreates the plugin views');
+  assert.deepEqual(said.map((m) => m.html), ['<p>Stored revision.</p>']);
+});
+
 for (const failed of [true, false]) test(`reopening a compact paper repairs ${failed ? 'a refused write' : 'a native formatting change'}`, async () => {
   const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
   await page.start();
