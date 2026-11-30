@@ -413,7 +413,8 @@ test('D8: Ultra\'s Submit pressed before the paper has mounted opens the sheet o
 
 // The worker's permits under the submit page: one assignment, pages opened in turn (a reload is a new document, a re-render
 // a new box in the same one). The worker's clock is the test's.
-const ultra = () => {
+// ctab: the attempt in a course tab's frame (frame 24 of the tab, whose page is the stream; test/helpers/ctab-tab.cjs).
+const ultra = ({ ctab = false } = {}) => {
   const make = require('../helpers/worker-env.cjs');
   const store = { sync: { enabled: true, enhance: { writer: true } }, local: { ultra: [] }, session: {} };
   let clock = Date.now();
@@ -421,9 +422,14 @@ const ultra = () => {
   const w = make({ store, globals: { Date: Clock } });
   // from: the address Chrome's sender still names (the page the document loaded at) once Ultra has opened the attempt in-app.
   const at = { url: 'https://school.blackboard.com/ultra/courses/_101_1/assessment/_7_1/attempt/create', doc: 'doc-1', tab: 1, from: null };
-  const sender = () => ({ id: 'glaze', url: at.from || at.url, frameId: 0, documentId: at.doc, tab: { id: at.tab, url: at.url } });
+  let sender = () => ({ id: 'glaze', url: at.from || at.url, frameId: 0, documentId: at.doc, tab: { id: at.tab, url: at.url } });
   w.context.chrome.tabs.get = async () => sender().tab;
   w.context.chrome.scripting.executeScript = async () => [{ frameId: 0, documentId: at.doc, result: { href: at.url, origin: 'https://school.blackboard.com', ancestors: [], attemptKind: 'assignment' } }];
+  if (ctab) {
+    const frame = { doc: at.doc, href: at.url };
+    const t = require('../helpers/ctab-tab.cjs')(w, { id: at.tab, top: { url: 'https://school.blackboard.com/ultra/stream', doc: 'top-doc' }, frames: { 24: frame } });
+    sender = () => { Object.assign(frame, { doc: at.doc, href: at.url, loadedAt: at.from || undefined }); return t.sender(24); };
+  }
   const ops = [], hooks = {};
   const worker = async (m) => { ops.push(m.op); hooks[m.op]?.(m); return w.send(m, sender()); };
   const visit = async (doc, opts = {}, { url = at.url, tab = at.tab, from = null } = {}) => {
@@ -468,6 +474,19 @@ test('D11: an attempt Ultra opened in-app, its sender still naming the course pa
   assert.equal(r.ok, false, 'an address the worker never saw this document at claims nothing');
   const x = await u.w.send({ type: 'glaze:writerSubmit', op: 'claim', token: crypto.randomUUID(), user: '_900_1', page: 'https://elsewhere.test/ultra/courses/_101_1/assessment/_7_1/attempt/create' }, u.sender());
   assert.equal(x.ok, false, 'another origin claims nothing');
+});
+
+test('D16: an attempt in a course tab\'s frame (Course tabs on) claims and submits from that frame, and fences its next Submit', async () => {
+  // Live Ultra, 2026-11-30: opened from the outline with Course tabs on, the attempt ran in frame 24 and its Submit was refused.
+  const u = ultra({ ctab: true }), from = 'https://school.blackboard.com/ultra/courses/_101_1/outline';
+  const p = await u.visit('ctab-doc-1', {}, { from });
+  await p.go();
+  assert.deepEqual(done(p), ['ok']);
+  assert.equal(p.clicks.length, 1, 'Ultra\'s Submit, once');
+  const again = await u.visit('ctab-doc-1', {}, { from });
+  await again.go({ run: 2 });
+  assert.deepEqual(done(again), ['claimed'], 'the frame that submitted stays fenced');
+  assert.equal(again.clicks.length, 0);
 });
 
 test('D1: a run that may have uploaded keeps the attempt fenced until the student reviews it in Blackboard\'s editor', async () => {
