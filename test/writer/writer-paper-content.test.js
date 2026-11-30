@@ -92,6 +92,14 @@ test('the full paper and its placeholder follow the same height when the viewpor
   assert.equal(height(frame), responsive);
 });
 
+test('the submit frame fits the visible viewport with mobile browser bars and classic scrollbars', async () => {
+  const { c, frame } = await paper();
+  c.emit({ type: 'lift', on: true });
+  const last = (property) => [...frame.style.cssText.matchAll(new RegExp(`(?:^|;)\\s*${property}:\\s*([^;]+)`, 'g'))].at(-1)[1];
+  assert.equal(last('height'), '100dvh', 'browser bars reduce the height available for the sheet actions');
+  assert.equal(last('width'), '100%', 'the viewport containing block excludes the scrollbar gutter');
+});
+
 test('closing the submit sheet keeps a Look applied while it was open', async () => {
   const { c, frame } = await paper();
   // Reflect the colorScheme property in cssText as CSSStyleDeclaration does.
