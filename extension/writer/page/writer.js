@@ -361,7 +361,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
           if (box.full || !sameBox(box) || !b) why = 'page';
           else if (typeof m.html !== 'string' || !Array.isArray(m.delta) || !sync(box, m.html, m.delta, m.matchesOpening === true)) why = 'text';
           else on = true;
-        }
+        } else if (m.reason === 'page') why = 'page';
       } finally {
         if (on) {
           f.waiting = true;

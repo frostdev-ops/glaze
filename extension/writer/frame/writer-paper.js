@@ -1914,8 +1914,17 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // The switch, offered when Ultra's Submit couldn't send the paper: focused, which brings the frame the focus too.
     const offer = () => switches.find((b) => b.getClientRects().length)?.focus({ preventScroll: true });
     // The compact box's text for Ultra's: once per turn of edits, as compose's change (writer.js) is.
-    const projectSoon = (onOpen = false) => {
-      if (!compact || !loaded || holding || flushing || projecting || parked || !host.say) return;
+    const projectSoon = ({ onOpen = false, keepStatus = false } = {}) => {
+      if (!compact || !loaded || holding || parked || !host.say) return;
+      if (flushing) {
+        // Typing is held, but storage or a late assignment key can still replace the paper.
+        if (flushing.doc !== view.state.doc && !flushing.replaced) {
+          flushing.replaced = true;
+          host.say({ type: 'compact:flushed', request: flushing.request, ok: false, reason: 'page' });
+        }
+        return;
+      }
+      if (projecting) return;
       projecting = true;
       queueMicrotask(() => {
         projecting = false;
@@ -1924,7 +1933,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (!p) { if (saying !== 'long') tooLong(); return; }
         const same = matchesOpening(view.state.doc, p.html);
         if (!onOpen || !same) host.say({ type: 'change', ...p, matchesOpening: same });
-        if (saying) tell('');
+        if (saying && !keepStatus) tell('');
       });
     };
     // While Ultra's button waits, the box takes no input; the bar's line stays out of that, so it is still read out.
@@ -1939,23 +1948,25 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // reason (the page's, writer/page/writer.js): Ultra's button didn't go after a save.
     const resume = (request, reason) => {
       if (!flushing || flushing.request !== request) return;
-      const action = flushing.action;
+      const { action, replaced } = flushing;
       release(flushing);
       const why = { save: () => action === 'save' ? t('Not saved. Try again in a moment.') : t('The paper could not be saved. Nothing was submitted.'), text: () => t('The text didn’t go into Ultra’s text box. Nothing was submitted.'), submit: () => t('Ultra’s Submit didn’t turn on. Nothing was submitted.'), page: () => t('The attempt page changed. Nothing was submitted.') }[reason];
       if (why) tell('error', why()); else if (saying === 'saving') tell('');
+      if (replaced) projectSoon({ keepStatus: !!why });
     };
     // action: 'submit' or 'save' (Ultra's Save and Close).
     const flush = async (request, action) => {
       if (typeof request !== 'string' || flushing || switching || !compact || !loaded || holding || parked || view.composing) {
         host.say?.({ type: 'compact:flushed', request, ok: false }); return;
       }
-      const f = flushing = { request, action, editable: view.props.editable, root: root.inert, held: held().map((x) => [x, x.inert]) }, doc = view.state.doc;
+      const doc = view.state.doc;
+      const f = flushing = { request, action, doc, editable: view.props.editable, root: root.inert, held: held().map((x) => [x, x.inert]) };
       view.setProps({ editable: () => false }); root.inert = true;
       for (const [x] of f.held) x.inert = true;
       tell('saving', t('Saving…'));
       let saved;
       try { saved = await save(); } catch { saved = null; }
-      if (flushing !== f) return; // closed or replaced
+      if (flushing !== f || f.replaced) return;
       const same = doc === view.state.doc && !parked, p = saved && same && project(doc);
       if (!p) {
         // Nothing goes to Ultra: the box back to the student at once, and why.
@@ -2048,7 +2059,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     }
     await load();
     loaded = true;
-    projectSoon(true);
+    projectSoon({ onOpen: true });
     view.setProps({ editable: editable || (() => true) });
 
     current = parked ? (typeof parked.kind === 'function' ? parked : null) : api;
