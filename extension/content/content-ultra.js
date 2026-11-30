@@ -765,7 +765,7 @@ var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {
     if (sidebarHere()) need(SIDEBAR, () => globalThis.GZ_SIDEBAR_UI).catch(quiet);
     if (widgetsHere()) need(WIDGETS, () => globalThis.GZ_WIDGETS_UI).catch(quiet);
     if (top()?.todo && (todoPage() || sidebarOn())) need(TODO, () => globalThis.GZ_TODO_UI).catch(quiet);
-    if (tabsOn()) tabsIn().catch(quiet);
+    if (tabsOn()) (tabFrame ? syncTabs() : tabsIn()).catch(quiet);
   };
   const syncNav = () => {
     globalThis.GZ_FOLDER_UI?.sync(!!top()?.hideFolders, meId);
