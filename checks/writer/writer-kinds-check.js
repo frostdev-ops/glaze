@@ -111,14 +111,15 @@ const holds = (bytes, value) => {
     const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker'), id = new URL(worker.url()).host;
     const G = require(path.join(root, 'content/defaults.js'));
     const settings = (w) => G.GZ_SANITIZE({ navbar: { on: false }, footer: false, preset: 'Frost', enhance: { ...Object.fromEntries(Object.keys(G.GZ_DEFAULTS.enhance).map((k) => [k, false])), writer: true, writerUploads: true, drafts: true }, writer: { full: false, sheets: false, pdf: false, slides: false, ...w } });
-    const reset = (w) => worker.evaluate(async ({ s, site }) => { await chrome.storage.sync.clear(); await chrome.storage.local.clear(); await chrome.storage.sync.set(s); await chrome.storage.local.set({ ultra: [site] }); }, { s: settings(w), site });
+    const reset = (w) => worker.evaluate(async ({ s, site }) => { const H = openHistory(); await H.remove(await H.keys()); await chrome.storage.sync.clear(); await chrome.storage.local.clear(); await chrome.storage.sync.set(s); await chrome.storage.local.set({ ultra: [site] }); }, { s: settings(w), site });
     await reset({ pdf: true, slides: true });
     const opts = await context.newPage(); await opts.goto(`chrome-extension://${id}/popup.html`); await env.ultraReady(opts); await opts.close();
     const local = () => worker.evaluate(async () => chrome.storage.local.get(null));
     // A record's file bytes: from the worker's file store (documents/doc-files.js), or a record's base64 from before it.
     const bytesOf = async (rec) => Buffer.from(await worker.evaluate(async (f) => { if (typeof f === 'string') return f; let s = ''; await openDocFiles().read(f.hash, (c) => { s += GZ_DOC_FILES.b64(c); }); return s; }, rec.file), 'base64');
     const record = async () => { const all = await local(), k = Object.keys(all).find((x) => x.startsWith('writerPaper:')); return k ? all[k] : null; };
-    const versions = async () => { const all = await local(), k = Object.keys(all).find((x) => x.startsWith('writerVersions:')); return all[k] || []; };
+    // The paper's versions, from the worker's history store (documents/doc-files.js history), as the paper store reads them.
+    const versions = () => worker.evaluate(async () => { const H = openHistory(), k = (await H.keys())[0]; return (k && (await H.get(k))[k]) || []; });
     let opens = 0;
     const open = async () => {
       const n = ++opens, p = await context.newPage();

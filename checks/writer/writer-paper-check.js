@@ -407,7 +407,7 @@ const HARNESS = `(() => {
     await until(() => fr.evaluate(() => !!document.querySelector('.gi-layer[data-open] .gi-default')), 'the import card');
     await fr.click('.gi-default');
     await until(() => fr.evaluate(() => GZ_WRITER_PAPER.current().editor.view.state.doc.textContent.includes('The Clearing as Ledger')), 'imported');
-    const reasons = await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); const k = Object.keys(all).find((x) => x.startsWith('writerVersions:')); return all[k].map((v) => v.reason); });
+    const reasons = await worker.evaluate(async () => { const H = openHistory(), k = (await H.keys())[0]; return (await H.get(k))[k].map((v) => v.reason); });
     check(reasons[0] === 'import', `importing a .docx keeps the paper before it as a version (${reasons.join(', ')})`);
     await fr.evaluate(() => GZ_WRITER_PAPER.current().editor.run('undo'));
     await settle(fr);
@@ -536,7 +536,7 @@ const HARNESS = `(() => {
     check(true, 'a rename from another page shows in the open editor while it holds unsaved typing');
     await until(() => d.evaluate(() => document.querySelector('.gp-state').textContent === 'Saved'), 'saved after rename');
     rec = await stored(k2);
-    const docReasons = await worker.evaluate(async (k) => ((await chrome.storage.local.get(`writerVersions:${k}`))[`writerVersions:${k}`] || []).map((v) => v.reason), k2);
+    const docReasons = await worker.evaluate(async (k) => ((await openHistory().get(`writerVersions:${k}`))[`writerVersions:${k}`] || []).map((v) => v.reason), k2);
     check(rec.title === 'Renamed at home' && rec.named === true && JSON.stringify(rec.doc).includes('Field notes from Tuesday and more') && !docReasons.includes('conflict'), `the editor's next save keeps the rename and the typing, no conflict version (${rec.title}; ${docReasons.join(', ')})`);
     await d.click('.gp-top h1 input', { clickCount: 3 });
     await d.keyboard.type('My own title');
@@ -574,7 +574,7 @@ const HARNESS = `(() => {
     await seeder.evaluate(async (k) => { const P = GZ_WRITER_PAPERS.open(); await P.save(k, { doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Thrown away' }] }] }, kind: 'paper', named: true, title: 'Thrown away', format: 'plain' }); await P.trash(k); }, k4);
     check(Number.isFinite((await stored(k4))?.trashed), 'a standalone document in Trash is seeded');
     await seeder.close();
-    const sourceBefore = JSON.stringify(await stored(k2)), versionsOf = (k) => worker.evaluate(async (k) => ((await chrome.storage.local.get(`writerVersions:${k}`))[`writerVersions:${k}`] || []), k);
+    const sourceBefore = JSON.stringify(await stored(k2)), versionsOf = (k) => worker.evaluate(async (k) => ((await openHistory().get(`writerVersions:${k}`))[`writerVersions:${k}`] || []), k);
     const assignmentText = await fr.evaluate(() => GZ_WRITER_PAPER.current().editor.view.state.doc.textContent);
     check(assignmentText.includes('A sentence typed before the reload.'), 'the assignment paper holds its own text before');
     const openSheet = async () => {

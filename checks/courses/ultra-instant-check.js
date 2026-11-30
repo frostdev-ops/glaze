@@ -109,7 +109,15 @@ const until = async (f, what, timeout = 15000) => {
     await opts.evaluate(async ({ k, courses }) => {
       await chrome.storage.local.set({ [k]: { tabs: courses.map(([cid, name], i) => ({ cid, name, path: `/ultra/courses/${cid}/outline`, top: 0, at: i, pin: false })) } });
     }, { k: `ctabs:${ORIGIN}:_900_1`, courses: COURSES });
-    const copies = () => opts.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).filter(([k]) => k.startsWith('ultraCopy:')).map(([k, v]) => [k, v.at]));
+    // Each copy with the newest visit the worker took it from: a visit showing what is kept already moves only the copy's
+    // clock (the student's visits in storage.session, a course copy's index), not the copy.
+    const copies = () => opts.evaluate(async () => {
+      const local = await chrome.storage.local.get(null), clocks = chrome.storage.session ? await chrome.storage.session.get(null) : local;
+      return Object.entries(local).filter(([k]) => k.startsWith('ultraCopy:')).map(([k, v]) => {
+        const prefix = typeof v?.uid === 'string' ? k.slice(0, k.indexOf(`/${v.uid}/`) + v.uid.length + 2) : null;
+        return [k, prefix == null || v.at == null ? v.at : Math.max(v.at, clocks[`${prefix}visits`]?.[k] || 0, local[`${prefix}index`]?.[k] || 0)];
+      });
+    });
     const kept = async (key, after = 0) => (await copies()).some(([k, at]) => k === key && at > after);
     const key = (uid, kind, cid) => `ultraCopy:${ORIGIN}/${uid}/${kind}${cid ? `/${cid}` : ''}`;
 

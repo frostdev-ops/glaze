@@ -135,7 +135,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
         thumbText: [...L.querySelectorAll('.gs-thumb')].map((x) => squash(x.querySelector('.ProseMirror')?.textContent).length), offsets: [...L.querySelectorAll('.gs-thumb .gp-flow')].map((x) => parseFloat(x.style.top)), headers: [...L.querySelectorAll('.gs-thumb .gp-hdr')].map((x) => x.textContent) };
       function squash(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
     });
-    const versions = () => worker.evaluate(async () => { const all = await chrome.storage.local.get(null); const k = Object.keys(all).find((x) => x.startsWith('writerVersions:')); return (all[k] || []).map((v) => v.reason); });
+    const versions = () => worker.evaluate(async () => { const H = openHistory(), k = (await H.keys())[0]; return ((k && (await H.get(k))[k]) || []).map((v) => v.reason); });
     const shot = async (target, name) => { fs.mkdirSync(shots, { recursive: true }); await stillAll(target); const f = path.join(shots, name); await target.screenshot({ path: f }); return f; };
     const saved = {};
     const center = async (p, sel) => { const b = await p.$eval(sel, (x) => { x.scrollIntoView({ block: 'center' }); const r = x.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); return b; };
@@ -595,7 +595,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
     await tap(fr, '.gp-toast-do');
     await until(async () => (await paperText(fr)) === draft, 'undone');
     check((await versions())[0] === 'restore' && await p.evaluate(() => !__uploads.length && !__clicks.length), 'Undo restores the paper as it was; nothing went to Ultra');
-    check(await worker.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).some(([k, v]) => k.startsWith('writerVersions:') && JSON.stringify(v).includes('Import review later edits'))), 'Undo after further edits keeps those edits in a restorable version');
+    check(await worker.evaluate(async () => Object.values(await openHistory().get(null)).some((v) => JSON.stringify(v).includes('Import review later edits'))), 'Undo after further edits keeps those edits in a restorable version');
     // ⋯ → Import…: the same card for a .docx chosen there.
     await tap(fr, '.gp-status button:last-child');
     await until(() => fr.evaluate(() => [...document.querySelectorAll('.gp-menu [role=menuitem]')].some((b) => b.textContent === 'Import…')), 'Import… in the menu');
@@ -1019,7 +1019,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
         return u.type === 'application/pdf' && sha(u.bytes) === sha(syllabus);
       };
       const kb = (n) => `${new Intl.NumberFormat('en-US').format(L.kb(n))} KB`;
-      const submitted = (key) => worker.evaluate(async (k) => ((await chrome.storage.local.get(`writerVersions:${k}`))[`writerVersions:${k}`] || []).find((v) => v.reason === 'submit') || null, key);
+      const submitted = (key) => worker.evaluate(async (k) => ((await openHistory().get(`writerVersions:${k}`))[`writerVersions:${k}`] || []).find((v) => v.reason === 'submit') || null, key);
 
       // The full writer: the attempt's own .docx, then the three.
       await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:'))); });
@@ -1081,7 +1081,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
 
       // The compact box (Full writer off, the default): ⋯ → Attach from Documents, the files alone; one over 50 MB refused.
       await setFull(false);
-      await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:') || k.startsWith('writerVersions:bb.'))); });
+      await worker.evaluate(async () => { const all = await chrome.storage.local.get(null), H = openHistory(); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:'))); await H.remove((await H.keys()).filter((k) => k.startsWith('writerVersions:bb.'))); });
       ({ p, el, fr } = await openCompact());
       await until(() => fr.evaluate(() => document.documentElement.dataset.view === 'compact'), 'compact');
       await tap(fr, '#gw .ProseMirror'); await boxFocused(fr); await p.keyboard.press('End'); await p.keyboard.type(' Compact attach text.');
