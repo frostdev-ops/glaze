@@ -40,6 +40,9 @@ const QUILL = { url: 'https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js
 const fixture = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
 const BLANKS = JSON.parse(fixture('ultra-writer-draft-blanks.json'));
 const ATTEMPT = '/ultra/courses/_101_1/assessment/_7_1/attempt/create', TEST = '/ultra/courses/_101_1/assessment/_8_1/attempt/_31_1';
+// A course tab's (navigation/page/coursetabs.js): the page around it (the synthetic Ultra of test/fixtures/ultra-course.html,
+// its stylesheet served from the site), and the outline its frame loads, the attempt's page until Ultra routes it there.
+const STREAM = '/ultra/stream', OUTLINE = '/ultra/courses/_101_1/outline';
 const MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const SUBMIT = '[data-analytics-id="assignment.attempt.authoring.footer.submit"]', SAVE = '[data-analytics-id="course.content.assessment.footer.buttons.saveAndClose"]';
 const out = process.argv[2] || path.join(os.tmpdir(), 'gz-submit-check');
@@ -100,7 +103,9 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
       if (req.method() !== 'GET' || u.origin !== site) return r.abort();
       if (u.pathname === '/gz-check/quill.js') return r.fulfill({ contentType: 'text/javascript', body: quill });
       if (u.pathname === '/gz-check/harness.js') return r.fulfill({ contentType: 'text/javascript', body: HARNESS });
-      const page = { [ATTEMPT]: 'ultra-writer-attempt.html', [TEST]: 'ultra-writer-test.html' }[u.pathname];
+      if (u.pathname === '/ultra/uiv4001.0.0-rel.37_abc/app.css') return r.fulfill({ contentType: 'text/css', body: '.course-content-container{min-height:100vh}\n.panel-wrap{overscroll-behavior:contain}' });
+      if (req.isNavigationRequest() && u.pathname === STREAM) return r.fulfill({ contentType: 'text/html', body: fixture('ultra-course.html').replaceAll('https://cdn.school.test/', '/') });
+      const page = { [ATTEMPT]: 'ultra-writer-attempt.html', [OUTLINE]: 'ultra-writer-attempt.html', [TEST]: 'ultra-writer-test.html' }[u.pathname];
       // ?mode=blanks: Ultra's box opens on the saved draft, as Ultra stores it.
       const draft = u.searchParams.get('mode')?.includes('blanks') ? `<script>window.__draft = ${JSON.stringify(BLANKS.studentSubmission).replace(/</g, '\\u003c')};</script>` : '';
       if (req.isNavigationRequest() && page) return r.fulfill({ contentType: 'text/html', body: fixture(page).replace('<head>', '<head><base href="/ultra/">').replace('</body>', `${draft}<script src="/gz-check/quill.js"></script><script src="/gz-check/harness.js"></script></body>`) });
@@ -1178,6 +1183,81 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
       check(await p.evaluate((name) => __text().includes(`Attached: ${name}`) && !document.querySelector('.ql-editor img') && !globalThis.__filenameInjected, inertName), 'HTML and Markdown in filenames remain inert text in Blackboard');
       await p.close();
       await setFull(true);
+    }
+
+    // ---- an attempt inside a course tab (Course tabs on). Opened from the outline, Ultra routes the course tab's frame to it
+    // in-app, so the sender is that frame, still naming the outline it loaded at (live 2026-11-30, where its Submit was
+    // refused). Its Submit goes through from there, once; a frame the page made, named and placed as a course tab, on the same
+    // attempt, claims nothing and Ultra hears nothing from it. Clicks in Writer here are Playwright's own (tap() aims by the
+    // page's coordinates, not a frame inside a frame); what is checked is the worker's admission.
+    {
+      const permits = () => worker.evaluate(async () => Object.entries(await chrome.storage.local.get(null)).filter(([k]) => k.startsWith('writerSubmit:')).map(([, v]) => v));
+      await worker.evaluate(async (site) => {
+        const s = await chrome.storage.sync.get(['enhance', 'tabs']), all = await chrome.storage.local.get(null);
+        await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:')));
+        await chrome.storage.local.set({ [`ctabs:${site}:_900_1`]: { tabs: [{ cid: '_101_1', at: 1 }] } });
+        await chrome.storage.sync.set({ enhance: { ...s.enhance, tabs: true }, tabs: { ...s.tabs, ahead: false } });
+      }, site);
+      p = await context.newPage();
+      watch(p, 'course tab');
+      await p.goto(`${site}${STREAM}`);
+      const tabSel = '#gz-ctabs [role="tab"][data-course-id="_101_1"]';
+      await until(() => p.evaluate((s) => !!document.querySelector(s), tabSel), 'the course\'s tab in the strip', 30000);
+      await p.click(tabSel);
+      const cel = await until(() => p.$('iframe[name="gz-ctab:_101_1"]'), 'the course tab\'s frame');
+      const cfr = await until(() => cel.contentFrame(), 'its document');
+      await until(() => cfr.url() === `${site}${OUTLINE}`, 'the outline loaded in it');
+      await cfr.evaluate((a) => { history.pushState(null, '', a); dispatchEvent(new PopStateEvent('popstate')); }, ATTEMPT);
+      const mounted = async (host) => {
+        const x = await until(async () => { const e = await host.$('iframe.gz-writer[data-gz-writer-frame="assignment"]'); return e && await e.evaluate((f) => !f.style.opacity && f.offsetHeight > 300) && e; }, 'Writer in the frame', 30000);
+        const wf = await until(() => x.contentFrame(), 'Writer\'s document');
+        await until(() => wf.evaluate(() => !!globalThis.GZ_WRITER_PAPER?.current()?.key() && !document.querySelector('.gp-submit').disabled), 'the paper loaded', 30000);
+        return wf;
+      };
+      const send = async (wf) => {
+        await wf.evaluate(() => document.querySelector('.gp-submit').click());
+        await sheetOpen(wf);
+        await until(() => wf.evaluate(() => / KB$/.test(document.querySelector('.gs-file small').textContent)), 'file size shown');
+        await wf.locator('.gs-primary').click(); // the sheet's Submit takes only a trusted click
+      };
+      const wfr = await mounted(cfr);
+      await until(() => p.evaluate(() => !document.querySelector('.gz-ctabs-pic') && getComputedStyle(document.querySelector('iframe[name="gz-ctab:_101_1"]')).visibility === 'visible'), 'the course tab on screen');
+      const t0 = Date.now();
+      await send(wfr);
+      const outcome = await until(async () => {
+        const ultra = await cfr.evaluate(() => ({ clicks: __clicks.slice(), uploads: __uploads.length, confirm: !!document.getElementById('ultra-confirm') }));
+        const err = await wfr.evaluate(() => document.querySelector('.gs-err')?.textContent || '').catch(() => '');
+        return ultra.confirm || err ? { ...ultra, err } : null;
+      }, 'the course tab\'s Submit settled', 120000);
+      const framed = await worker.evaluate((a) => [...aiAttempts.values()].filter((v) => v.frameId > 0 && v.kind === 'assignment' && new URL(v.page).pathname === a).length, ATTEMPT);
+      console.log(JSON.stringify({ ctab: { ...outcome, ms: Date.now() - t0, framed } }));
+      check(outcome.confirm && !outcome.err && outcome.uploads === 1 && outcome.clicks.join() === 'assignment.attempt.authoring.footer.submit' && framed === 1,
+        `in a course tab's frame (its sender the outline it loaded at) the sheet's Submit attaches the .docx and presses Ultra's Submit once (${Date.now() - t0} ms)`);
+      const sent = await until(async () => {
+        const rows = await permits();
+        return rows.some((row) => row.sent?.length) && rows;
+      }, 'the course tab dispatch recorded in storage');
+      check(sent.length === 1 && sent[0].sent.length === 1 && !sent[0].run && await p.evaluate(() => !document.querySelector('iframe[name="gz-ctab:_101_1"]').getAttributeNames().some((n) => n.startsWith('data-gz-seat-'))),
+        'the worker recorded that dispatch, fencing the attempt, and left no mark on the course tab');
+      await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:'))); });
+      await p.evaluate((src) => {
+        const f = document.createElement('iframe');
+        Object.assign(f, { name: 'gz-ctab:_101_1', id: 'gz-check-lookalike', src });
+        f.style.cssText = 'position:fixed;left:20px;top:20px;width:1200px;height:820px;z-index:2147483647;background:#fff;border:0';
+        document.getElementById('gz-ctabs-frames').append(f);
+      }, `${site}${ATTEMPT}`);
+      const lel = await until(() => p.$('#gz-check-lookalike'), 'the look-alike frame');
+      const lfr = await until(() => lel.contentFrame(), 'its document');
+      const lwf = await mounted(lfr);
+      const t1 = Date.now();
+      await send(lwf);
+      const err = await until(() => lwf.evaluate(() => document.querySelector('.gs-err')?.textContent || ''), 'the look-alike\'s Submit refused', 120000);
+      const heard = await lfr.evaluate(() => ({ clicks: __clicks.length, uploads: __uploads.length }));
+      const evidence = await worker.evaluate(() => [...aiAttempts.values()].filter((v) => v.frameId > 0 && v.kind === 'assignment').length);
+      check(!heard.clicks && !heard.uploads && !(await permits()).length && evidence === 1,
+        `a frame the page made, named and placed as a course tab: no claim, no evidence beyond the course tab's own, Ultra hears nothing ("${err}", ${Date.now() - t1} ms)`);
+      await p.close();
+      await worker.evaluate(async () => { const s = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...s.enhance, tabs: false } }); });
     }
 
     // ---- a test: no sheet, nothing caught

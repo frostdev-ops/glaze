@@ -300,16 +300,22 @@ const writerOn = (fetch) => {
   return live2(w);
 };
 // The tab's page is w.page, read live; w.frames[frameId] = { href, ancestors } is what each LMS frame of the tab holds now
-// (frame 0: the tab's page). Glaze's writer frame is never scripted itself.
+// (frame 0: the tab's page). Glaze's writer frame is never scripted itself. A same-origin frame directly in the page is one of
+// Glaze's course tabs (background.js ctabFrame), unless it says `ctab: false`.
 const live2 = (w) => {
   w.frames = {};
   w.context.chrome.tabs.get = async (id) => ({ id, url: w.page });
-  w.context.chrome.scripting.executeScript = async ({ target }) => {
+  w.context.chrome.scripting.executeScript = async ({ target, func, args }) => {
     const documentId = target.documentIds?.[0];
     const id = target.frameIds?.[0] ?? (documentId === (w.topDocument || 'top-doc') ? 0 : Number(Object.keys(w.frames).find((id) => (w.frames[id].documentId || `doc-${id}`) === documentId)));
     if (id === 3) throw new Error('an extension frame is never scripted');
     const f = id === 0 ? { href: w.page, ancestors: [] } : w.frames[id];
-    return f ? [{ frameId: id, documentId: id === 0 ? (w.topDocument || 'top-doc') : (f.documentId || `doc-${id}`), result: { href: f.href, origin: new URL(f.href).origin, ancestors: f.ancestors, attemptKind: 'assignment' } }] : [];
+    if (!f) return [];
+    const origin = new URL(f.href).origin;
+    const result = func?.name === 'ctabOwner'
+      ? { ids: Object.entries(w.frames).filter(([, f]) => f.ctab !== false && f.ancestors.length === 1 && args[0] === '_101_1').map(([id]) => Number(id)), href: f.href, origin }
+      : { href: f.href, origin, ancestors: f.ancestors, attemptKind: 'assignment' };
+    return [{ frameId: id, documentId: id === 0 ? (w.topDocument || 'top-doc') : (f.documentId || `doc-${id}`), result }];
   };
   return w;
 };
@@ -716,10 +722,16 @@ test('a course-tab sender with an initial about:blank snapshot is judged by its 
   assert.equal(await ask(w, writer, 'writing'), 'attempt');
 });
 
-test('a framed assignment works at any depth, but a quiet, foreign or non-LMS ancestor refuses it', async () => {
+test('a framed assignment counts from Glaze\'s own course tab only: a frame inside another, one Glaze didn\'t make, or one under a quiet, foreign or non-LMS ancestor is refused', async () => {
   const w = writerOn(), { host, writer } = await courseAttempt(w, { ancestors: [`${ULTRA}/ultra/courses/_102_1/outline`, COURSE] });
-  assert.deepEqual(await report(w, 'assignment', host), { ok: true });
+  assert.deepEqual(await report(w, 'assignment', host), { ok: false }, 'a frame inside a frame is no course tab');
+  assert.equal(await ask(w, writer), 'attempt');
+  w.frames[4].ancestors = [COURSE];
+  assert.deepEqual(await report(w, 'assignment', host), { ok: true }, 'a course tab of the page');
   assert.equal(await ask(w, writer), 'allowed');
+  w.frames[4].ctab = false;
+  assert.deepEqual(await report(w, 'unknown', host), { ok: false }, 'a frame of the page that Glaze didn\'t make');
+  delete w.frames[4].ctab;
   for (const parent of [OTHER, `${ULTRA}/ultra/courses/_101_1/assessment/_7_1/overview`, 'https://other.example/ultra/courses/_1_1/outline', `${ULTRA}/not-an-lms`]) {
     w.frames[4].ancestors = [parent, COURSE];
     assert.deepEqual(await report(w, 'assignment', host), { ok: false }, parent);
