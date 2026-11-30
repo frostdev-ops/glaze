@@ -618,8 +618,13 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
     disk ||= { get: async (k) => memory.get(k), put: async (k, v) => { memory.set(k, structuredClone(v)); } };
     const changes = [], areas = {}, databases = {};
     const check = (r) => { if (!r?.ok) throw fail(r?.error || 'write'); return r; };
+    const historyPatch = new Map();
+    const split = (patch) => ({
+      put: Object.fromEntries([...patch].filter(([, v]) => v !== undefined)),
+      del: [...patch.keys()].filter((k) => patch.get(k) === undefined),
+    });
     for (const name of ['local', 'sync', 'versions']) {
-      const source = env[name], patch = new Map();
+      const source = env[name], patch = name === 'versions' ? historyPatch : new Map();
       if (!source) continue;
       const view = async (keys) => {
         const out = { ...await source.get(keys) };
@@ -628,20 +633,30 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
       };
       areas[name] = { get: view, set: async (o) => { for (const [k, v] of Object.entries(o)) patch.set(k, structuredClone(v)); return true; },
         remove: async (ks) => { for (const k of [].concat(ks)) patch.set(k, undefined); return true; } };
+      // A history-capable worker commits the local records and their versions at the same token.
+      if (name === 'versions' && source.publish) continue;
       changes.push({ prepare: async () => {
-        if (!patch.size) return null;
+        const paired = name === 'local' && env.versions?.publish && historyPatch.size;
+        if (!patch.size && !paired) return null;
+        let next, previous;
+        if (paired) {
+          next = split(historyPatch);
+          const was = await env.versions.get([...historyPatch.keys()]);
+          previous = { put: was, del: [...historyPatch.keys()].filter((k) => !Object.hasOwn(was, k)) };
+        }
         const keys = [...patch.keys()], before = await source.get(keys), gone = keys.filter((k) => !Object.hasOwn(before, k));
-        const set = Object.fromEntries([...patch].filter(([, v]) => v !== undefined)), remove = keys.filter((k) => patch.get(k) === undefined);
-        const write = async (put, del) => {
+        const { put: set, del: remove } = split(patch);
+        const write = async (put, del, history) => {
           try {
-            if (Object.keys(put).length && await source.set(put) === false) throw fail('write');
+            if (history) await env.versions.publish(put, history.put, history.del);
+            else if (Object.keys(put).length && await source.set(put) === false) throw fail('write');
             if (del.length && await source.remove(del) === false) throw fail('write');
           } finally {
             // Publication and rollback both invalidate leases, including turns begun during a partial publication.
             if (name === 'local' && keys.some((k) => k.startsWith('rimeMemory:'))) lib('GZ_MEMORY').invalidateHeld(env);
           }
         };
-        return { put: () => write(set, remove), undo: () => write(before, gone) };
+        return { put: () => write(set, remove, next), undo: () => write(before, gone, previous) };
       } });
     }
     for (const name of ['notes', 'shares']) {

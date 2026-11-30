@@ -347,19 +347,20 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
     // On a cold start, finish a committed journal or discard an uncommitted one before serving reads.
     // For deletion the record and token disappear in the same local.remove.
     let recovered = false, tail = Promise.resolve();
-    const finish = async (j) => {
-      const ks = j.remove || Object.keys(j.values);
-      await drop(ks);
-      await db.write(j.remove ? [] : ks.map((k) => [id(k), j.values[k]]),
-        [JOURNAL, ...(j.remove ? ks.map(id) : [])]);
+    const stage = (k) => `pending:${id(k)}`;
+    const discard = (j) => [JOURNAL, ...j.put.map(stage)];
+    const finish = async (j, values) => {
+      const lists = values || await db.many(j.put.map(stage));
+      await drop([...j.put, ...j.del]);
+      await db.write(j.put.map((k, i) => [id(k), lists[i]]), [...discard(j), ...j.del.map(id)]);
     };
     const recover = async () => {
       if (recovered || !await usable()) return;
       const j = await db.get(JOURNAL);
       if (j) {
         const tag = (await legacy.get(COMMIT))[COMMIT];
-        if (j.remove ? tag === undefined : tag === j.token) await finish(j);
-        else await db.write([], [JOURNAL]);
+        if (j.deleting ? tag === undefined : tag === j.token) await finish(j);
+        else await db.write([], discard(j));
       }
       recovered = true;
     };
@@ -368,24 +369,28 @@ var GZ_DOC_FILES = globalThis.GZ_DOC_FILES || (() => {
       tail = run.catch(() => {});
       return run;
     };
-    const commit = async (j, write) => {
+    const commit = async (j, values, write) => {
       await mark();
-      await db.write([[JOURNAL, j]]);
+      await db.write([[JOURNAL, j], ...j.put.map((k, i) => [stage(k), values[i]])]);
       recovered = false;
       await write();
-      await finish(j);
-      recovered = true;
+      // The local change is durable. A cleanup failure leaves its journal for the next read.
+      try { await finish(j, values); recovered = true; } catch (e) { console.warn(e); }
     };
-    const publish = async (records, values) => {
-      if (!await usable()) return legacy.set({ ...records, ...values });
-      const token = crypto.randomUUID();
-      await commit({ token, values }, () => legacy.set({ ...records, [COMMIT]: token }));
+    const publish = async (records, versions, del = []) => {
+      if (!await usable()) {
+        await legacy.set({ ...records, ...versions });
+        if (del.length) await legacy.remove(del);
+        return;
+      }
+      const token = crypto.randomUUID(), put = Object.keys(versions);
+      await commit({ token, put, del }, Object.values(versions), () => legacy.set({ ...records, [COMMIT]: token }));
     };
     const unpublish = async (names) => {
       if (!await usable()) return legacy.remove(names);
       const token = crypto.randomUUID();
       await legacy.set({ [COMMIT]: token });
-      await commit({ token, remove: ours(names) }, () => legacy.remove([...names, COMMIT]));
+      await commit({ token, put: [], del: ours(names), deleting: true }, [], () => legacy.remove([...names, COMMIT]));
     };
     return { get: ordered(get), set: ordered(set), remove: ordered(remove), move: ordered(move),
       keys: ordered(keys), publish: ordered(publish), unpublish: ordered(unpublish), ready: usable };

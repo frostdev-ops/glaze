@@ -2672,8 +2672,7 @@ const moveDocFiles = async () => {
 const moveVersions = async () => {
   if ((await chrome.storage.local.get('versionsMoved')).versionsMoved === true || !await openHistory().ready()) return;
   const P = openPapers(), turn = (f) => (brokerTurn ||= GZ_CARDS.queue())(f);
-  const keys = typeof chrome.storage.local.getKeys === 'function' ? (await chrome.storage.local.getKeys()).filter((k) => k.startsWith('writerVersions:')).map((k) => k.slice(15))
-    : ((await chrome.storage.local.get('writerPapers')).writerPapers || []).map((r) => r?.key).filter((k) => typeof k === 'string');
+  const keys = (await keysOf('local')).filter((k) => k.startsWith('writerVersions:')).map((k) => k.slice('writerVersions:'.length));
   let failed = false;
   for (const k of keys) { try { await turn(() => P.moveHistory(k)); } catch (e) { console.warn(e); failed = true; } }
   if (!failed) await chrome.storage.local.set({ versionsMoved: true });
