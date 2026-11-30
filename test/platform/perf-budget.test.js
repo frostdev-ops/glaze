@@ -828,6 +828,33 @@ test('Ultra\'s sheets: rules tried on every element, [class*=…] and :has() onl
   assert.ok(has <= HAS_MAX, `${has} rules with a :has() (was ${HAS_MAX})`);
   if (unkeyed < UNKEYED_MAX || classStar < CLASS_STAR_MAX || has < HAS_MAX) console.log(`perf-budget: lower UNKEYED_MAX to ${unkeyed}, CLASS_STAR_MAX to ${classStar}, HAS_MAX to ${has}`);
 });
+
+// ---- Ancestor tests the filter can't drop ------------------------------------------------------------------------------
+// Chrome and WebKit drop a rule early when an id, class, tag or attribute of an ancestor compound isn't above the element; a
+// multi-argument :is() there, or a `:where(x *)` holding the subject, gives them nothing, so every element the subject fits
+// (any element, or a common tag) walks the page up for it. `#site-wrap :where(bb-ui-username *)` cost ~5 ms of each Ultra
+// recalc in Chrome (perf audit, 2026-11-28). Give the list a key its arguments share (`:where(nav):is(nav#a, nav.b)`), one
+// selector per argument, or move the tag out (`:where(x) *`). #site-wrap, #application, html and body are on every path.
+const ANCESTOR_WALK_MAX = { ultra: 55, canvas: 46 };
+const PATH_ROOTS = /^(html|body|:root|#site-wrap|#application)$/i;
+const walksUp = (sel) => {
+  const parts = compoundsOf(sel), last = parts.at(-1)?.text || '';
+  const own = (c) => simplesOf(c).some((s) => ['#', '.', '['].includes(s.kind) || (oneArg(s) && own(lastOf(s.arg))));
+  if (own(last)) return false;
+  const listed = parts.slice(0, -1).some((p, i) => parts[i + 1].comb === ' ' && !hashedComp(p.text) && listedKeys(p.text));
+  const inner = !hashedComp(last) && simplesOf(last).some((s) => ['is', 'where'].includes(s.name) && s.arg != null && selectorList(s.arg).some((a) => compoundsOf(a).length > 1));
+  const filtered = parts.slice(0, -1).some((p) => hashedComp(p.text) && !PATH_ROOTS.test(p.text.replace(/\[[^\]]*\]|:(not|where|is)\([^)]*\)/g, '').trim() || 'x'));
+  return (listed || inner) && !filtered;
+};
+test('Ultra\'s and Canvas\'s sheets: rules whose ancestor test the filter can\'t drop only fall', () => {
+  for (const [site, files] of [['ultra', ULTRA_SHEETS], ['canvas', ['content/canvas.css']]]) {
+    const left = files.flatMap(ultraSelectors).filter(walksUp);
+    assert.ok(left.length <= ANCESTOR_WALK_MAX[site], `${site}: ${left.length} selectors walk the page for an ancestor (was ${ANCESTOR_WALK_MAX[site]}):\n${left.slice(0, 5).join('\n')}`);
+    if (left.length < ANCESTOR_WALK_MAX[site]) console.log(`perf-budget: lower ANCESTOR_WALK_MAX.${site} to ${left.length}`);
+  }
+  for (const [sel, walks] of [['#site-wrap :where(bb-ui-username *)', true], ['#site-wrap :where(bb-ui-username) *', false], ['#site-wrap :is(.a, .b) div', true], ['#site-wrap .a div', false],
+    ['html :is(nav#a, nav.b) a', true], ['html :where(nav):is(nav#a, nav.b) a', false], ['#site-wrap :is(.a, .b) .c', false], [':is(#application, #x) .a :where(h2)', false]]) assert.equal(walksUp(sel), walks, sel);
+});
 test('the rule scan sees what Chrome files', () => {
   assert.deepEqual(cssRules('a{}@media (x){b{c:d}}@keyframes k{from{e:f}}d{&:hover{}}@layer l;e,f{}'), ['a', 'b', 'd', 'e,f']);
   for (const [sel, keyed] of [['#site-wrap .a', true], ['#site-wrap :is(.a, .b)', false], ['#site-wrap :where(.a)', true], ['x [class*="y"]', false], ['x [data-y]', true],
