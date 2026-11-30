@@ -6,7 +6,7 @@
 //   FIREFOX=<Firefox.app> nice -n 10 lockf -k <heavy lock> node checks/firefox/rime-js-firefox-check.mjs [<evidence folder>]
 // The evidence folder gets results.json and firefox.log.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
-import { spawn, execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url';
+import { spawn, execFileSync } from 'node:child_process'; import { fileURLToPath } from 'node:url'; import { createRequire } from 'node:module';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../extension');
 const app = process.env.FIREFOX || '/Applications/Firefox.app';
@@ -72,10 +72,14 @@ try {
   for (let i = 0; i < 150 && !(await evaluate('document.readyState === "complete"', context).catch(() => false)); i++) await pause(100);
   const value = (expression) => evaluate(expression, context);
   // run_js in the event page, as Ask Rime's worker calls it.
-  const run = (codes) => value(`(async () => { const bg = await browser.runtime.getBackgroundPage(); const out = []; for (const c of ${JSON.stringify(codes)}) { const t = Date.now(); out.push({ ...(await bg.GZ_AI_RIME_JS.run(c)), took: Date.now() - t }); } return out; })()`);
+  const run = (codes) => value(`(async () => { const bg = await browser.runtime.getBackgroundPage(); if (bg.GZ_LAZY?.gated) await bg.GZ_LAZY.need('@rime'); const out = []; for (const c of ${JSON.stringify(codes)}) { const t = Date.now(); out.push({ ...(await bg.GZ_AI_RIME_JS.run(c)), took: Date.now() - t }); } return out; })()`);
 
-  await check('the package: QuickJS by name in the event page, its WebAssembly packaged, no sandbox page, wasm-unsafe-eval in the CSP', async () => {
-    assert(manifest.background.scripts.includes('background/../vendor/quickjs/quickjs.js') || manifest.background.scripts.includes('vendor/quickjs/quickjs.js'), JSON.stringify(manifest.background.scripts.filter((s) => /quickjs|agent/.test(s))));
+  await check('the package: QuickJS by name in the event page or a routed group, its WebAssembly packaged, no sandbox page, wasm-unsafe-eval in the CSP', async () => {
+    // Listed, or loaded with the group Ask Rime's route names (background/lazy-routes.js), once the gate holds its wake.
+    const routes = createRequire(import.meta.url)(path.join(pkg, 'background/lazy-routes.js'));
+    const routed = Object.values(routes.groups).some((g) => g.files.some((f) => f === 'vendor/quickjs/quickjs.js' || (routes.nested[f] || []).includes('vendor/quickjs/quickjs.js')));
+    assert(manifest.background.scripts.includes('background/../vendor/quickjs/quickjs.js') || manifest.background.scripts.includes('vendor/quickjs/quickjs.js') || routed, JSON.stringify(manifest.background.scripts.filter((s) => /quickjs|agent/.test(s))));
+    assert(fs.existsSync(path.join(pkg, 'vendor/quickjs/quickjs.js')), 'quickjs.js packaged');
     assert(fs.existsSync(path.join(pkg, 'vendor/quickjs/quickjs.wasm')), 'quickjs.wasm packaged');
     assert(!manifest.sandbox, 'no manifest sandbox in Firefox');
     assert(/'wasm-unsafe-eval'/.test(manifest.content_security_policy?.extension_pages || ''), manifest.content_security_policy?.extension_pages);
@@ -103,7 +107,7 @@ try {
   });
 
   await check('the tool answers as in Chrome and Safari', async () => {
-    const r = await value(`(async () => (await browser.runtime.getBackgroundPage()).GZ_AI_RIME_JS.tools()[0].run({ code: '(72.5 * 0.4 + 88 * 0.6).toFixed(1)' }, {}))()`);
+    const r = await value(`(async () => { const bg = await browser.runtime.getBackgroundPage(); if (bg.GZ_LAZY?.gated) await bg.GZ_LAZY.need('@rime'); return bg.GZ_AI_RIME_JS.tools()[0].run({ code: '(72.5 * 0.4 + 88 * 0.6).toFixed(1)' }, {}); })()`);
     assert(JSON.stringify(r) === '{"ok":true,"value":"81.8","logs":[]}', JSON.stringify(r));
     return r;
   });

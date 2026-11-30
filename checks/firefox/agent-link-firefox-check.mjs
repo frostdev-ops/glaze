@@ -64,7 +64,9 @@ const stage = () => {
   fs.writeFileSync(f, patched);
   const m = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
   if (!m.optional_permissions?.includes('nativeMessaging') || m.permissions.includes('nativeMessaging')) throw new Error('the package must ask for nativeMessaging as optional');
-  if (!m.background.scripts.includes('agents/agent-link.js')) throw new Error('the event page does not load agents/agent-link.js');
+  // Listed, or in a group the event page's gate loads when Settings or a wake asks for agent access (background/lazy-routes.js).
+  const routes = require(path.join(dir, 'background/lazy-routes.js'));
+  if (!m.background.scripts.includes('agents/agent-link.js') && !Object.values(routes.groups).some((g) => g.files.includes('agents/agent-link.js'))) throw new Error('the event page does not load agents/agent-link.js');
   return dir;
 };
 // Firefox starts the launcher with the manifest's path and Glaze's id; it logs each start and runs the helper under the
