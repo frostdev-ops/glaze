@@ -28,6 +28,7 @@ const limits = () => Object.assign(new Error('limits'), { why: 'limits' });
 // In the editor's preview (an extension page in a frame of the options page) the parent page is told what happened:
 // { gzMediaState: { state: 'ready' | 'failed', why? } }.
 const tell = (m) => { if (/-extension:$/.test(location.protocol) && parent !== window) parent.postMessage(m, location.origin); };
+const tellReady = () => tell({ gzMediaState: { state: 'ready' } });
 
 let lottieLoad = null, lottieAttempt = 0;
 // A rejected module URL stays failed in the browser, even after its promise is forgotten.
@@ -44,7 +45,13 @@ const layer = (tag) => {
   for (const [k, v] of Object.entries({ position: 'absolute', left: '0', top: '0', width: '100%', height: '100%', 'pointer-events': 'none' })) e.style.setProperty(k, v);
   return e;
 };
-const revoke = (src) => { if (src.revoke) { URL.revokeObjectURL(src.url); src.revoke = false; } };
+const revoke = (src) => {
+  if (src.revoke) {
+    URL.revokeObjectURL(src.url);
+    src.revoke = false;
+    src.blob = null;
+  }
+};
 const once = (target, ok, bad) => new Promise((res, rej) => {
   target.addEventListener(ok, () => res(), { once: true });
   if (bad) target.addEventListener(bad, () => rej(new Error(bad)), { once: true });
@@ -163,13 +170,13 @@ export const start = (host, live = () => true, onFail = () => {}) => {
   // ---- the three kinds ------------------------------------------------------------------------------------------
   // Each builder resolves { el, mode(m), stop(), resize? } once the first frame is ready, or rejects.
   const source = async (s, type) => {
-    if (s.src.startsWith('file:') || modFile(s.src)) {
-      const f = modFile(s.src) ? await carried(s.src, type) : await kept(s.src.slice(5), type);
-      return { url: URL.createObjectURL(new Blob([f.bytes], { type: f.mime })), bytes: f.bytes, mime: f.mime, revoke: true };
-    }
-    if (!s.src.startsWith('https://')) throw new Error('bad');
-    const f = await fetched(s.src, type);
-    return { url: URL.createObjectURL(new Blob([f.bytes], { type: f.mime })), bytes: f.bytes, mime: f.mime, revoke: true };
+    let file;
+    if (modFile(s.src)) file = await carried(s.src, type);
+    else if (s.src.startsWith('file:')) file = await kept(s.src.slice(5), type);
+    else if (s.src.startsWith('https://')) file = await fetched(s.src, type);
+    else throw new Error('bad');
+    const blob = new Blob([file.bytes], { type: file.mime });
+    return { url: URL.createObjectURL(blob), blob, revoke: true };
   };
   const video = async (s, mine) => {
     const src = await source(s, 'video');
@@ -204,17 +211,20 @@ export const start = (host, live = () => true, onFail = () => {}) => {
     if (mine !== turn) { revoke(src); throw new Error('stale'); }
     const img = layer('img'), canvas = layer('canvas');
     img.alt = ''; img.decoding = 'async'; img.referrerPolicy = 'no-referrer'; img.draggable = false;
-    let drawn = false;
-    const first = async () => {
-      if (drawn) return;
-      drawn = true;
-      const pic = await createImageBitmap(new Blob([src.bytes], { type: src.mime })), w = pic.width, h = pic.height;
-      const k = Math.min(1, 1920 / Math.max(w, h));
-      canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
-      canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
-      pic.close?.();
+    let firstFrame;
+    const drawFirst = async () => {
+      const pic = await createImageBitmap(src.blob);
+      try {
+        if (mine !== turn || frozen) return;
+        const scale = Math.min(1, 1920 / Math.max(pic.width, pic.height));
+        canvas.width = Math.max(1, Math.round(pic.width * scale));
+        canvas.height = Math.max(1, Math.round(pic.height * scale));
+        canvas.getContext('2d').drawImage(pic, 0, 0, canvas.width, canvas.height);
+      } finally {
+        pic.close?.();
+      }
     };
-    // Ready once the picture decodes, in the element that will show it.
+    // Check the decoder's dimensions before showing the animation or drawing the still.
     const probe = Object.assign(new Image(), { referrerPolicy: 'no-referrer' });
     loose.set(probe, src);
     probe.src = src.url;
@@ -223,20 +233,33 @@ export const start = (host, live = () => true, onFail = () => {}) => {
       if (tooBig(probe.naturalWidth, probe.naturalHeight)) throw limits();
     } catch (e) { revoke(src); throw e; } finally { loose.delete(probe); probe.src = ''; }
     const box = layer('div');
-    let shown = '';
+    let shown = '', reportedReady = false;
     const show = async (what) => {
       if (what === shown) return;
       shown = what;
-      if (what === 'img') { box.replaceChildren(img); img.src = src.url; return; }
-      await first();
-      if (shown === 'canvas') { box.replaceChildren(canvas); img.removeAttribute('src'); }
+      if (what === 'img') {
+        box.replaceChildren(img);
+        img.src = src.url;
+      } else {
+        img.removeAttribute('src');
+        box.replaceChildren();
+        try {
+          await (firstFrame ||= drawFirst());
+        } catch {
+          firstFrame = null;
+          if (shown === what && !frozen) fail('load');
+          return;
+        }
+        if (shown !== what || frozen) return;
+        if (canvas.parentNode !== box) box.replaceChildren(canvas);
+      }
+      if (!reportedReady) { reportedReady = true; tellReady(); }
     };
     return {
       el: box,
       fit: (f) => { for (const e of [img, canvas]) e.style.setProperty('object-fit', f); },
-      mode: (m) => { if (m === 'play') show('img'); else if (m === 'first') show('canvas').catch(() => {}); },
+      mode: (m) => { if (m === 'play') show('img'); else if (m === 'first') show('canvas'); },
       stop: () => { shown = ''; img.removeAttribute('src'); revoke(src); },
-      first,
     };
   };
   const lottie = async (s, mine) => {
@@ -308,7 +331,7 @@ export const start = (host, live = () => true, onFail = () => {}) => {
       host.replaceChildren(v.el, dim);
       addEventListener('resize', onResize);
       paint();
-      tell({ gzMediaState: { state: 'ready' } });
+      if (s.type !== 'image') tellReady();
       apply();
     } catch (e) {
       if (mine !== turn || stopped || failed || frozen) return;

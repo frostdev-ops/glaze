@@ -605,6 +605,8 @@
   #mod-prompt .mod-warn:empty { display: none; }
 </style>
 <link rel="stylesheet" href="settings/editor-visual.css">
+<script src="core/i18n.js"></script>
+<script src="core/i18n-boot.js"></script>
 </head>
 <body>
   <header class="top">
@@ -1868,7 +1870,7 @@
 <label id="nav-preview-control">Navigation <select id="nav-preview-mode" data-local><option value="current">Current settings</option><option value="expanded">Expanded</option><option value="collapsed">Collapsed</option><option value="icons">Icons only</option></select></label>
 </div>
 <p class="desc" id="preview-note" role="status" hidden></p>
-<div class="preview-stage"><iframe id="preview" src="preview.html" title="Live preview of a synthetic course page"></iframe></div>
+<div class="preview-stage"><iframe id="preview" data-src="preview.html" title="Live preview of a synthetic course page"></iframe></div>
 <details class="preview-swatch"><summary>Site navigation colors</summary><div id="nav-preview" aria-hidden="true"><span>Dashboard</span><span>Courses</span><span>Calendar</span></div></details>
 </div></aside>
   </div>
@@ -1925,7 +1927,7 @@
       <div class="row"><button value="cancel" id="mod-prompt-cancel">Cancel</button><button value="install" class="primary" id="mod-prompt-install">Install</button></div>
     </form>
   </dialog>
-  <iframe id="backdrop" src="preview.html?site=canvas&amp;backdrop" aria-hidden="true" tabindex="-1" inert></iframe>
+  <iframe id="backdrop" data-src="preview.html?site=canvas&amp;backdrop" aria-hidden="true" tabindex="-1" inert></iframe>
   <script src="core/color.js"></script>
   <script src="looks/fonts.js"></script>
   <script src="looks/surfaces.js"></script>
@@ -1985,12 +1987,6 @@
   <script src="settings/editor-widget.js"></script>
   <script src="navigation/navbar.js"></script>
   <script src="settings/editor-navbar.js"></script>
-  <script src="i18n/de.js"></script>
-  <script src="i18n/es.js"></script>
-  <script src="i18n/fr.js"></script>
-  <script src="i18n/nl.js"></script>
-  <script src="i18n/pt-BR.js"></script>
-  <script src="core/i18n.js"></script>
   <script src="core/ui.js"></script>
   <script src="core/doctext.js"></script>
   <script src="pet/petsprites.js"></script>
@@ -2007,8 +2003,6 @@
   <script src="settings/editor-agents.js"></script>
   <script src="writer/writer-papers.js"></script>
   <script src="settings/editor-writer.js"></script>
-  <script src="settings/options.js"></script>
-  <script src="planner/notes.js"></script>
-  <script src="sharing/sessions-ui.js"></script>
+  <script src="core/i18n-boot.js" data-then="settings/options.js planner/notes.js sharing/sessions-ui.js"></script>
 </body>
 </html>

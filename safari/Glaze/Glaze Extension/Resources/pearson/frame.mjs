@@ -1,11 +1,9 @@
-import { MathfieldElement } from '../vendor/mathlive/mathlive.mjs';
-import { render, signature } from './render.mjs';
-
 // No storage, worker or LMS authority. Only the user's optional appearance fonts may load externally.
-// The editor's one channel belongs to its exact Pearson parent; MathLive and its math fonts are packaged.
+// The editor's one channel belongs to its exact Pearson parent; MathLive and its math fonts are packaged, and load only for it.
 let origin;
 try { origin = new URL(document.referrer).origin; } catch { /* direct opens stay empty */ }
 if (origin === 'https://tdx.acs.pearson.com' && parent !== window) {
+  const [{ MathfieldElement }, { render, signature }] = await Promise.all([import('../vendor/mathlive/mathlive.mjs'), import('./render.mjs')]);
   MathfieldElement.fontsDirectory = new URL('../vendor/mathlive/fonts', import.meta.url).href;
   MathfieldElement.soundsDirectory = null;
   MathfieldElement.computeEngine = null;

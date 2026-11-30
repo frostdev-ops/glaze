@@ -712,7 +712,11 @@ html[data-gz-motion="expressive"] :is(.ic-DashboardCard, .ig-row, .ic-item-row):
 :is(#application, #flash_message_holder) :is(.ic-notification--alert, .ic-flash-warning) { --gz-status: var(--gz-warn); }
 :is(#application, #flash_message_holder) :is(.ic-notification--danger, .ic-flash-error) { --gz-status: var(--gz-err); }
 :is(#application, #flash_message_holder) :is(.ic-notification__icon, .ic-flash__icon) { background: var(--gz-status); color: var(--gz-accent-ink); }
-:is(#application, #flash_message_holder) :is(.ic-notification__content, .ic-flash-info, .ic-flash-success, .ic-flash-warning, .ic-flash-error) :where(h2, h3, a, span) { color: inherit; }
+:is(#application, #flash_message_holder) .ic-notification__content :where(h2), :is(#application, #flash_message_holder) .ic-notification__content :where(h3), :is(#application, #flash_message_holder) .ic-notification__content :where(a), :is(#application, #flash_message_holder) .ic-notification__content :where(span),
+:is(#application, #flash_message_holder) .ic-flash-info :where(h2), :is(#application, #flash_message_holder) .ic-flash-info :where(h3), :is(#application, #flash_message_holder) .ic-flash-info :where(a), :is(#application, #flash_message_holder) .ic-flash-info :where(span),
+:is(#application, #flash_message_holder) .ic-flash-success :where(h2), :is(#application, #flash_message_holder) .ic-flash-success :where(h3), :is(#application, #flash_message_holder) .ic-flash-success :where(a), :is(#application, #flash_message_holder) .ic-flash-success :where(span),
+:is(#application, #flash_message_holder) .ic-flash-warning :where(h2), :is(#application, #flash_message_holder) .ic-flash-warning :where(h3), :is(#application, #flash_message_holder) .ic-flash-warning :where(a), :is(#application, #flash_message_holder) .ic-flash-warning :where(span),
+:is(#application, #flash_message_holder) .ic-flash-error :where(h2), :is(#application, #flash_message_holder) .ic-flash-error :where(h3), :is(#application, #flash_message_holder) .ic-flash-error :where(a), :is(#application, #flash_message_holder) .ic-flash-error :where(span) { color: inherit; }
 /* The older Bootstrap notice (a quiz preview, a locked quiz): Canvas's orange on pink is 3.8:1. The palette's ink on a surface,
    with the warning colour as its edge. */
 #application .alert { background: var(--gz-surface-grain, none), var(--gz-surface-fill, var(--gz-surface)); color: var(--gz-ink); border: 1px solid var(--gz-border-line, var(--gz-line)); border-left: 4px solid var(--gz-warn); }
@@ -975,8 +979,9 @@ html .gz-mk:focus-visible { outline: 2px solid var(--gz-accent); outline-offset:
 /* ---- portals: the trays, popovers, menus, dialogs and tooltips mount on <body>, outside #application,
    so everything scoped to it misses them. The sweep has already made them dark; what is left is their edges,
    the jQuery UI chrome Canvas still uses (dialogs, menus, tooltips, tabs) and the links. ---- */
-#nav-tray-portal, #nav-tray-portal :where(*), body > :is(.ui-dialog, .ui-menu, .ui-datepicker, .ui-tooltip, span:not([class])),
-body > :is(.ui-dialog, .ui-menu, .ui-datepicker, span:not([class])) :where(*) { border-color: var(--gz-border-line, var(--gz-line)); }
+#nav-tray-portal, #nav-tray-portal :where(*),
+body > :where(.ui-dialog):is(.ui-dialog, span:not([class])), body > :where(.ui-menu):is(.ui-menu, span:not([class])), body > :where(.ui-datepicker):is(.ui-datepicker, span:not([class])), body > :where(.ui-tooltip):is(.ui-tooltip, span:not([class])), body > span:not([class]),
+body > :where(.ui-dialog):is(.ui-dialog, span:not([class])) :where(*), body > :where(.ui-menu):is(.ui-menu, span:not([class])) :where(*), body > :where(.ui-datepicker):is(.ui-datepicker, span:not([class])) :where(*), body > span:not([class]) :where(*) { border-color: var(--gz-border-line, var(--gz-line)); }
 .ui-dialog {
   background: var(--gz-surface-grain, none), var(--gz-surface-fill, var(--gz-surface)); color: var(--gz-ink); border: 1px solid var(--gz-border-strong, var(--gz-line-strong)); border-radius: var(--gz-radius); box-shadow: var(--gz-shadow);
   overflow: hidden;

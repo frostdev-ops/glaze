@@ -27,6 +27,8 @@
 //   run(what)                  (optional) a panel row's action that isn't a link (signing out)
 var GZ_NAVBAR_UI = globalThis.GZ_NAVBAR_UI || (() => {
   const X = globalThis.GZ_CTX, M = GZ_NAVBAR, L = GZ_NAV_LAYOUT, N = GZ_NAV_ITEMS, html = document.documentElement;
+  // What each of navigation/page/navbar-widgets.js's widgets loads as it draws: Ultra's next item, the timer's and the pet's.
+  const WIDGET_LIBS = (id) => ({ next: X.site === 'ultra' ? ['courses/ultra.js', 'planner/todo.js'] : [], timer: ['core/widgets.js'], pet: ['core/page/widgets.js'] }[id] || []);
   const isPreview = /-extension:$/.test(location.protocol);
   const site = { ultra: globalThis.GZ_NAVBAR_ULTRA, canvas: globalThis.GZ_NAVBAR_CANVAS, moodle: globalThis.GZ_NAVBAR_MOODLE }[X.site]?.(X) || null;
   const t = (k, v) => X.t(k, v);
@@ -433,6 +435,7 @@ var GZ_NAVBAR_UI = globalThis.GZ_NAVBAR_UI || (() => {
   const room = () => {
     X.setVar('--gz-navbar-left', `${lay.left}px`);
     X.setVar('--gz-navbar-top', `${lay.top}px`);
+    attr(html, 'data-gz-navroom', `${lay.left} ${lay.top}`); // for the course tabs' frames, which watch this, not the page's style
     if (lay.words === words) return;
     words = lay.words;
     html.setAttribute('data-gz-navbar', words);
@@ -963,6 +966,7 @@ var GZ_NAVBAR_UI = globalThis.GZ_NAVBAR_UI || (() => {
     const hadTabs = words.split(' ').includes('tabs');
     words = '';
     html.removeAttribute('data-gz-navbar');
+    html.removeAttribute('data-gz-navroom');
     for (const v of ['--gz-navbar-left', '--gz-navbar-top']) html.style.removeProperty(v);
     if (hadTabs) globalThis.GZ_CTABS?.bar?.place();
     emit('collapse', {});
@@ -1028,7 +1032,8 @@ var GZ_NAVBAR_UI = globalThis.GZ_NAVBAR_UI || (() => {
     const wants = model.widgets.map((w) => w.id);
     if (wants.length && !wx) {
       if (globalThis.GZ_NAVBAR_WIDGETS) wx = GZ_NAVBAR_WIDGETS(X, { make, icon, isPreview });
-      else X.need('navigation/page/navbar-widgets.js', () => globalThis.GZ_NAVBAR_WIDGETS).then(() => { sig = seen = ''; queue(); }, () => {});
+      // With what the widgets chosen ask for as they draw, in the same load.
+      else X.need([...new Set(wants.flatMap((id) => WIDGET_LIBS(id)))].concat('navigation/page/navbar-widgets.js'), () => globalThis.GZ_NAVBAR_WIDGETS).then(() => { sig = seen = ''; queue(); }, () => {});
     }
     wx?.set(wants);
     // The items themselves changed: drawn again. Only where the student is: the same nodes, their marks moved.
@@ -1196,7 +1201,8 @@ function GZ_NAVBAR_ULTRA(X) {
     if (retired) return;
     if (!who) { held = items; return; }
     held = null;
-    const list = items.filter((i) => i.id !== 'logout').map((i) => { try { const u = new URL(i.href); return u.origin === location.origin ? { id: i.id, label: i.label.slice(0, 80), path: u.pathname } : null; } catch { return null; } }).filter(Boolean);
+    // Sign Out, and Glaze's own item (its #glaze is whichever page is open: kept, each route would rewrite this), aren't Ultra's pages.
+    const list = items.filter((i) => i.id !== 'logout' && i.id !== 'glaze').map((i) => { try { const u = new URL(i.href); return u.origin === location.origin ? { id: i.id, label: i.label.slice(0, 80), path: u.pathname } : null; } catch { return null; } }).filter(Boolean);
     const json = JSON.stringify(list);
     if (!list.length || json === saved || json === JSON.stringify(seen)) { saved = json; return; }
     saved = json; seen = list;

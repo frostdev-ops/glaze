@@ -346,10 +346,12 @@ var GZ_TODO = globalThis.GZ_TODO || (() => {
   const publishIn = async (m, local) => {
     const c = m.cache;
     if (!isObj(c) || c.key !== m.key || !when(c.at) || !Array.isArray(c.items)) return { ok: false, error: 'bad' };
-    const cur = (await local.get(['todoCache'])).todoCache;
+    const here = await local.get(['todoCache', 'dueWeek', 'dueWeekAt', 'dueWeekFrom']), cur = here.todoCache;
     if (isObj(cur) && cur.key === c.key && cur.at > c.at) return { ok: true, kept: false, cache: cur };
     const due = Array.isArray(m.due) ? { dueWeek: m.due.slice(0, 200), dueWeekAt: c.at, dueWeekFrom: m.key.slice(5, m.key.lastIndexOf('/')) } : {};
-    return (await local.set({ todoCache: c, ...due })) ? { ok: true, kept: true } : { ok: false, error: 'write' };
+    // What is stored already, unchanged, isn't written again: each write reaches every frame listening to storage.
+    const next = Object.entries({ todoCache: c, ...due }).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(here[k]));
+    return !next.length || (await local.set(Object.fromEntries(next))) ? { ok: true, kept: true } : { ok: false, error: 'write' };
   };
 
   // Work handed in between two planner answers (todoCache, the same account): an item whose submission was open and now

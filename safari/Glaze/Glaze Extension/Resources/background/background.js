@@ -63,13 +63,33 @@ const localHeld = async (u) => {
   }
   return false;
 };
+// Each kind's list (storage.local canvas, moodle, ultra), read once and kept until it changes: its change event, and the
+// worker's own approve and forget as they write, drop it. A failed read isn't kept.
+let siteLists = new Map(); // kind -> current storage read; replacement invalidates pending decisions
+const dropSiteLists = () => { siteLists = new Map(); };
+let siteWrite; // approve, forget and reset serialize their writes
+const writeSiteLists = async (write) => {
+  dropSiteLists();
+  siteWrite = write;
+  try { await write; } finally { siteWrite = null; }
+};
 const approved = async (kind, u) => {
   if (!/^https?:$/.test(u.protocol)) return false;
   if (GZ_LOCAL_DEV(kind, u)) return localHeld(u);
   if (u.protocol !== 'https:') return false;
   if (GZ_BUILT_IN(kind, u)) return true;
-  const list = await chrome.storage.local.get(kind).then((r) => r[kind], () => null);
-  return Array.isArray(list) && list.includes(siteKey(kind, u));
+  for (;;) {
+    if (siteWrite) { await siteWrite.catch(() => {}); continue; }
+    const read = siteLists.get(kind) || chrome.storage.local.get(kind);
+    siteLists.set(kind, read);
+    try {
+      const lists = await read;
+      if (siteLists.get(kind) === read) return Array.isArray(lists[kind]) && lists[kind].includes(siteKey(kind, u));
+    } catch {
+      if (siteLists.get(kind) === read) siteLists.delete(kind);
+      return false;
+    }
+  }
 };
 const canvasSite = (u) => approved('canvas', u);
 const fromCanvas = async (s) => {
@@ -140,32 +160,78 @@ const gradescopeFor = async (gid, s) => {
 //   one-use pass (glaze:papers). A document opened there loads in that frame as its next document, with a pass of its own.
 // - 'download': a course page's top frame, or a course tab's frame of a page on its own site (courses/download.js).
 // A claimed frame is remembered by its tab, frame and document in session storage as well (this worker sleeps while Settings
-// stays open), until the tab closes. Without a document id (some browsers), the frame in that tab is what is known.
+// stays open), until the tab closes: heard while some claim is held, else dropped by the next read of the live tabs
+// (pruneTabs). Without a document id (some browsers), the frame in that tab is what is known.
 const FRAMED = { settings: new Map(), papers: new Map() }; // what for -> tab id -> { frameId, documentId? }
 const FRAMED_PAGE = { settings: 'options.html', papers: 'papers.html' };
+// Safari wakes the background for every event of a type it listens to, from any tab on any site, and keeps every type the
+// page held when it unloaded for good (WebKit never forgets one a torn-down page held). So an event page (Safari, Firefox,
+// which has a document) never listens to a tabs.* or windows.* event: what those cleaned is checked at use. Chrome's
+// worker listens only while some state needs it. tabWatch(event, f)(on) adds or removes f.
+const EVENT_PAGE = typeof document !== 'undefined' || new URL(chrome.runtime.getURL('')).protocol === 'safari-web-extension:';
+const tabWatch = (event, f) => {
+  if (EVENT_PAGE) return () => {};
+  let on = false;
+  return (want) => {
+    const e = chrome.tabs?.[event];
+    if (!e || !want === !on) return;
+    if (want) { e.addListener(f); on = true; } else if (e.removeListener) { e.removeListener(f); on = false; }
+  };
+};
 const frameKey = (what, tab) => `${what}Frame:${tab}`;
 const settingsFrameKey = (tab) => frameKey('settings', tab);
-const closedSettingsTabs = new Set(); // only needed while the initial session read is outstanding
 let settingsRestoreDone = !chrome.storage?.session;
+const changedFrameKeys = new Set(); // claims made while the startup snapshot is outstanding
 const settingsFramesLoaded = settingsRestoreDone ? Promise.resolve() : new Promise((resolve) => {
-  const finish = () => { settingsRestoreDone = true; closedSettingsTabs.clear(); clearTimeout(timer); resolve(); };
-  const timer = setTimeout(finish, 1500); // an unavailable session store cannot stall Settings indefinitely
-  Promise.resolve().then(() => chrome.storage.session?.get(null)).then((all) => {
+  const restored = [];
+  const finish = () => {
+    for (const [frames, tab, f] of restored) if (f.pending && frames.get(tab) === f) frames.delete(tab);
+    settingsRestoreDone = true;
+    changedFrameKeys.clear();
+    clearTimeout(timer);
+    framedWatched();
+    resolve();
+  };
+  const timer = setTimeout(finish, 1500);
+  Promise.resolve().then(() => chrome.storage.session.get(null)).then(async (all) => {
     if (settingsRestoreDone) return;
-    for (const [k, f] of Object.entries(all || {})) {
+    for (const [k, saved] of Object.entries(all || {})) {
       const [, what, tab] = /^(settings|papers)Frame:(\d+)$/.exec(k) || [];
-      if (what && !closedSettingsTabs.has(+tab) && !FRAMED[what].has(+tab) && Number.isInteger(f?.frameId) && f.frameId > 0
-        && (f.documentId === undefined || typeof f.documentId === 'string')) FRAMED[what].set(+tab, f);
+      if (!what || changedFrameKeys.has(k) || FRAMED[what].has(+tab) || !Number.isInteger(saved?.frameId) || saved.frameId <= 0
+        || (saved.documentId !== undefined && typeof saved.documentId !== 'string')) continue;
+      const f = { ...saved, pending: true };
+      FRAMED[what].set(+tab, f);
+      restored.push([FRAMED[what], +tab, f, k]);
+    }
+    if (restored.length) {
+      framedWatched();
+      const tabs = await chrome.tabs.query({});
+      if (settingsRestoreDone) return;
+      const live = new Set(tabs.map((t) => t.id)), gone = [];
+      for (const [frames, tab, f, key] of restored) {
+        if (frames.get(tab) !== f) continue;
+        if (live.has(tab)) delete f.pending;
+        else gone.push(key);
+      }
+      if (gone.length) chrome.storage.session.remove(gone).catch(() => {});
     }
     finish();
-  }, finish);
+  }).catch(finish);
 });
+const framedWatch = tabWatch('onRemoved', (id) => {
+  chrome.storage.session?.remove([`landed:${id}`, ...Object.keys(FRAMED).map((what) => frameKey(what, id))]).catch(() => {});
+  for (const frames of Object.values(FRAMED)) frames.delete(id);
+  framedWatched();
+});
+function framedWatched() { framedWatch(Object.values(FRAMED).some((frames) => frames.size > 0)); }
 const claimFrame = async (s, what = 'settings') => {
   if (!Number.isInteger(s.frameId) || s.frameId <= 0 || !Number.isInteger(s.tab?.id)
     || (s.origin !== undefined && !ownOrigin(s.origin))) throw Error('sender');
   const frames = FRAMED[what], key = frameKey(what, s.tab.id);
   const f = { frameId: s.frameId, ...(s.documentId && { documentId: s.documentId }), pending: true };
+  if (!settingsRestoreDone) changedFrameKeys.add(key);
   frames.set(s.tab.id, f);
+  framedWatched();
   try {
     const { pending, ...saved } = f;
     await chrome.storage.session?.set({ [key]: saved });
@@ -174,7 +240,41 @@ const claimFrame = async (s, what = 'settings') => {
       throw Error('closed');
     }
     delete f.pending;
-  } catch (e) { if (frames.get(s.tab.id) === f) frames.delete(s.tab.id); throw e; }
+  } catch (e) {
+    if (frames.get(s.tab.id) === f) {
+      frames.delete(s.tab.id);
+      framedWatched();
+      // A failed overwrite may have left the former document's grant in storage.
+      await chrome.storage.session?.remove(key);
+    }
+    throw e;
+  }
+  pruneTabs(s.tab.id).catch(() => {});
+};
+// Session keys of tabs that closed unheard (landings, claimed frames), with the claims in memory: only against a tab list
+// that holds the tab asking, so a list the browser cut short prunes nothing.
+const pruneTabs = async (own) => {
+  const area = chrome.storage.session;
+  if (!area) return;
+  // Only entries that predate the tab snapshot can be absent from it.
+  const keys = typeof area.getKeys === 'function' ? await area.getKeys() : Object.keys(await area.get(null) || {});
+  const candidates = [];
+  for (const key of keys) {
+    const match = /^(landed|settingsFrame|papersFrame):(\d+)$/.exec(key);
+    if (!match) continue;
+    const tab = Number(match[2]), frames = FRAMED[match[1].replace(/Frame$/, '')], claim = frames?.get(tab);
+    if (!claim?.pending) candidates.push({ key, tab, frames, claim });
+  }
+  const tabs = await chrome.tabs?.query?.({});
+  if (!Array.isArray(tabs) || !tabs.some((t) => t.id === own)) return;
+  const live = new Set(tabs.map((t) => t.id)), gone = [];
+  for (const { key, tab, frames, claim } of candidates) {
+    if (live.has(tab) || frames?.get(tab) !== claim) continue;
+    frames?.delete(tab);
+    gone.push(key);
+  }
+  framedWatched();
+  if (gone.length) await area.remove(gone);
 };
 const trustedFrame = (s, purpose) => {
   if (purpose === 'download') return GZ_DOWNLOAD.sender(s, chrome.runtime.id);
@@ -662,11 +762,14 @@ const MEDIA_FILES = {
 // worker opens. writer.html, papers.html and Settings' backup put and get them over its port, a chunk at a time; the paper
 // store (openPapers) tells it which files each document holds.
 globalThis.addEventListener?.('install', () => importScripts('../documents/doc-files.js'));
-let docFiles = null;
-const openDocFiles = () => {
-  if (!docFiles) { if (!globalThis.GZ_DOC_FILES) importScripts('../documents/doc-files.js'); docFiles = GZ_DOC_FILES.store(GZ_DOC_FILES.idb(globalThis.indexedDB, 'glaze-docs')); }
-  return docFiles;
+let docFiles = null, docDb = null, docHistory = null;
+const openDocDb = () => {
+  if (!docDb) { if (!globalThis.GZ_DOC_FILES) importScripts('../documents/doc-files.js'); docDb = GZ_DOC_FILES.idb(globalThis.indexedDB, 'glaze-docs'); }
+  return docDb;
 };
+const openDocFiles = () => (docFiles ||= (openDocDb(), GZ_DOC_FILES.store(docDb)));
+// The papers' version histories, in the same database (documents/doc-files.js history).
+const openHistory = () => (docHistory ||= (openDocDb(), GZ_DOC_FILES.history(docDb, chrome.storage.local)));
 chrome.runtime.onConnect.addListener((p) => {
   if (p.name !== 'glaze:docFiles') return;
   const s = p.sender || {}, page = s.url?.split(/[?#]/)[0], papers = page === chrome.runtime.getURL('papers.html'), framed = papers && s.frameId !== 0;
@@ -770,13 +873,14 @@ globalThis.addEventListener?.('install', () => importScripts('../ai/memory.js', 
 BROKER.backup = (() => {
   let pending = null;
   const ownerOf = (s) => `${s.tab?.id}:${s.documentId || s.url}`;
-  const close = async () => {
-    const p = pending; pending = null;
-    if (p) try { await p.disk.clear(); } finally { p.disk.close(); p.release?.(); if (p.committing) sessionsWorker?.changed(); }
-  };
-  chrome.tabs?.onRemoved?.addListener((id) => {
+  // Its tab closing ends a restore under way, listened for only while one is.
+  const watch = tabWatch('onRemoved', (id) => {
     (brokerTurn ||= GZ_CARDS.queue())(() => pending?.tab === id && close()).catch(() => {});
   });
+  const close = async () => {
+    const p = pending; pending = null; watch(false);
+    if (p) try { await p.disk.clear(); } finally { p.disk.close(); p.release?.(); if (p.committing) sessionsWorker?.changed(); }
+  };
   return {
     allow: async (m, s) => {
       if (!fromEditor(s) || s.frameId !== 0 || (s.origin !== undefined && !ownOrigin(s.origin))
@@ -797,14 +901,26 @@ BROKER.backup = (() => {
     },
     run: async (m, area, sender) => {
       const r = m.restore, owner = ownerOf(sender);
-      if (!r.op) return GZ_BACKUP.apply(r, { ...area, files: openDocFiles() });
+      if (!r.op) return GZ_BACKUP.apply(r, { ...area, files: openDocFiles(), versions: openHistory() });
       if (pending && Date.now() - pending.at > 10 * 60e3) await close();
+      // An event page doesn't hear its tab close: a restore whose tab is gone ends when another begins.
+      if (pending && r.op === 'begin' && Number.isInteger(pending.tab) && chrome.tabs?.get
+        && !await chrome.tabs.get(pending.tab).then(() => true, () => false)) await close();
       if (r.op === 'begin') {
         if (pending) return { ok: false, error: 'busy' };
-        const disk = await GZ_BACKUP.scratch();
-        await disk.clear();
-        pending = { disk, owner, tab: sender.tab?.id, token: crypto.randomUUID(), at: Date.now(), count: 0, size: 0 };
-        return { ok: true, token: pending.token };
+        const tab = sender.tab?.id;
+        watch(true);
+        let disk;
+        try {
+          // The request may have waited in the broker queue while the tab closed.
+          if (Number.isInteger(tab) && chrome.tabs?.get) await chrome.tabs.get(tab);
+          disk = await GZ_BACKUP.scratch();
+          await disk.clear();
+          pending = { disk, owner, tab, token: crypto.randomUUID(), at: Date.now(), count: 0, size: 0 };
+          return { ok: true, token: pending.token };
+        } finally {
+          if (!pending) { watch(false); disk?.close(); }
+        }
       }
       if (!pending || r.token !== pending.token || owner !== pending.owner) return { ok: false, error: 'bad' };
       const p = pending;
@@ -821,7 +937,7 @@ BROKER.backup = (() => {
         const db = GZ_SESSIONS.database();
         const shares = { ...db, keys: async (s) => (await db.all(s)).map((r) => r.st.sid), del: async (s, ks) => { for (const k of ks) await db.del(s, k); } };
         const steps = (async function* () { for (let i = 1; i <= p.count; i++) yield await p.disk.get(`command:${i}`); })();
-        return await GZ_BACKUP.atomic(steps, { ...area, notes: NOTES_DB, shares, files: openDocFiles(), sessions: (env) => GZ_SESSIONS.make(env),
+        return await GZ_BACKUP.atomic(steps, { ...area, notes: NOTES_DB, shares, files: openDocFiles(), versions: openHistory(), sessions: (env) => GZ_SESSIONS.make(env),
           settings: async (v, target) => {
             const result = await BROKER.todo.run({ restore: v.restore }, target);
             if (!result.ok) return result;
@@ -997,6 +1113,16 @@ const sessionFrame = (s) => s.frameId === 0 && extensionOrigin(s);
 const fromSessions = (s) => fromEditor(s) && sessionFrame(s);
 const quickTickets = new Map(); // unclaimed ticket -> { tab, key, note, at }
 const quickPanels = new Set(); // live, authenticated ports; a new opening revokes the old one
+// A closed tab's Notes share panel tickets and ports, while any are held (an expired ticket goes at the next event).
+const quickWatch = tabWatch('onRemoved', (id) => {
+  for (const [k, t] of quickTickets) if (t.tab === id) quickTickets.delete(k);
+  for (const p of quickPanels) if (p.tab === id) p.revoke();
+  quickWatched();
+});
+const quickWatched = () => {
+  for (const [k, t] of quickTickets) if (Date.now() - t.at > 120000) quickTickets.delete(k);
+  quickWatch(quickTickets.size > 0 || quickPanels.size > 0);
+};
 let quickTicketTurn = null;
 const quickFrame = (s) => s?.id === chrome.runtime.id && Number.isInteger(s.frameId) && s.frameId > 0
   && extensionOrigin(s) && s.url === chrome.runtime.getURL('sharing/quick.html') && typeof s.tab?.id === 'number';
@@ -1004,20 +1130,25 @@ const QUICK_OPS = new Set(['list', 'create', 'join', 'link', 'attach', 'leave', 
 const SESSION_OPS = new Set(['list', 'read', 'create', 'join', 'link', 'attach', 'useLook', 'pause', 'resume', 'sync', 'leave', 'delete', 'expiry', 'reupload', 'exportKeys', 'importKeys', 'backupNotes', 'notesRead', 'notesGetFile', 'notesFile', 'notesImport', 'relaySave', 'relayTest']);
 const SESSION_NETWORK = new Set(['create', 'join', 'resume', 'sync', 'reupload', 'expiry', 'delete', 'relayTest']);
 // Conflict copies are created here, not by a page with catalogues. Read the current UI language for each copy; imports
-// are synchronous, packaged and allowlisted, so a language change cannot race a pending sync or select arbitrary code.
+// use packaged catalogues. An event page can still be loading the language chosen for this copy.
 let sessionWords = null;
 globalThis.addEventListener?.('install', () => {
   if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js');
   importScripts('../i18n/de.js', '../i18n/es.js', '../i18n/fr.js', '../i18n/nl.js', '../i18n/pt-BR.js');
 });
-const conflictTitle = (title) => {
+const copyTitle = (title, key) => {
   try {
     if (!sessionWords) { if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js'); sessionWords = GZ_I18N; }
     const lang = chrome.i18n.getUILanguage(), file = sessionWords.file(lang);
-    if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) importScripts(`../${file}`);
-    return sessionWords.t('{title} (conflict copy)', { title }, lang);
-  } catch { return `${title} (conflict copy)`; }
+    const translated = () => sessionWords.t(key, { title }, lang);
+    if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) {
+      if (globalThis.GZ_LAZY) return GZ_LAZY.need(`i18n:${lang}`).then(translated, translated);
+      importScripts(`../${file}`);
+    }
+    return translated();
+  } catch { return key.replace('{title}', () => title); }
 };
+const conflictTitle = (title) => copyTitle(title, '{title} (conflict copy)');
 const sessions = () => {
   if (!sessionsWorker) {
     if (!globalThis.GZ_MEDIA) importScripts('../looks/media.js'); // a Look share carries its media file
@@ -1049,7 +1180,7 @@ chrome.runtime.onConnect.addListener((p) => {
   let closed = false, scope = null, disconnect;
   const cleanup = () => {
     if (closed) return;
-    closed = true; quickPanels.delete(panel); sessionPorts.delete(p);
+    closed = true; quickPanels.delete(panel); sessionPorts.delete(p); quickWatched();
     const release = disconnect; disconnect = null; release?.();
   };
   // Local disconnect may notify only the other endpoint. Release our state explicitly, in either browser behavior.
@@ -1064,7 +1195,7 @@ chrome.runtime.onConnect.addListener((p) => {
       if (!t || t.tab !== panel.tab || Date.now() - t.at > 120000) { reply({ ok: false, error: 'sender' }); close(); return; }
       quickTickets.delete(m.ticket); // consumed, including on browsers without documentId
       scope = { id: m.ticket, key: t.key, note: t.note };
-      quickPanels.add(panel); sessionPorts.add(p);
+      quickPanels.add(panel); sessionPorts.add(p); quickWatched();
       disconnect = sessions().connect();
       reply({ ok: true });
       return;
@@ -1118,7 +1249,11 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     while (quickTickets.size >= 20) quickTickets.delete(quickTickets.keys().next().value);
     const ticket = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
     quickTickets.set(ticket, { tab: s.tab.id, key: m.key, note: m.note, at: Date.now() });
-    return { ok: true, ticket };
+    quickWatched();
+    // A close during the preceding site check may have gone unheard. From here the ticket has a listener.
+    try { if (chrome.tabs?.get) await chrome.tabs.get(s.tab.id); }
+    catch { quickTickets.delete(ticket); quickWatched(); }
+    return quickTickets.has(ticket) ? { ok: true, ticket } : { ok: false };
   }).then(reply, () => reply({ ok: false }));
   return true;
 });
@@ -1163,6 +1298,11 @@ const openSettingsTab = async (tab, hash, action) => {
   if (action) try {
     if (!chrome.storage.session) throw Error('storage');
     await chrome.storage.session.set({ [settingsActionKey(own.id)]: { action, until: Date.now() + 60000 } });
+    // An action its tab never read (closed first) expires: it goes now, with no tab listener to wake Safari's background.
+    chrome.storage.session.get(null).then((all) => {
+      const old = Object.keys(all || {}).filter((k) => /^settingsAction:\d+$/.test(k) && !(all[k]?.until > Date.now()));
+      return old.length && chrome.storage.session.remove(old);
+    }).catch(() => {});
     await chrome.tabs.update(own.id, { url: chrome.runtime.getURL('options.html') + hash });
   } catch (e) {
     await chrome.storage.session?.remove(settingsActionKey(own.id)).catch(() => {});
@@ -1190,7 +1330,6 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   }).then(reply, () => reply({ ok: false }));
   return true;
 });
-chrome.tabs?.onRemoved?.addListener((id) => { chrome.storage.session?.remove(settingsActionKey(id)).catch(() => {}); });
 // Opening Settings (Sharing, a Notes account's backup, or the navigation bar's own section) conveys no keys. A source account is a selection hint for its Notes backup; Export still needs a
 // trusted click there after its key warning. Only known top-frame LMS callers and the editor may ask.
 chrome.runtime.onMessage.addListener((m, s, reply) => {
@@ -1217,6 +1356,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     const k = `landed:${s.tab.id}`;
     if ((await chrome.storage.session.get(k))[k]) return { first: false };
     await chrome.storage.session.set({ [k]: 1 });
+    pruneTabs(s.tab.id).catch(() => {});
     return { first: true };
   })
     .then(reply, () => reply({ first: false }));
@@ -1285,6 +1425,9 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
 // COURSE_COPIES newest a site and student, by ultraCopy:<origin>/<uid>/index): a site's go when its student signs out (its
 // top page says so: 'glaze:ultraCopy' drop), every one with the switch off.
 const COPY_KINDS = ['grades', 'courses', 'stream'], COURSE_COPY_KINDS = ['outline', 'announcements', 'gradebook'], COURSE_COPIES = 48;
+// A copy that shows what is kept already isn't written again (each write reaches every frame listening to storage) until its
+// stamp is COPY_RESTAMP old. Small visit timestamps survive worker restarts under the same lease.
+const COPY_RESTAMP = 864e5;
 const copyKeys = async (origin) => (chrome.storage.local.getKeys ? await chrome.storage.local.getKeys() : Object.keys(await chrome.storage.local.get(null)))
   .filter((k) => k.startsWith(origin ? `ultraCopy:${origin}/` : 'ultraCopy:'));
 // Saves and purges share the broker queue. A visit holds a generation, invalidated on sign-out or switch-off, so a
@@ -1323,6 +1466,11 @@ const purgeCopies = async (origin, retire = true, seen = false) => {
   else { state.all = crypto.randomUUID(); state.sites = {}; }
   copyEpochs = state;
   if (chrome.storage.session) await chrome.storage.session.set({ ultraCopyEpochs: state });
+  if (chrome.storage.session) {
+    const prefix = origin ? `ultraCopy:${origin}/` : 'ultraCopy:';
+    const clocks = (await keysOf('session')).filter((k) => k.startsWith(prefix));
+    if (clocks.length) await chrome.storage.session.remove(clocks);
+  }
   const drop = await copyKeys(origin);
   if (drop.length) await chrome.storage.local.remove(drop);
   // Content scripts cannot read session storage. Notify every open visit, even if no copy was saved yet, so an old
@@ -1361,31 +1509,42 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     if (m.epoch !== epoch || r?.v !== 1 || typeof r.uid !== 'string' || !/^_\d+_\d+$/.test(r.uid) || !(course || COPY_KINDS.includes(r.kind))
       || (course ? typeof r.course !== 'string' || !/^_\d+_\d+$/.test(r.course) : r.course !== undefined)
       || !Number.isFinite(r.at) || !Array.isArray(r.nodes) || JSON.stringify(r).length > 201024) return { ok: false };
-    const key = `ultraCopy:${origin}/${r.uid}/${r.kind}${course ? `/${r.course}` : ''}`, was = (await chrome.storage.local.get(key))[key];
-    if (was?.at > r.at) return { ok: true, kept: false };
+    const prefix = `ultraCopy:${origin}/${r.uid}/`, key = prefix + r.kind + (course ? `/${r.course}` : '');
+    const ik = prefix + 'index', vk = prefix + 'visits', clocks = chrome.storage.session || chrome.storage.local;
+    const saved = await chrome.storage.local.get(course ? [key, ik] : key), was = saved[key], index = { ...saved[ik] };
+    const visits = (await clocks.get(vk))[vk] || {};
+    if (Math.max(was?.at || 0, visits[key] || 0, index[key] || 0) > r.at) return { ok: true, kept: false };
     const rec = { v: 1, uid: r.uid, kind: r.kind, ...(course && { course: r.course }), at: r.at, full: !!r.full, nodes: r.nodes };
-    if (!course) { await chrome.storage.local.set({ [key]: rec }); return { ok: true }; }
-    const ik = `ultraCopy:${origin}/${r.uid}/index`, had = (await chrome.storage.local.get(ik))[ik];
-    const index = { ...(had && typeof had === 'object' ? had : {}), [key]: r.at };
-    const old = Object.keys(index).sort((a, b) => (index[b] || 0) - (index[a] || 0)).slice(COURSE_COPIES);
-    for (const k of old) delete index[k];
-    if (old.length) await chrome.storage.local.remove(old);
-    const kept = Object.hasOwn(index, key);
-    await chrome.storage.local.set({ ...(kept && { [key]: rec }), [ik]: index });
-    return { ok: true, kept };
+    const same = was?.v === rec.v && was.uid === rec.uid && was.kind === rec.kind && was.course === rec.course && was.full === rec.full
+      && r.at - was.at < COPY_RESTAMP && JSON.stringify(was.nodes) === JSON.stringify(rec.nodes);
+    if (course) {
+      // Preserve the eviction order even across browser sessions. For an unchanged page already newest,
+      // only the lease needs the new timestamp to reject a late write from another tab.
+      const newest = Object.hasOwn(index, key) && Object.values(index).every((at) => at <= index[key]);
+      if (!same || !Object.hasOwn(index, key) || (!newest && r.at > index[key])) {
+        for (const k of Object.keys(index)) index[k] = Math.max(index[k], visits[k] || 0);
+        index[key] = r.at;
+        const old = Object.keys(index).sort((a, b) => index[b] - index[a]).slice(COURSE_COPIES);
+        for (const k of old) delete index[k];
+        const kept = Object.hasOwn(index, key);
+        if (old.length) await chrome.storage.local.remove(old);
+        await chrome.storage.local.set({ ...(!same && kept && { [key]: rec }), [ik]: index });
+        const remaining = Object.fromEntries(Object.entries(visits).filter(([k]) => !Object.hasOwn(index, k) && !old.includes(k)));
+        if (Object.keys(remaining).length !== Object.keys(visits).length) await clocks.set({ [vk]: remaining });
+        return { ok: true, kept };
+      }
+    } else if (!same) {
+      await chrome.storage.local.set({ [key]: rec });
+      return { ok: true };
+    }
+    if (r.at > Math.max(was.at, visits[key] || 0, index[key] || 0)) await clocks.set({ [vk]: { ...visits, [key]: r.at } });
+    return { ok: true, ...(course && { kept: true }) };
   }).then(reply, () => reply(null));
   return true;
 });
 chrome.storage.onChanged.addListener((c, area) => {
   if (area === 'sync' && c.enabled?.newValue === false) (brokerTurn ||= GZ_CARDS.queue())(() => purgeUltra(null, false)).catch(() => {});
   else if (area === 'sync' && c.enhance?.newValue?.instant === false) (brokerTurn ||= GZ_CARDS.queue())(() => purgeCopies(null, false)).catch(() => {});
-});
-chrome.tabs?.onRemoved?.addListener((id) => {
-  chrome.storage.session?.remove([`landed:${id}`, ...Object.keys(FRAMED).map((what) => frameKey(what, id))]).catch(() => {});
-  for (const frames of Object.values(FRAMED)) frames.delete(id);
-  if (!settingsRestoreDone) closedSettingsTabs.add(id);
-  for (const [k, t] of quickTickets) if (t.tab === id) quickTickets.delete(k); // a closed tab's Notes share panel tickets
-  for (const p of quickPanels) if (p.tab === id) p.revoke();
 });
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   const name = typeof m?.type === 'string' && m.type.startsWith('glaze:') ? m.type.slice(6) : '';
@@ -1699,7 +1858,10 @@ const PEARSON = [
     runAt: 'document_start', allFrames: true, persistAcrossSessions: true },
 ];
 const GRADESCOPE = { id: 'gz-gradescope', matches: ['https://www.gradescope.com/*'], js: ['core/color.js', 'core/i18n.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'planner/gradescope.js', 'planner/page/gradescope.js'], runAt: 'document_idle', persistAcrossSessions: true };
-chrome.storage.onChanged.addListener((changes, area) => { if ((area === 'sync' && (changes.enhance || changes.enabled)) || (area === 'local' && (changes.canvas || changes.moodle || changes.ultra))) serial(ensure); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (changes.canvas || changes.moodle || changes.ultra)) dropSiteLists();
+  if ((area === 'sync' && (changes.enhance || changes.enabled)) || (area === 'local' && (changes.canvas || changes.moodle || changes.ultra))) serial(ensure);
+});
 // Gradescope's switch (or the last Pearson one) turned off (Settings, Reset everything, another device): its grant goes back, as no other part of Glaze
 // reaches it and it isn't a required host. Glaze off as a whole keeps it, for when Glaze is on again.
 chrome.storage.onChanged.addListener((changes, area) => {
@@ -1741,10 +1903,11 @@ const defaultEdits = async (m, { local, sync }) => {
   return !Object.keys(patch).length || await sync.set(patch);
 };
 const resumeDefaults = async (force = false) => {
+  // Seeding has settled once no install is pending; from then on only a change (a forced call) has anything to apply, and a
+  // broker turn reads none of sync, nor the layout (every broker message comes through here).
+  if (!force && !(await chrome.storage.local.get('freshDefaults')).freshDefaults?.pending) return;
   const local = await chrome.storage.local.get(['freshDefaults', 'freshDefaultAccount', 'widgetLayout', 'earlyWidgetEdits', 'starterTouched']);
   let state = local.freshDefaults;
-  // Seeding has settled once no install is pending; from then on only a change (a forced call) has anything to apply, and a
-  // broker turn reads none of sync.
   if (!force && !state?.pending) return;
   state ||= { fresh: false, pending: false };
   const sync = await chrome.storage.sync.get(null), patch = {};
@@ -1981,7 +2144,8 @@ const reaches = (u) => chrome.runtime.getManifest().host_permissions?.includes('
 const approve = (kind, u) => serial(async () => {
   const { [kind]: list = [], askLater = {} } = await chrome.storage.local.get([kind, 'askLater']);
   if (!await glazeOn() || !await reaches(u)) return;
-  if (!list.includes(siteKey(kind, u))) await chrome.storage.local.set({ [kind]: [...list, siteKey(kind, u)] });
+  if (!list.includes(siteKey(kind, u))) await writeSiteLists(chrome.storage.local.set({ [kind]: [...list, siteKey(kind, u)] }));
+  else dropSiteLists();
   if (Object.hasOwn(askLater, u.origin)) await chrome.storage.local.set({ askLater: Object.fromEntries(Object.entries(askLater).filter(([o]) => o !== u.origin)) });
   await ensure();
 });
@@ -1992,7 +2156,7 @@ const glazeInto = async (kind, s, bar) => {
   if (kind === 'ultra' && !/^\/ultra(\/|$)/.test(new URL(s.url).pathname)) return;
   // An all-host /ultra entry may already be waiting in content.js after detecting another LMS's markup.
   const live = await chrome.scripting.executeScript({ target: pageOf(s), func: () => !!window.__gzGlaze }).then((r) => r?.[0]?.result, () => true);
-  if (live || !await glazeOn()) return;
+  if (live || !await glazeOn() || !await approved(kind, new URL(s.url))) return;
   const first = chrome.scripting.executeScript({ target: pageOf(s), files: (kind === 'ultra' ? ultraEntry().js : glaze(kind)).filter((f) => !bar || f !== 'core/i18n.js'), injectImmediately: true }).catch(console.warn);
   if (kind === 'canvas') serial(async () => { if (await switchOn('notes')) { await first; await notesHomeInto(notesHome([siteKey(kind, new URL(s.url))]), [s.tab]); } });
 };
@@ -2014,7 +2178,11 @@ chrome.runtime.onMessage.addListener((m, s) => {
   (async () => {
     if (!await glazeOn()) return;
     if (await approved(m, u)) {
-      if (m !== 'ultra' || !ultraEverywhere()) { approve(m, u); glazeInto(m, s, false); }
+      if (m !== 'ultra' || !ultraEverywhere()) {
+        if (GZ_BUILT_IN(m, u)) approve(m, u); // remember a built-in site for its optional hooks
+        else serial(ensure); // detection cannot grant consent again after Remove
+        await glazeInto(m, s, false);
+      }
       return;
     }
     if (!await glazeOn() || (await chrome.storage.local.get('askLater')).askLater?.[u.origin] > Date.now()) return;
@@ -2068,7 +2236,8 @@ const forget = async (origin) => {
   const drop = keys.filter((k) => k === `dueWeek:${origin}` || k === `seenCoursesAt ${origin}` || k.startsWith(`seenCoursesAt moodle:${origin}/`)
     || k === `ultraMe:${origin}` || k.startsWith(`ultraBooks:${origin}/`) || k.startsWith(`ultraCopy:${origin}/`));
   if (typeof got.todoCache?.key === 'string' && got.todoCache.key.startsWith(`todo:${origin}/`)) drop.push('todoCache');
-  if (Object.keys(patch).length) await chrome.storage.local.set(patch);
+  if (Object.keys(patch).length) await writeSiteLists(chrome.storage.local.set(patch));
+  else dropSiteLists();
   if (drop.length) await chrome.storage.local.remove(drop);
   await (brokerTurn ||= GZ_CARDS.queue())(() => purgeUltra(origin, true, used));
   await Promise.resolve(chrome.storage.session?.remove(`ultraMine:${origin}`)).catch(() => {});
@@ -2091,7 +2260,7 @@ const forgetAll = async () => {
   }
   for (const origin of origins) await forget(origin);
   await (brokerTurn ||= GZ_CARDS.queue())(() => purgeUltra(undefined, true, used));
-  await chrome.storage.local.remove([...LMS, 'askLater']);
+  await writeSiteLists(chrome.storage.local.remove([...LMS, 'askLater']));
   await ensure();
   return true;
 };
@@ -2474,9 +2643,9 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   const framed = papers && s.frameId !== 0;
   if (s.id !== chrome.runtime.id || (s.origin !== undefined && !ownOrigin(s.origin))
     || !(page === chrome.runtime.getURL('writer.html') || (papers && (framed || !!s.tab))
-      // Settings → Writer's Clear papers, from Settings' own tab only (never a frame a school's page holds).
-      || (m.op === 'remove' && page === chrome.runtime.getURL('options.html') && s.frameId === 0 && !!s.tab))
-    || !['save', 'restore', 'remove', 'savePreset', 'removePreset', 'trash', 'untrash', 'purge', 'migrate'].includes(m.op) || !Array.isArray(m.args)) { reply({ ok: false, error: 'sender' }); return; }
+      // Settings → Writer's Clear papers and Back up…'s versions, from Settings' own tab only (never a frame a school's page holds).
+      || (['remove', 'history', 'histories'].includes(m.op) && page === chrome.runtime.getURL('options.html') && s.frameId === 0 && !!s.tab))
+    || !['save', 'restore', 'remove', 'savePreset', 'removePreset', 'trash', 'untrash', 'purge', 'migrate', 'versions', 'version', 'history', 'histories'].includes(m.op) || !Array.isArray(m.args)) { reply({ ok: false, error: 'sender' }); return; }
   (framed ? settingsFramesLoaded.then(() => trustedFrame(s, 'papers')) : Promise.resolve(true)).then((ok) => (ok ? queuePapers(m, () => !framed || trustedFrame(s, 'papers')) : { ok: false, error: 'sender' }))
     .then(reply, (e) => reply({ ok: false, error: e.message }));
   return true;
@@ -2490,7 +2659,7 @@ const openPapers = () => {
       if (!GZ_WRITER_PAPERS.valid(k) || !k.includes('|')) return false;
       const permits = await chrome.storage.local.get(['https', 'http'].map((scheme) => `writerSubmit:${scheme}://${k}`));
       return Object.values(permits).some((p) => !!p?.run);
-    }, files: openDocFiles() });
+    }, files: openDocFiles(), history: openHistory() });
   }
   return paperStore;
 };
@@ -2511,15 +2680,26 @@ const moveDocFiles = async () => {
   let failed = false;
   for (const k of keys) {
     try { await turn(() => P.migrate(k)); } catch { failed = true; }
-    const got = await chrome.storage.local.get([`writerPaper:${k}`, `writerVersions:${k}`]);
-    for (const h of GZ_WRITER_PAPERS.refs(got[`writerPaper:${k}`], Array.isArray(got[`writerVersions:${k}`]) ? got[`writerVersions:${k}`] : [])) live.add(h);
+    const got = await chrome.storage.local.get(`writerPaper:${k}`);
+    for (const h of GZ_WRITER_PAPERS.refs(got[`writerPaper:${k}`], await P.history(k))) live.add(h);
     await turn(() => P.reown(k)).catch(() => { failed = true; });
   }
   await F.sweep(whole && !failed ? { live } : {});
   if (!failed) await chrome.storage.local.set({ docFilesMoved: version });
 };
-chrome.runtime.onInstalled.addListener(() => { moveDocFiles().catch(() => {}); });
-chrome.runtime.onStartup.addListener(() => { moveDocFiles().catch(() => {}); });
+// Once: each version history storage.local still holds (from before the file store kept them) moves into it, one paper per
+// turn of the queue. Until then a read joins both; a pass a stop or a refusal cut short runs again at the next start.
+const moveVersions = async () => {
+  if ((await chrome.storage.local.get('versionsMoved')).versionsMoved === true || !await openHistory().ready()) return;
+  const P = openPapers(), turn = (f) => (brokerTurn ||= GZ_CARDS.queue())(f);
+  const keys = (await keysOf('local')).filter((k) => k.startsWith('writerVersions:')).map((k) => k.slice('writerVersions:'.length));
+  let failed = false;
+  for (const k of keys) { try { await turn(() => P.moveHistory(k)); } catch (e) { console.warn(e); failed = true; } }
+  if (!failed) await chrome.storage.local.set({ versionsMoved: true });
+};
+const moveStores = () => moveVersions().catch(() => {}).then(moveDocFiles).catch(() => {});
+chrome.runtime.onInstalled.addListener(moveStores);
+chrome.runtime.onStartup.addListener(moveStores);
 const queuePapers = (m, allowed = () => true) => {
   const task = (brokerTurn ||= GZ_CARDS.queue())(async () => {
     if (!allowed()) return { ok: false, error: 'sender' };
@@ -2540,7 +2720,8 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:writerSubmit') return;
   // The pages on the assignment as a commit arrives, before it waits its turn: one opened after the submit went out is
   // the next attempt's. (A worker just woken reads them back from the session first.)
-  const present = m.op === 'commit' && aiKeptRead ? new Set(aiAttempts.keys()) : null;
+  const present = m.op === 'commit' ? new Set(aiAttempts.keys()) : null;
+  const restoring = present && !aiHydrated && s.id === chrome.runtime.id && s.tab && s.frameId === 0 ? aiKept() : null;
   const task = (brokerTurn ||= GZ_CARDS.queue())(async () => {
     const no = { ok: false };
     if (s.id !== chrome.runtime.id || !s.tab || s.frameId !== 0 || !['claim', 'commit', 'release', 'review', 'reopen'].includes(m.op) ||
@@ -2554,14 +2735,14 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     const at = /^\/ultra\/courses\/(_\d+_\d+)\/assessment\/(_\d+_\d+)\/attempt\/(create|_\d+_\d+)\/?$/.exec(u.pathname);
     const settings = await chrome.storage.sync.get(['enabled', 'enhance']);
     // A commit or release only settles the page's own claim, which was checked to be an assignment's.
-    if (!at || !await fromUltra(s) || settings.enabled === false || settings.enhance?.writer === false ||
-      (['claim', 'review'].includes(m.op) && await aiAttempt(s.tab.id, s.documentId, u.href) !== 'assignment')) return no;
+    if (!at || !await fromUltra(s) || settings.enabled === false || settings.enhance?.writer === false) return no;
     const [, course, content, attempt] = at;
     const key = `writerSubmit:${u.origin}|${m.user}|${course}|${content}`;
     const kept = (await chrome.storage.local.get(key))[key];
     const run = kept?.run || null, sent = Array.isArray(kept?.sent) ? kept.sent : [];
     const owner = `${s.tab.id}|${s.documentId || ''}`, now = Date.now(), mine = run?.token === m.token && run.owner === owner;
     const keep = (r) => (r.run || r.sent.length ? chrome.storage.local.set({ [key]: r }) : chrome.storage.local.remove(key));
+    if (['claim', 'review'].includes(m.op) && !await aiSubmitAssignment(s, u)) return no;
     if (m.op === 'claim') {
       if ((run && !mine) || sent.some((x) => x.owners.includes(owner) || x.attempts.includes(attempt))) return no;
       await keep({ run: { token: m.token, owner, attempt, until: now + SUBMIT_RUN }, sent });
@@ -2576,9 +2757,9 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     } else if (!mine) return no;
     else if (m.op === 'release') await keep({ run: null, sent });
     else {
-      await aiKept();
+      for (const key of await restoring || []) present.add(key);
       const here = `${u.origin}/ultra/courses/${course}/assessment/${content}/attempt/`;
-      const owners = [owner, ...[...aiAttempts].filter(([k, v]) => k !== owner && (!present || present.has(k)) && v.page?.startsWith(here)).map(([k]) => k)].slice(0, 32);
+      const owners = [owner, ...[...aiAttempts].filter(([k, v]) => k !== owner && present.has(k) && v.page?.startsWith(here)).map(([k]) => k)].slice(0, 32);
       await keep({ run: null, sent: [{ owners, attempts: [...new Set([run.attempt, attempt])].filter((x) => x !== 'create'), token: m.token }, ...sent].slice(0, 20) });
       if (typeof m.version === 'string' && /^[a-z0-9]{1,12}-[a-z0-9]{1,8}$/.test(m.version)) {
         try {
@@ -2607,13 +2788,20 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
         || (u.origin === 'https://tdx.acs.pearson.com' && /^\/(Player\/Player|assignment\/assignmentplayer)\.aspx$/i.test(u.pathname));
     } catch { return false; }
   };
-  Promise.resolve().then(async () => fromGlaze(sender) || !!await lmsPage(sender) || ((fromGradescope(sender) || pearsonWords()) && files.every((f) => f.startsWith('i18n/')))).then((ok) => {
-    if (ok) loadInto(m, sender, files, reply);
+  const lists = siteLists;
+  const allowed = async () => fromGlaze(sender) || !!await lmsPage(sender) || ((fromGradescope(sender) || pearsonWords()) && files.every((f) => f.startsWith('i18n/')));
+  allowed().then((ok) => {
+    if (ok) loadInto(m, sender, files, lists, allowed).then(() => reply({ ok: true }), (e) => reply({ ok: false, error: String(e?.message || e) }));
     else reply({ ok: false, error: 'sender' });
   }, () => reply({ ok: false, error: 'sender' }));
   return true; // the reply comes once the files have run
 });
-const loadInto = (m, sender, files, reply) => {
+// What loadInto put in ahead of the files asked for (navigation's libraries, core/motion.js…), per document it ran in: by
+// the browser's document id, from the sender or the probe. A frame-only target can still navigate. `again` (a retry,
+// as after Safari's unreported failure) puts them in again.
+const docLibs = new Map(); // document -> completed files and injections still carrying them
+const DOC_LIBS = 200;
+const loadInto = async (m, sender, files, lists, allowed) => {
   if (files.includes('mods/page/mods.js')) blocklistCheck(); // a page is about to run mods: the daily blocklist check, if due
   if (files.includes('mods/page/mods.js')) channelCheck().catch(() => {}); // and the daily check of followed mod channels
   const injected = [...new Set([...(files.includes('content/content-ultra.js') ? ['navigation/nav.js'] : []), ...(files.includes('navigation/page/nav.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'] : []), ...(files.includes('navigation/page/navbar-canvas.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'] : []), ...(files.includes('navigation/page/navbar-moodle.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js'] : []), ...(files.includes('navigation/page/navbar.js') ? ['navigation/nav.js', 'navigation/nav-items.js', 'navigation/navlayout.js', 'navigation/navbar.js'] : []), ...(files.includes('navigation/navlayout.js') ? ['navigation/nav.js', 'navigation/nav-items.js'] : []), ...(files.includes('navigation/page/coursetabs.js') ? ['navigation/coursetabs.js'] : []), ...(files.includes('looks/page/lookparts.js') ? ['looks/lookx.js', 'looks/lookparts.js'] : []), ...(files.some((f) => MOVERS.includes(f)) ? ['core/motion.js'] : []), ...files])];
@@ -2622,28 +2810,54 @@ const loadInto = (m, sender, files, reply) => {
   // docId, in Glaze's own world there). Pin the probe's document id too where available. Pinned or not, a navigation
   // landing as the files go in can run them in the frame's next document before its first content script (seen on
   // Chrome), so modules must tolerate arriving before their bootstrap in a replacement document.
-  let target = sender.documentId ? { tabId: sender.tab.id, documentIds: [sender.documentId] } : { tabId: sender.tab.id, frameIds: [sender.frameId] };
-  const same = sender.documentId ? Promise.resolve(true)
-    : chrome.scripting.executeScript({ target, func: (doc) => globalThis.__gzDoc === doc, args: [String(m.doc)] }).then((r) => {
-      if (r?.[0]?.result !== true) return false;
-      if (r[0].documentId) target = { tabId: sender.tab.id, documentIds: [r[0].documentId] };
-      return true;
-    });
-  same.then((yes) => {
-    if (!yes) throw new Error('the frame holds another document now');
-    return chrome.scripting.executeScript({ target, files: injected, injectImmediately: true });
-  }).catch((e) => {
-    // Firefox's browser refusal is final; exceptions returned by the script below are still retryable.
-    if (String(e?.message || e) === 'Missing host permission for the tab or frames') throw new Error('sender');
-    throw e;
-  }).then((results) => {
-    // Every loadable file ends on a value (its module, its catalogue); a file that threw leaves none. Safari's results
-    // for injected files aren't measured here, so there content.js's own check (is the module there?) decides.
+  const execute = async (options) => {
+    try { return await chrome.scripting.executeScript(options); } catch (e) {
+      // Only the browser's refusal is permanent. An exception in a file stays retryable.
+      if (String(e?.message || e) === 'Missing host permission for the tab or frames') throw new Error('sender');
+      throw e;
+    }
+  };
+  let doc = sender.documentId, target = { tabId: sender.tab.id, frameIds: [sender.frameId] };
+  if (!doc) {
+    const probe = await execute({ target, func: (id) => globalThis.__gzDoc === id, args: [String(m.doc)] });
+    if (probe?.[0]?.result !== true) throw new Error('the frame holds another document now');
+    doc = probe[0].documentId;
+  }
+  let state;
+  if (doc) {
+    target = { tabId: sender.tab.id, documentIds: [doc] };
+    state = docLibs.get(doc) || { ran: new Set(), pending: new Map() };
+    docLibs.delete(doc);
+    docLibs.set(doc, state);
+    if (docLibs.size > DOC_LIBS) docLibs.delete(docLibs.keys().next().value);
+  }
+  const needed = (f) => m.again === true || files.includes(f) || !state?.ran.has(f);
+  const run = async () => {
+    if (state && m.again !== true) {
+      const waits = injected.filter((f) => !files.includes(f) && !state.ran.has(f) && state.pending.has(f));
+      if (waits.length) await Promise.allSettled(waits.map((f) => state.pending.get(f)));
+    }
+    while (lists !== siteLists) {
+      lists = siteLists;
+      if (!await allowed()) throw new Error('sender');
+    }
+    const send = injected.filter(needed);
+    const results = await execute({ target, files: send, injectImmediately: true });
     const r = results?.[0];
     if (r?.error) throw new Error(r.error.message || String(r.error));
-    if (!SAFARI && r?.result == null) throw new Error('did not finish');
-    reply({ ok: true });
-  }).catch((e) => reply({ ok: false, error: String(e?.message || e) }));
+    if (doc && r?.documentId && r.documentId !== doc) throw new Error('the frame holds another document now');
+    if (r?.result == null) {
+      if (!SAFARI) throw new Error('did not finish');
+      return; // content.js checks readiness on Safari; the worker has no receipt to cache
+    }
+    if (state) for (const f of send) state.ran.add(f);
+  };
+  const done = run();
+  if (!state) return done;
+  for (const f of injected) state.pending.set(f, done);
+  try { await done; } finally {
+    for (const f of injected) if (state.pending.get(f) === done) state.pending.delete(f);
+  }
 };
 
 // AI (ai/broker.js, docs/ai-harness.md): off by default, and nothing of it loads until a feature opens a 'glaze:ai' port.
@@ -2763,24 +2977,104 @@ const AI_ATTEMPT = /^\/ultra\/courses\/_\d+_\d+\/assessment\/_\d+_\d+\/attempt\/
 const AI_WRITER = ['completion', 'writing'];
 const AI_FRAMES = ['/writer.html', '/papers.html']; // Writer's frame, and Documents as a page of an LMS tab (glaze:papers)
 const aiAttempts = new Map(); // `${tab id}|${document id}` → { page, kind, frameId, documentId }
-const aiRevisions = new Map(); // tab navigation epochs also prevent stale session hydration and late reports
+const aiRevisions = new Map(); // tab id -> revision and count of readers that still depend on it
 const aiReports = new Map(); // per-document report order, independent of navigation and session hydration
 const aiHosts = new Map(); // `${tab id}|${writer frame id}` → { frameId, documentId?, writerDocumentId? } of its host and claimed writer
 const aiPage = (url) => { try { const u = new URL(url); return u.origin + u.pathname + u.search; } catch { return ''; } };
 const aiAttemptKey = (tabId, documentId) => Number.isInteger(tabId) && typeof documentId === 'string' && documentId ? `${tabId}|${documentId}` : '';
-const aiKeep = () => chrome.storage.session?.set({ aiAttempts: Object.fromEntries(aiAttempts), aiHosts: Object.fromEntries(aiHosts) }).catch(() => {});
-let aiKeptRead = null;
-const aiKept = () => (aiKeptRead ||= Promise.resolve(chrome.storage.session?.get(['aiAttempts', 'aiHosts'])).then((r) => {
-  for (const [key, v] of Object.entries(r?.aiAttempts || {})) if (key === aiAttemptKey(Number(key.split('|')[0]), v?.documentId)
-    && !aiRevisions.has(Number(key.split('|')[0])) && !aiAttempts.has(key) && typeof v?.page === 'string' && Number.isInteger(v.frameId) && v.frameId >= 0
-    && ['assignment', 'test', 'unknown'].includes(v.kind)) aiAttempts.set(key, v);
-  for (const [k, v] of Object.entries(r?.aiHosts || {})) if (!aiRevisions.has(Number(k.split('|')[0])) && !aiHosts.has(k) && Number.isInteger(v?.frameId)) aiHosts.set(k, v);
-  if (aiRevisions.size) aiKeep();
-}, () => {}));
-const aiAttempt = async (tabId, documentId, page) => {
+let aiSaving = null, aiDirty = false;
+const aiKeep = () => {
+  aiWatch();
+  const area = chrome.storage.session;
+  if (!aiHydrated || !area) return true;
+  aiDirty = true;
+  return aiSaving ||= (async () => {
+    let saved;
+    do {
+      aiDirty = false;
+      saved = await area.set({ aiAttempts: Object.fromEntries(aiAttempts), aiHosts: Object.fromEntries(aiHosts) }).then(() => true, () => false);
+    } while (aiDirty);
+    aiSaving = null;
+    return saved;
+  })();
+};
+// A navigation invalidates every pending read of that tab, even if its last seat or report disappeared in between.
+const aiDuring = async (id, read) => {
+  const state = aiRevisions.get(id) || { revision: 0, readers: 0 };
+  aiRevisions.set(id, state);
+  state.readers++;
+  aiWatch();
+  const revision = state.revision, current = () => state.revision === revision;
+  try {
+    const result = await read(current);
+    return current() && result;
+  } finally {
+    if (!--state.readers) aiRevisions.delete(id);
+    aiWatch();
+  }
+};
+const aiTabEvents = [
+  tabWatch('onUpdated', (id, change) => {
+    if (change.url !== undefined) aiForget(id, change.url);
+    else if (change.status === 'loading') aiInvalidate(id);
+    if (change.status === 'complete') aiPruneDocuments(id);
+  }),
+  tabWatch('onRemoved', (id) => aiForget(id)),
+  tabWatch('onReplaced', (added, removed) => aiForget(removed)),
+];
+let aiHydrated = false, aiRestoring = null, aiKeptRead = null;
+// Seats (aiHosts) listen for nothing: Ultra's page outlives every route, and each use reads the seat's document live.
+function aiWatch() {
+  const on = !!aiRestoring || aiAttempts.size > 0 || aiRevisions.size > 0;
+  for (const watch of aiTabEvents) watch(on);
+}
+const aiKept = () => aiHydrated ? undefined : (aiKeptRead ||= aiRestore());
+const aiRestore = async () => {
+  aiRestoring = new Map();
+  aiWatch();
+  const restored = [];
+  let dropped = false;
+  try {
+    const r = await chrome.storage.session?.get(['aiAttempts', 'aiHosts']);
+    const tabOf = (k) => Number(k.split('|')[0]);
+    const ids = [...new Set([...Object.keys(r?.aiAttempts || {}), ...Object.keys(r?.aiHosts || {})].map(tabOf).filter(Number.isInteger))];
+    // Each tab as it is now: gone (closed or replaced while no worker listened) → null; unknown (no API, no answer) → undefined.
+    const tabs = new Map(await Promise.all(ids.map(async (id) => {
+      try { if (typeof chrome.tabs?.get !== 'function') return [id, undefined]; return [id, (await chrome.tabs.get(id)) || null]; } catch { return [id, null]; }
+    })));
+    for (const [key, v] of Object.entries(r?.aiAttempts || {})) {
+      const id = tabOf(key), tab = tabs.get(id);
+      const change = aiRestoring.get(id);
+      const moved = tab === null || change?.closed || (v?.frameId === 0 &&
+        ((change && change.page !== v.page) || (typeof tab?.url === 'string' && aiPage(tab.url) !== v.page)));
+      if (key === aiAttemptKey(id, v?.documentId) && typeof v?.page === 'string' && Number.isInteger(v.frameId) && v.frameId >= 0
+        && ['assignment', 'test', 'unknown'].includes(v.kind) && !moved) {
+        restored.push(key);
+        if (!aiAttempts.has(key)) aiAttempts.set(key, v);
+      }
+      else dropped ||= moved;
+    }
+    for (const [k, v] of Object.entries(r?.aiHosts || {})) {
+      const gone = tabs.get(tabOf(k)) === null || aiRestoring.get(tabOf(k))?.closed;
+      if (!aiHosts.has(k) && Number.isInteger(v?.frameId) && !gone) aiHosts.set(k, v);
+      else dropped ||= gone;
+    }
+  } catch { /* Session storage unavailable. Only fresh reports can grant access. */ }
+  finally {
+    aiHydrated = true;
+    aiRestoring = null;
+    aiKeptRead = null;
+    if (dropped) aiKeep(); else aiWatch();
+  }
+  return restored;
+};
+const aiAttempt = async (tabId, documentId, page, live = true) => {
   await aiKept();
   const key = aiAttemptKey(tabId, documentId), kept = aiAttempts.get(key);
-  if (kept && kept.page !== aiPage(page)) { aiAttempts.delete(key); aiReports.delete(key); aiKeep(); return null; }
+  if (kept && kept.page !== aiPage(page)) {
+    if (live) { aiAttempts.delete(key); aiReports.delete(key); aiKeep(); }
+    return null;
+  }
   return kept?.kind || null;
 };
 // Child navigations have no tabs.onUpdated event. A new document in a frame retires the earlier document's evidence;
@@ -2789,31 +3083,64 @@ const aiRetire = (tabId, frameId, documentId) => {
   for (const [key, v] of aiAttempts) if (key.startsWith(`${tabId}|`) && v.frameId === frameId && v.documentId !== documentId) {
     aiAttempts.delete(key); aiReports.delete(key);
   }
+  aiWatch();
 };
 const aiFrameHost = async (frame, host) => {
   if (!Number.isInteger(frame?.tab?.id) || !(frame.frameId > 0) || host?.tab?.id !== frame.tab.id || !Number.isInteger(host.frameId) || host.frameId === frame.frameId) return;
-  await aiKept();
-  if (host.documentId) aiRetire(host.tab.id, host.frameId, host.documentId);
-  aiHosts.delete(`${frame.tab.id}|${frame.frameId}`);
-  aiHosts.set(`${frame.tab.id}|${frame.frameId}`, { frameId: host.frameId, ...(typeof host.documentId === 'string' && { documentId: host.documentId }),
-    ...(typeof frame.documentId === 'string' && { writerDocumentId: frame.documentId }) });
-  while (aiHosts.size > 64) aiHosts.delete(aiHosts.keys().next().value);
-  aiKeep();
+  return aiDuring(frame.tab.id, async (current) => {
+    await aiKept();
+    if (!current()) return;
+    if (host.documentId) aiRetire(host.tab.id, host.frameId, host.documentId);
+    aiHosts.delete(`${frame.tab.id}|${frame.frameId}`);
+    aiHosts.set(`${frame.tab.id}|${frame.frameId}`, { frameId: host.frameId, ...(typeof host.documentId === 'string' && { documentId: host.documentId }),
+      ...(typeof frame.documentId === 'string' && { writerDocumentId: frame.documentId }) });
+    while (aiHosts.size > 64) aiHosts.delete(aiHosts.keys().next().value);
+    await aiKeep();
+  });
+};
+// A completed load can be a same-document transition. Probe only documents this tab was already watching. Seats stay: a
+// document in the back-forward cache can't be probed and comes back with its Writer frame, and aiWriter reads it live.
+const aiPruneDocuments = (id) => {
+  const pins = new Map();
+  for (const records of [aiAttempts]) for (const [key, record] of records) {
+    if (!record.documentId || !key.startsWith(`${id}|`)) continue;
+    if (!pins.has(record.documentId)) pins.set(record.documentId, []);
+    pins.get(record.documentId).push({ records, key, record });
+  }
+  for (const [doc, entries] of pins) {
+    chrome.scripting.executeScript({ target: { tabId: id, documentIds: [doc] }, func: () => null })
+      .catch(() => []).then((frames) => {
+        if (frames.some((f) => f.documentId === doc)) return;
+        let retired = false;
+        for (const { records, key, record } of entries) if (records.get(key) === record) {
+          records.delete(key);
+          if (records === aiAttempts) aiReports.delete(key);
+          retired = true;
+        }
+        if (retired) aiKeep();
+      });
+  }
+};
+const aiInvalidate = (id) => {
+  const state = aiRevisions.get(id);
+  if (state) state.revision++;
 };
 const aiForget = (id, url) => {
-  aiRevisions.set(id, (aiRevisions.get(id) || 0) + 1);
+  aiInvalidate(id);
+  if (aiRestoring) {
+    const previous = aiRestoring.get(id), page = aiPage(url);
+    aiRestoring.set(id, { closed: url === undefined || previous?.closed,
+      page: previous && previous.page !== page ? null : page });
+  }
   const pages = [...aiAttempts].filter(([key, v]) => key.startsWith(`${id}|`) && (url === undefined || (v.frameId === 0 && v.page !== aiPage(url)))).map(([key]) => key);
   const hosts = url === undefined ? [...aiHosts.keys()].filter((k) => k.startsWith(`${id}|`)) : [];
   for (const key of pages) { aiAttempts.delete(key); aiReports.delete(key); }
   for (const k of hosts) aiHosts.delete(k);
-  if (pages.length || hosts.length) aiKeep();
+  if (pages.length || hosts.length) aiKeep(); else aiWatch();
 };
 // pushState also reports 'loading'. Seats and attempt evidence belong to documents, not a tab's load status: every AI
 // request re-reads the pinned host document, its live URL and ancestry. A real reload fails that document check, even at
-// the same URL. URL changes still fence in-flight reports and retire the top page's earlier attempt evidence.
-chrome.tabs?.onUpdated?.addListener((id, change) => { if (change.url !== undefined) aiForget(id, change.url); });
-chrome.tabs?.onRemoved?.addListener((id) => aiForget(id));
-chrome.tabs?.onReplaced?.addListener((added, removed) => aiForget(removed));
+// the same URL. URL changes still fence in-flight reports and retire the top page's earlier attempt evidence (aiTabEvents).
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:attempt-kind') return;
   (async () => {
@@ -2824,25 +3151,34 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
     const u = new URL(m.page === undefined ? addressOf(s) : m.page);
     if (u.protocol !== 'https:' || !AI_ATTEMPT.test(decodeURIComponent(u.pathname))) return false;
     // A newer report takes precedence even when an older report's asynchronous checks finish last.
-    const revision = aiRevisions.get(s.tab.id), report = {};
-    aiReports.set(key, report);
-    // Close the earlier grant before validation yields, including before session hydration can restore it. A test or
-    // unknown report must fence both Writer features while the worker checks it. Hydrate the seats before persisting.
-    const at = { page: aiPage(u.href), frameId: s.frameId, documentId: s.documentId };
-    aiAttempts.set(key, { ...at, kind: 'unknown' });
-    await aiKept();
-    if (aiRevisions.get(s.tab.id) !== revision || aiReports.get(key) !== report) return false;
-    aiKeep();
-    if ((await chrome.storage.sync.get('enabled')).enabled === false || !await lmsPage(s)) return false;
-    const [tab, frames] = await Promise.all([chrome.tabs.get(s.tab.id), chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage })]);
-    const live = frames?.[0];
-    if (live?.documentId !== s.documentId || live?.frameId !== s.frameId || aiPage(live?.result?.href) !== aiPage(u.href)
-      || live?.result?.origin !== u.origin || (s.origin !== undefined && s.origin !== u.origin) || !await aiLmsFrame(tab, live, s.frameId)
-      || aiRevisions.get(s.tab.id) !== revision || aiReports.get(key) !== report) return false;
-    aiRetire(s.tab.id, s.frameId, s.documentId);
-    aiAttempts.set(key, { ...at, kind: m.kind });
-    aiKeep();
-    return true;
+    return aiDuring(s.tab.id, async (current) => {
+      const report = {};
+      aiReports.set(key, report);
+      // Close the earlier grant before validation yields, including before session hydration can restore it. A test or
+      // unknown report must fence both Writer features while the worker checks it. Hydrate the seats before persisting.
+      const at = { page: aiPage(u.href), frameId: s.frameId, documentId: s.documentId };
+      const pending = { ...at, kind: 'unknown' };
+      aiAttempts.set(key, pending);
+      try {
+        await aiKept();
+        if (!current() || aiReports.get(key) !== report) return false;
+        aiKeep();
+        if ((await chrome.storage.sync.get('enabled')).enabled === false || !await lmsPage(s)) return false;
+        const [tab, frames] = await Promise.all([chrome.tabs.get(s.tab.id), chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage })]);
+        const live = frames?.[0];
+        if (live?.documentId !== s.documentId || live?.frameId !== s.frameId || aiPage(live?.result?.href) !== aiPage(u.href)
+          || live?.result?.origin !== u.origin || (s.origin !== undefined && s.origin !== u.origin) || !await aiLmsFrame(tab, live, s.frameId)
+          || !current() || aiReports.get(key) !== report) return false;
+        aiRetire(s.tab.id, s.frameId, s.documentId);
+        aiAttempts.set(key, { ...at, kind: m.kind });
+        return await aiKeep() && current() && aiReports.get(key) === report;
+      } finally {
+        if (aiReports.get(key) === report) {
+          aiReports.delete(key);
+          if (aiAttempts.get(key) === pending) { aiAttempts.delete(key); aiKeep(); }
+        }
+      }
+    });
   })().then((ok) => reply({ ok }), () => reply({ ok: false }));
   return true;
 });
@@ -2871,7 +3207,7 @@ const aiLmsFrame = async (tab, live, frameId) => {
 // known to be an assignment, asked for the writer's features). The frame it sits in, every frame above it and the tab's
 // page: one LMS site Glaze runs on, never a quiet route, but the tab's own attempt page, where only the writer's features
 // may ask, once that host document is said to be an assignment. A cancel only stops.
-const aiWriter = async (s, { op, feature } = {}) => {
+const aiWriter = (s, { op, feature } = {}) => aiDuring(s.tab.id, async () => {
   const papers = s.url?.split(/[?#]/)[0] === chrome.runtime.getURL('papers.html');
   if (papers) {
     await settingsFramesLoaded;
@@ -2891,9 +3227,18 @@ const aiWriter = async (s, { op, feature } = {}) => {
   if (!AI_ATTEMPT.test(path)) return false;
   if (op === 'cancel') return current();
   if (!AI_WRITER.includes(feature)) return false;
-  const assignment = host.documentId && await aiAttempt(tab.id, host.documentId, page.href) === 'assignment';
+  const assignment = host.documentId && await aiAttempt(tab.id, host.documentId, page.href) === 'assignment' && page.attemptKind === 'assignment';
   return current() && (assignment || 'attempt');
-};
+});
+// Submit messages can outlive the route that sent them. Only a new claim or review needs live admission.
+const aiSubmitAssignment = (s, url) => aiDuring(s.tab.id, async () => {
+  if (!s.documentId) return false;
+  await aiKept();
+  const [live] = await chrome.scripting.executeScript({ target: { tabId: s.tab.id, documentIds: [s.documentId] }, func: aiFramePage });
+  return live?.frameId === 0 && live.documentId === s.documentId && live.result?.attemptKind === 'assignment'
+    && live.result.origin === url.origin && aiPage(live.result.href) === aiPage(url.href)
+    && await aiAttempt(s.tab.id, s.documentId, url.href) === 'assignment';
+});
 const aiSender = async (s, what = {}) => {
   if (s.id !== chrome.runtime.id) return false;
   if (fromGlaze(s)) {
@@ -2903,18 +3248,21 @@ const aiSender = async (s, what = {}) => {
     return Number.isInteger(s.frameId) && s.frameId > 0 && Number.isInteger(s.tab?.id) && AI_FRAMES.includes(path) && aiWriter(s, what);
   }
   if (!Number.isInteger(s.frameId) || s.frameId < 0 || !Number.isInteger(s.tab?.id)) return false;
-  const safe = async (sender, top) => {
+  return aiDuring(s.tab.id, () => aiLmsSender(s, what));
+};
+const aiLmsSender = async (s, what) => {
+  const safe = async (sender, top, live) => {
     let u, parent;
     try { u = new URL(addressOf(sender)); parent = new URL(top); } catch { return false; }
     if (sender.origin !== undefined && sender.origin !== u.origin) return false;
+    if (parent.origin !== u.origin || !await lmsPage(sender)) return false;
     const path = decodeURIComponent(u.pathname), topPath = decodeURIComponent(parent.pathname);
-    const assignment = what.feature === 'ask' && AI_ATTEMPT.test(path) && sender.documentId
+    const assignment = what.feature === 'ask' && AI_ATTEMPT.test(path) && !!sender.documentId
       && (sender.attemptKind === undefined || sender.attemptKind === 'assignment')
-      && await aiAttempt(sender.tab.id, sender.documentId, u.href) === 'assignment';
-    if (parent.origin !== u.origin || (modQuiet(path) && !assignment) || (modQuiet(topPath) && !(assignment && aiPage(parent.href) === aiPage(u.href)))) return false;
-    return !!await lmsPage(sender);
+      && await aiAttempt(sender.tab.id, sender.documentId, u.href, live) === 'assignment';
+    return (!modQuiet(path) || assignment) && (!modQuiet(topPath) || (assignment && aiPage(parent.href) === aiPage(u.href)));
   };
-  if (!await safe(s, s.tab.url)) return false;
+  if (!await safe(s, s.tab.url, false)) return false;
   // A Port's sender URL is a snapshot. Re-read the isolated document and its tab so SPA navigation or an assessment
   // ancestor cannot retain an earlier course page's authority. documentId pins the frame where the browser supplies it.
   const target = s.documentId ? { tabId: s.tab.id, documentIds: [s.documentId] } : { tabId: s.tab.id, frameIds: [s.frameId] };
@@ -2929,7 +3277,7 @@ const aiSender = async (s, what = {}) => {
     try { parent = new URL(address); } catch { return false; }
     if (parent.origin !== page.origin || modQuiet(decodeURIComponent(parent.pathname))) return false;
   }
-  return safe({ ...s, url: page.href, origin: page.origin, attemptKind: page.attemptKind || '', tab }, tab.url);
+  return safe({ ...s, url: page.href, origin: page.origin, attemptKind: page.attemptKind || '', tab }, tab.url, true);
 };
 // A separate read-only channel from Writer. It grants no agent-app tools and does not depend on mcp.on.
 const rimeWriters = new Set(), rimeWriterArrivals = new Set();
@@ -3273,9 +3621,27 @@ const mcpCore = () => (mcpMade ||= (() => {
   if (!GZ_AI_TOOLS.get('accounts_list')) { const deps = { sync: chrome.storage.sync, tabs: mcpTabs() }; GZ_MCP_STUDY.register(GZ_AI_TOOLS, deps); GZ_MCP_GRADES.register(GZ_AI_TOOLS); GZ_MCP_ASSIGN.register(GZ_AI_TOOLS, deps); }
   if (!GZ_AI_TOOLS.get('documents_list')) GZ_MCP_WRITER.register(GZ_AI_TOOLS, { papers: (f) => (brokerTurn ||= GZ_CARDS.queue())(() => f(openPapers())), bridge: mcpWriter });
   mcpWriterPages().wake();
-  const approve = GZ_MCP_APPROVE.create({ windows: chrome.windows, tabs: chrome.tabs, storage: { session: chrome.storage.session }, runtime: chrome.runtime,
+  // An event page listens to no windows.* event (tabWatch): while its approval window is open, the worker looks at it each
+  // second, and one gone is the student's close.
+  const shown = new Set();
+  let looking = 0;
+  const look = () => {
+    looking = 0;
+    for (const id of shown) chrome.windows.get(id).catch(() => { if (shown.delete(id)) approve.closed(id); });
+    if (shown.size) looking = setTimeout(look, 1000);
+  };
+  const windows = EVENT_PAGE && chrome.windows ? {
+    create: async (o) => {
+      const w = await chrome.windows.create(o);
+      if (Number.isInteger(w?.id)) { shown.add(w.id); looking ||= setTimeout(look, 1000); }
+      return w;
+    },
+    remove: (id) => { shown.delete(id); return chrome.windows.remove(id); },
+    update: (id, o) => chrome.windows.update(id, o),
+  } : chrome.windows;
+  const approve = GZ_MCP_APPROVE.create({ windows, tabs: chrome.tabs, storage: { session: chrome.storage.session }, runtime: chrome.runtime,
     now: Date.now, timers: globalThis, url: chrome.runtime.getURL('agents/approve.html') });
-  chrome.windows?.onRemoved?.addListener((id) => approve.closed(id));
+  if (!EVENT_PAGE) chrome.windows?.onRemoved?.addListener((id) => approve.closed(id));
   const grants = mcpGrants();
   const calls = GZ_MCP_CALLS.create({
     registry: GZ_MCP_REGISTRY, state: mcpRead, grants, approve, refresh: mcpRefresh, enabled: glazeOn,
@@ -3357,6 +3723,7 @@ const mcpEnsure = async () => {
     for (const c of [...mcpConns.keys()]) mcpClose(c, 'stopped');
     return mcpLink ? mcpLink.stop() : null;
   }
+  if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@link');
   if (!mcpLink) {
     if (typeof GZ_AGENT_LINK === 'undefined') agentFiles();
     mcpLink = (() => {
@@ -3431,7 +3798,7 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
 });
 // At worker start: everything while it is on (the approval sweep and the kept connections run then), and the link.
 Promise.resolve().then(async () => {
-  if (await mcpOn() && await glazeOn()) mcpCore();
+  if (await mcpOn() && await glazeOn()) { if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@mcp'); mcpCore(); }
   return mcpEnsure();
 }).catch(() => {});
 
@@ -3952,7 +4319,7 @@ const openGoogle = () => {
         shut: (tab) => chrome.tabs.remove(tab),
         back: () => chrome.runtime.getURL(PICKED_PAGE),
         hold: chrome.storage.session
-          ? { get: async () => (await chrome.storage.session.get('googlePick')).googlePick || null, set: (v) => (v ? chrome.storage.session.set({ googlePick: v }) : chrome.storage.session.remove('googlePick')) }
+          ? { get: async () => pickRead((await chrome.storage.session.get('googlePick')).googlePick || null), set: (v) => (v ? chrome.storage.session.set({ googlePick: v }) : chrome.storage.session.remove('googlePick')) }
           : undefined,
       }),
       // Calendar sync signs in with Chrome's own client: a Drive connection through it shares Chrome's cache and identity
@@ -3990,13 +4357,12 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   }).then(reply, () => reply({ ok: false, why: 'network' }));
   return true;
 });
-if (SAFARI) {
-  // Only a pick under way in that tab loads anything: nothing runs for someone who never picks.
-  chrome.tabs?.onRemoved?.addListener((tab) => {
-    if (!chrome.storage.session) return;
-    chrome.storage.session.get('googlePick').then((r) => { if (r.googlePick?.tab === tab) return openGoogle().closed(tab); }).catch(() => {});
-  });
-}
+// Safari's pick runs in an event page, which listens to no tab event (tabWatch): each read of a pick under way (its page
+// asks again while it waits) looks at its tab, and one that closed is a cancel.
+const pickRead = (p) => {
+  if (p && !p.done && Number.isInteger(p.tab) && typeof chrome.tabs?.get === 'function') chrome.tabs.get(p.tab).catch(() => openGoogle().closed(p.tab)).catch(() => {});
+  return p;
+};
 // Google Drive's files (documents/drive.js): From Google Drive and Save to Google Drive on Documents and Writer, with the token
 // above. The pages the paper store answers ask (glaze:writerPapers): writer.html, and papers.html, framed once its document
 // claimed its pass. A document's Drive file is written on its record in the papers' turn, only while the record is there.
@@ -4094,7 +4460,8 @@ const openDriveSync = () => {
       brokerIn('backup');
       // The zip (and Notes' export, which builds on it) is loaded only by a document's export: a restarted worker may have none.
       if (!globalThis.GZ_ZIP) importScripts('../core/zip.js');
-      const all = await chrome.storage.local.get(null), raw = await chrome.storage.sync.get(null);
+      const all = await turn(async () => ({ ...await chrome.storage.local.get(null), ...await openHistory().get(null) }));
+      const raw = await chrome.storage.sync.get(null);
       const tasks = Object.fromEntries(Object.entries(all).filter(([k]) => GZ_TODO.STORE_KEY.test(k)));
       const pets = GZ_PET.backup(Object.fromEntries(Object.entries(all).filter(([k]) => GZ_PET.KEY.test(k)))) || {};
       const s0 = GZ_SANITIZE(raw, all.freshDefaults?.fresh === true);
@@ -4169,12 +4536,14 @@ const openDriveSync = () => {
       const kind = rec.kind || 'paper', K = driveLib() && GZ_DOC_KINDS.KINDS;
       if (kind === 'paper') {
         if (!rec.doc) return null;
+        if (globalThis.GZ_LAZY) await GZ_LAZY.need('docx');
         driveSyncDocx();
         const f = GZ_WRITER_STYLES.get(rec.format), surname = GZ_WRITER_FORMAT.surname(rec.doc, f), out = GZ_WRITER_DOCX.exportDocx(rec.doc, { format: f, surname, title: rec.title });
         return { name: GZ_WRITER_SUBMIT_LIB.fileName({ surname, title: rec.title, fallback: 'Paper' }), mime: out.type, bytes: out.bytes };
       }
       if (kind === 'sheet') {
         if (!rec.book) return null;
+        if (globalThis.GZ_LAZY) await GZ_LAZY.need('sheets');
         driveSyncSheets();
         const wb = GZ_SHEET_DATA.join(rec.book, driveSyncRows(parts)), xlsm = GZ_SHEET_XLSX.extension?.(wb) === 'xlsm';
         return { name: `${safeTitle(rec.title) || 'Spreadsheet'}${xlsm ? '.xlsm' : '.xlsx'}`, mime: xlsm ? 'application/vnd.ms-excel.sheet.macroEnabled.12' : K.sheet.mime, bytes: await GZ_SHEET_XLSX.write(wb) };
@@ -4185,7 +4554,7 @@ const openDriveSync = () => {
       const ext = kind === 'slides' ? (rec.ext === '.ppsx' ? '.ppsx' : '.pptx') : '.pdf';
       return { name: `${safeTitle(rec.title) || (kind === 'pdf' ? 'PDF' : 'Slides')}${ext}`, mime: rec.file.type || K[kind].mime, bytes };
     },
-    pack: async (rec, parts) => { driveSyncSheets(); return GZ_SHEET_DATA.pack(GZ_SHEET_DATA.join(rec.book, driveSyncRows(parts))); },
+    pack: async (rec, parts) => { if (globalThis.GZ_LAZY) await GZ_LAZY.need('sheets'); driveSyncSheets(); return GZ_SHEET_DATA.pack(GZ_SHEET_DATA.join(rec.book, driveSyncRows(parts))); },
     hash: async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join(''),
     more: driveStore,
     // A file past one request goes in chunks over as many runs as it takes (documents/drive-sync.js transfers).
@@ -4202,16 +4571,23 @@ const openDriveSync = () => {
     copyName: (title) => {
       try {
         if (!sessionWords) { if (typeof GZ_I18N === 'undefined') importScripts('../core/i18n.js'); sessionWords = GZ_I18N; }
-        const lang = chrome.i18n.getUILanguage(), file = sessionWords.file(lang);
-        if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) importScripts(`../${file}`);
-        return sessionWords.t('{title} (Drive copy)', { title }, lang);
+        const lang = chrome.i18n.getUILanguage(), file = sessionWords.file(lang), named = () => sessionWords.t('{title} (Drive copy)', { title }, lang);
+        if (file && /^i18n\/(de|es|fr|nl|pt-BR)\.js$/.test(file) && !globalThis.GZ_LANGS?.[file.slice(5, -3)]) {
+          if (globalThis.GZ_LAZY) return GZ_LAZY.need(`i18n:${lang}`).then(named, named);
+          importScripts(`../${file}`);
+        }
+        return named();
       } catch { return `${title} (Drive copy)`; }
     },
   });
   return driveSync;
 };
 // Whether Sync is on, read as each trigger fires: nothing of it loads for someone who never turned it on.
-const driveSyncOn = async () => (await chrome.storage.local.get('driveSync')).driveSync?.on === true && googleLib().ON;
+const driveSyncOn = async () => {
+  if ((await chrome.storage.local.get('driveSync')).driveSync?.on !== true) return false;
+  if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@drive-sync');
+  return googleLib().ON;
+};
 const driveSyncPoke = () => { driveSyncOn().then((on) => on && openDriveSync().poke()).catch((e) => console.warn('Sync to Google Drive:', e)); };
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:driveSync' || m.op !== 'set' || typeof m.on !== 'boolean') return;
@@ -4232,6 +4608,7 @@ chrome.storage.onChanged.addListener((c, area) => {
   // is weighed by when it was made, not lost to an earlier one from another device.
   chrome.storage.local.get('driveSync').then(async ({ driveSync: st }) => {
     const on = st?.on === true;
+    if ((on || typeof st?.account === 'string') && globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('@drive-sync');
     if (!(on || typeof st?.account === 'string') || !googleLib().ON) return; // nothing loads for someone never connected
     const sync = openDriveSync();
     if (on) for (const k of keys) await sync.touched(k.slice(12));
@@ -4243,7 +4620,11 @@ chrome.storage.onChanged.addListener((c, area) => {
 // from it on a second device.
 chrome.storage.onChanged.addListener((c, area) => {
   if (area !== 'local' || !c.google || typeof c.google.newValue?.email !== 'string' || c.google.oldValue?.email === c.google.newValue.email) return;
-  chrome.storage.local.get('driveSync').then(({ driveSync: st }) => {
+  chrome.storage.local.get('driveSync').then(async ({ driveSync: st }) => {
+    if (globalThis.GZ_LAZY) {
+      if (st?.off === true) return;
+      if (GZ_LAZY.gated) await GZ_LAZY.need('@drive-sync');
+    }
     if (!googleLib().ON || st?.off === true) return;
     // Reconnecting a different account must go through the existing binding check, never the explicit enable action.
     return st?.account && st.account !== c.google.newValue.email ? openDriveSync().run() : openDriveSync().set(true);
@@ -4263,6 +4644,7 @@ const endAllow = (w, ok = false) => {
   if (allowWaits.get(w.ticket) !== w) return;
   allowWaits.delete(w.ticket);
   allowTabs.delete(w.ownTab);
+  allowWatched();
   w.reply?.({ ok });
   if (Number.isInteger(w.ownTab)) Promise.resolve().then(() => chrome.tabs.remove(w.ownTab)).catch(() => {});
 };
@@ -4273,7 +4655,8 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (!w || w.host !== host || !allowPage(s, host)) { reply({ ok: false, ...(m.type === 'glaze:allow-answer' && { error: 'sender' }) }); return; }
   if (m.type === 'glaze:allow-init') {
     if (s.frameId === 0) {
-      if (w.ready) { reply({ ok: false }); return; }
+      // The tab's page again, in a new document: a reload, which ends the wait as it does where a tab listener hears it.
+      if (w.ready) { if (s.documentId !== w.ownDocument) endAllow(w); reply({ ok: false }); return; }
       w.ready = true; w.ownDocument = s.documentId;
     } else {
       if (!(s.frameId > 0) || w.tabId !== s.tab?.id || w.frameId !== undefined) { reply({ ok: false }); return; }
@@ -4300,15 +4683,30 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
   })().catch(() => endAllow(w));
   return true;
 });
-chrome.tabs?.onRemoved?.addListener((id) => {
-  for (const w of allowWaits.values()) if (w.tabId === id || w.ownTab === id) endAllow(w);
-});
-chrome.tabs?.onUpdated?.addListener((id, change) => {
-  for (const w of allowWaits.values()) if ((w.tabId === id || w.ownTab === id && w.ready) && (change.status === 'loading' || change.url)) endAllow(w);
-});
-chrome.tabs?.onReplaced?.addListener((added, removed) => {
-  for (const w of allowWaits.values()) if (w.tabId === removed || w.ownTab === removed) endAllow(w);
-});
+// Its tabs, listened to only while an ask waits.
+const allowWatch = [
+  tabWatch('onRemoved', (id) => { for (const w of allowWaits.values()) if (w.tabId === id || w.ownTab === id) endAllow(w); }),
+  tabWatch('onUpdated', (id, change) => {
+    for (const w of allowWaits.values()) if ((w.tabId === id || w.ownTab === id && w.ready) && (change.status === 'loading' || change.url)) endAllow(w);
+  }),
+  tabWatch('onReplaced', (added, removed) => { for (const w of allowWaits.values()) if (w.tabId === removed || w.ownTab === removed) endAllow(w); }),
+];
+// An event page listens to none: while a wait has its tab, the worker looks at that tab each second. Its school tab
+// closing or navigating closes the byte port, which ends the wait either way.
+let allowLook = 0;
+const allowLooked = () => {
+  allowLook = 0;
+  const waits = [...allowWaits.values()].filter((w) => Number.isInteger(w.ownTab));
+  for (const w of waits) {
+    chrome.tabs.get(w.ownTab).then((t) => w.ready && t?.url?.split('#')[0] !== chrome.runtime.getURL(ALLOW_PAGE) && endAllow(w), () => endAllow(w));
+  }
+  allowWatched();
+};
+function allowWatched() {
+  for (const watch of allowWatch) watch(allowWaits.size > 0);
+  if (EVENT_PAGE && !allowLook && allowWaits.size) allowLook = setTimeout(allowLooked, 1000);
+  else if (!allowWaits.size && allowLook) { clearTimeout(allowLook); allowLook = 0; }
+}
 
 // Safari wakes its containing app for a silent update check; Chrome never enters this gate.
 if (new URL(chrome.runtime.getURL('')).protocol === 'safari-web-extension:') {
@@ -4359,11 +4757,14 @@ chrome.runtime.onConnect.addListener((port) => {
       // isn't taken for a school's site (granting, below).
       if (!await reachable(url)) {
         const host = new URL(url).hostname;
-        await asking(`https://${host}/*`, {}).catch(() => {});
+        if (ctl.signal.aborted) return;
         if (allowWait) endAllow(allowWait);
         const ticket = crypto.randomUUID();
         allowWait = { ticket, host, tabId: port.sender.tab.id };
         allowWaits.set(ticket, allowWait);
+        allowWatched();
+        await asking(`https://${host}/*`, {}).catch(() => {});
+        if (!allowWaits.has(ticket)) throw Error('sender');
         send({ type: 'ask', host, ticket });
         return;
       }

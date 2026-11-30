@@ -1,7 +1,8 @@
 // Glaze Writer's documents: standalone doc:<uuid> keys and one per assignment, on this device, with versions and the
 // student's own format presets. In chrome.storage.local (the manifest's unlimitedStorage lifts its
 // quota), which the editor frame (an extension page inside the LMS) and papers.html (a tab of its own) both see as the
-// same store, where a framed page's IndexedDB can be partitioned by the site around it. A version is taken on submit
+// same store, where a framed page's IndexedDB can be partitioned by the site around it. Versions are the worker's IndexedDB's
+// (documents/doc-files.js history), read and written through it, so no page hears a history change. A version is taken on submit
 // ('sending', the paper as its .docx is built, marked 'submit' once Ultra's Submit is clicked: submitted()), before an
 // import or a restore, before a big edit, and every 10 minutes of writing; versions are capped by count and size,
 // keeping the last submitted one. The Documents home's Delete puts a paper in Trash (trashed: when, in ms, on the record and
@@ -87,6 +88,9 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
   const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
   // Whether a record or an index row is in Trash.
   const trashed = (r) => Number.isFinite(r?.trashed);
+  // Settings reads the local record and sheet bands together, then asks the worker for that record's versions.
+  // Submit and Trash can change a record without advancing its edit revision.
+  const historyStamp = (p) => p ? JSON.stringify([p.revision, p.updated, p.submitted, p.trashed]) : null;
   const queues = new WeakMap();
 
   // How many versions a paper keeps: Settings → Writer → Versions kept (storage.sync writer.versions, cleaned by
@@ -117,13 +121,16 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
           return r.value;
         } finally { clearTimeout(timer); }
       };
-      const { submitted: _, merge: __, reown: ___, keep: ____, ...reads } = local; // submit dispatch, backup replay, owners and sync's versions are worker-only
+      // submit dispatch, backup replay, owners, sync's versions and the history move are worker-only
+      const { submitted: _, merge: __, reown: ___, keep: ____, moveHistory: _____, ...reads } = local;
       return { ...reads, get: async (k) => { const p = await local.get(k); seen.set(k, p?.revision || 0); return p; },
         save: (k, patch, options = {}) => turn(k, () => send('save', [k, patch, { ...options, base: options.base ?? seen.get(k) }])),
         restore: (k, id) => turn(k, () => send('restore', [k, id])), remove: (k) => turn(k, () => send('remove', [k])),
         savePreset: (scope, p) => send('savePreset', [scope, p]), removePreset: (scope, id) => send('removePreset', [scope, id]),
         trash: (k) => turn(k, () => send('trash', [k])), untrash: (k, options) => turn(k, () => send('untrash', options ? [k, options] : [k])), purge: () => send('purge', []),
-        migrate: (k, options) => turn(k, () => send('migrate', options ? [k, options] : [k])) };
+        migrate: (k, options) => turn(k, () => send('migrate', options ? [k, options] : [k])),
+        // Versions are the worker's (its file store), read through it.
+        versions: (k) => send('versions', [k]), version: (k, id) => send('version', [k, id]), history: (...args) => send('history', args), histories: () => send('histories', []) };
     }
     store ||= globalThis.chrome?.storage?.local;
     const get = async (k) => (await store.get(k))[k];
@@ -131,7 +138,27 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
     const seen = new Map();
     const serial = (_k, fn) => { const p = (queues.get(store) || Promise.resolve()).then(fn, fn); queues.set(store, p.catch(() => {})); return p; };
 
-    const versionsOf = async (k) => (Array.isArray(await get(VERSIONS + k)) ? await get(VERSIONS + k) : []);
+    // The worker stages mixed writes in its file store. Backup overlays keep both parts in memory until commit.
+    const H = o.history || null;
+    const vget = async (k) => (await (H || store).get(VERSIONS + k))[VERSIONS + k];
+    const publish = async (values) => {
+      if (!H) return store.set(values);
+      const versions = {}, records = {};
+      for (const [k, v] of Object.entries(values)) (k.startsWith(VERSIONS) ? versions : records)[k] = v;
+      if (!Object.keys(versions).length) return store.set(records);
+      if (!Object.keys(records).length) return H.set(versions);
+      if (H.publish) return H.publish(records, versions);
+      await H.set(versions);
+      await store.set(records);
+    };
+    const unpublish = async (names, list, keys) => {
+      if (H?.unpublish && await H.ready()) return H.unpublish(names, INDEX, keys);
+      const gone = new Set(keys);
+      await store.set({ [INDEX]: list.filter((r) => !gone.has(r?.key)) });
+      try { await store.remove(names); }
+      catch (e) { await store.set({ [INDEX]: list }); throw e; }
+    };
+    const versionsOf = async (k) => { const v = await vget(k); return Array.isArray(v) ? v : []; };
     // Newest first, within the caps; the newest submitted version always stays.
     // limit: the bytes a record's versions may hold (a spreadsheet's packed ones, CAP.packed).
     const cap = async (list, limit = CAP.bytes) => {
@@ -156,7 +183,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       return { kind: paper.kind || 'paper', format: paper.format, keep: paper.keep === true, outline: paper.outline || null, id: `${at.toString(36)}-${Math.random().toString(36).slice(2, 8)}`, at, reason, words: paper.file ? paper.words || 0 : m.words,
         bytes: bytes(doc) + (paper.file ? bytes(file) : 0), doc, ...file };
     };
-    const addVersion = async (k, v) => { const list = await cap([v, ...(await versionsOf(k))]); await claim(k, [v], []); await store.set({ [VERSIONS + k]: list }); await owned(k, null, list); return v; };
+    const addVersion = async (k, v) => { const list = await cap([v, ...(await versionsOf(k))]); await claim(k, [v], []); await publish({ [VERSIONS + k]: list }); await owned(k, null, list); return v; };
     // The file store's owners for paper k. claim, before a write points at a file: refused (no store, or a file of fresh's,
     // what the write brings, not kept), the write is too. owned, after a write: what k holds now, the record (null: read
     // it) and versions (null: read them); a refusal there only leaves a file kept longer.
@@ -275,9 +302,8 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       if (version) paper.lastVersion = t;
       if (version && (reason === 'sending' || packed?.reason === 'sending') && Array.isArray(attached)) version.attached = attachedOf(attached);
       await claim(k, [paper, ...(history || [])], [patch]);
-      // One storage write publishes the document, history and index together. A quota refusal cannot evict
-      // a submitted version or expose a half-saved paper. The worker serializes this read/compute/write.
-      await store.set({ [PAPER + k]: paper, [INDEX]: await index(paper), ...(history ? { [VERSIONS + k]: history } : {}),
+      // A refusal before publication preserves the previous record, index and versions.
+      await publish({ [PAPER + k]: paper, [INDEX]: await index(paper), ...(history ? { [VERSIONS + k]: history } : {}),
         ...Object.fromEntries(written.map((n) => [`${PART}${k}:${n}`, { ...parts[n], rev: paper.revision }])) });
       const stale = (paper.partDrops || []).map((n) => `${PART}${k}:${n}`);
       // The document is already safely published. A cleanup refusal must not turn that successful save into a retry
@@ -301,7 +327,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       v.reason = 'submit';
       paper.submitted = now();
       delete paper.trashed; // another tab may have trashed it between the sending save and native dispatch
-      await store.set({ [PAPER + k]: paper, [VERSIONS + k]: list, [INDEX]: await index(paper) });
+      await publish({ [PAPER + k]: paper, [VERSIONS + k]: list, [INDEX]: await index(paper) });
       const { doc, file, thumb, ...meta } = v;
       return meta;
     });
@@ -319,11 +345,8 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       // The submit fence is checked inside the same worker turn as deletion, including Settings' Clear all.
       if (await o.busy?.(k)) throw new Error('submit in progress');
       // Return the record actually deleted, including an editor's intervening autosave.
-      const paper = await get(PAPER + k), history = await get(VERSIONS + k), list = (await get(INDEX)) || [];
-      // Publish the smaller index before deleting data: a refused index write must leave the recovery records intact.
-      await store.set({ [INDEX]: list.filter((r) => r.key !== k) });
-      try { await store.remove([PAPER + k, VERSIONS + k, ...sourcesOf(k), ...partsOf(k, paper)]); }
-      catch (e) { await store.set({ [INDEX]: list }); throw e; }
+      const paper = await get(PAPER + k), history = await vget(k), list = (await get(INDEX)) || [];
+      await unpublish([PAPER + k, VERSIONS + k, ...sourcesOf(k), ...partsOf(k, paper)], list, [k]);
       if (refs(paper, Array.isArray(history) ? history : []).size) await owned(k, {}, []);
       await owned(UNDO + k, {}, []);
       return { ...(paper ? { [PAPER + k]: paper } : {}), ...(Array.isArray(history) ? { [VERSIONS + k]: history } : {}) };
@@ -338,7 +361,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
         if (on) paper.trashed = now(); else delete paper.trashed;
         // Opening a paper in Trash keeps what was opened as a checkpoint, in the same write that restores it.
         const history = !on && version && paper.doc ? await cap([snapshot(paper, 'restore', now()), ...await versionsOf(k)]) : null;
-        await store.set({ [PAPER + k]: paper, [INDEX]: await index(paper), ...(history ? { [VERSIONS + k]: history } : {}) });
+        await publish({ [PAPER + k]: paper, [INDEX]: await index(paper), ...(history ? { [VERSIONS + k]: history } : {}) });
         if (history && o.files) await owned(k, paper, history);
       }
       return on ? { key: k, trashed: paper.trashed } : { key: k };
@@ -351,10 +374,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       const old = (r) => Number.isSafeInteger(t) && Number.isSafeInteger(r?.trashed) && r.trashed >= 0 && t - r.trashed > CAP.trash;
       for (const r of list) if (r && typeof r.key === 'string' && old(r)) { const paper = await get(PAPER + r.key); if ((!paper || old(paper)) && !await o.busy?.(r.key)) { keys.push(r.key); extra.push(...partsOf(r.key, paper)); } }
       if (!keys.length) return keys;
-      const gone = new Set(keys);
-      await store.set({ [INDEX]: list.filter((r) => !gone.has(r?.key)) });
-      try { await store.remove([...keys.flatMap((k) => [PAPER + k, VERSIONS + k, ...sourcesOf(k)]), ...extra]); }
-      catch (e) { await store.set({ [INDEX]: list }); throw e; }
+      await unpublish([...keys.flatMap((k) => [PAPER + k, VERSIONS + k, ...sourcesOf(k)]), ...extra], list, keys);
       for (const k of keys) { await owned(k, {}, []); await owned(UNDO + k, {}, []); }
       return keys;
     });
@@ -395,11 +415,19 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       for (const v of list) history.push(await move(v));
       if (!moved) return { moved };
       await claim(k, [next, ...history]);
-      await store.set({ ...(next !== paper && { [PAPER + k]: next }), ...(history.some((v, i) => v !== list[i]) && { [VERSIONS + k]: history }) });
+      await publish({ ...(next !== paper && { [PAPER + k]: next }), ...(history.some((v, i) => v !== list[i]) && { [VERSIONS + k]: history }) });
       return { moved };
     });
     // The store told again what paper k holds (after a restore committed its records).
     const reown = (k) => serial(k, () => owned(k, null, null));
+    // Paper k's versions whole (a backup's, the worker's sweep), and the papers that have any; moveHistory: k's list from
+    // before the file store moved into it (o.history move), in this store's turn so no save lands between.
+    const history = async (k, stamp) => {
+      if (stamp !== undefined && historyStamp(await get(PAPER + k)) !== stamp) throw new Error('document changed during backup');
+      return versionsOf(k);
+    };
+    const histories = async () => (H?.keys ? await H.keys() : Object.keys(await (H || store).get(null))).filter((n) => n.startsWith(VERSIONS)).map((n) => n.slice(VERSIONS.length));
+    const moveHistory = (k) => serial(k, async () => (H?.move ? H.move(VERSIONS + k) : false));
     // Another copy of paper k kept as one of its versions, the paper itself unchanged (lib/drive-sync.js: Drive's side of a
     // conflict). value: a record (its file already in the store), or a spreadsheet's packed { kind: 'sheet', gz, cells }.
     // → the version's metadata, or null when there is no paper k.
@@ -414,7 +442,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       if (v.bytes > limit) throw new RangeError('version size limit');
       const list = await cap([v, ...(await versionsOf(k))], limit);
       await claim(k, [v]);
-      await store.set({ [VERSIONS + k]: list });
+      await publish({ [VERSIONS + k]: list });
       await owned(k, null, list);
       const { doc, file, thumb, gz, ...meta } = v;
       return meta;
@@ -461,9 +489,9 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
           // Backup replay of a missing record keeps its history intact: no synthetic start version displaces an old one.
           if (!prev) await serial(k, async () => {
             if (await crowded(k)) throw new Error('too many documents');
-            const vk = VERSIONS + k, history = (records[vk] || await get(vk)) && await mergedVersions(k, records[vk] || [], sheet);
+            const vk = VERSIONS + k, history = (records[vk] || await vget(k)) && await mergedVersions(k, records[vk] || [], sheet);
             await claim(k, [value, ...(history || [])], []);
-            await store.set({ [name]: value, [INDEX]: await index(value), ...(history ? { [vk]: history } : {}), ...(sheet ? bandsOf(k, bands) : {}) });
+            await publish({ [name]: value, [INDEX]: await index(value), ...(history ? { [vk]: history } : {}), ...(sheet ? bandsOf(k, bands) : {}) });
             if (history) restored.add(vk);
             seen.set(k, value.revision || 0);
           });
@@ -477,7 +505,7 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
         } else if (name.startsWith(VERSIONS) && !restored.has(name)) {
           const list = await mergedVersions(name.slice(VERSIONS.length), full);
           await claim(name.slice(VERSIONS.length), list, []);
-          await store.set({ [name]: list });
+          await publish({ [name]: list });
         } else if (name.startsWith(PRESETS)) {
           const here = await get(name) || [], ids = new Set(here.map((v) => v.id));
           await store.set({ [name]: [...here, ...full.filter((v) => !ids.has(v.id))].slice(0, CAP.presets) });
@@ -485,12 +513,12 @@ var GZ_WRITER_PAPERS = globalThis.GZ_WRITER_PAPERS || (() => {
       }
     };
     const api = { get: (k) => get(PAPER + k).then((p) => { seen.set(k, p?.revision || 0); return p || null; }), save, submitted, versions, version, restore, list, remove, presets, savePreset, removePreset, merge,
-      trash: (k) => mark(k, true), untrash: (k, options) => mark(k, false, options), purge, migrate, reown, keep };
+      trash: (k) => mark(k, true), untrash: (k, options) => mark(k, false, options), purge, migrate, reown, keep, history, histories, moveHistory };
     if (!store) throw new Error('paper storage unavailable');
     return api;
   };
 
-  return { open, keyOf, scopeOf, measure, LOCAL, local, newKey, valid, copyOf, fromDocument, renamed, trashed, isRef, refs, CAP, KEYS: { INDEX, PAPER, VERSIONS, PRESETS, PART } };
+  return { open, historyStamp, keyOf, scopeOf, measure, LOCAL, local, newKey, valid, copyOf, fromDocument, renamed, trashed, isRef, refs, CAP, KEYS: { INDEX, PAPER, VERSIONS, PRESETS, PART } };
 })();
 
 if (typeof module !== 'undefined') module.exports = GZ_WRITER_PAPERS; else GZ_WRITER_PAPERS;

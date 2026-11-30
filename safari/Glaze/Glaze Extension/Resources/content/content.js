@@ -34,22 +34,41 @@
     document.addEventListener('DOMContentLoaded', look);
     look();
   });
-  // The all-host Ultra entry can also encounter spoofed Canvas/Moodle markup. Gate the detected kind, not just Ultra.
-  const yes = (list) => Array.isArray(list) && list.includes(site === 'ultra' ? location.origin : `${location.origin}/*`);
+  // Gate the LMS found in the head.
+  const ultra = site === 'ultra';
+  const yes = (list) => Array.isArray(list) && list.includes(ultra ? location.origin : `${location.origin}/*`);
   const known = GZ_BUILT_IN(site, location) || location.protocol === 'http:' && await chrome.runtime.sendMessage({ type: 'glaze:local', kind: site }).catch(() => false);
+  let settings = GZ_DEFAULTS, settingsKnown = false;
+  let notUltra = false;
+  let canHint = ultra && !known && location.protocol === 'https:';
+  const topFrame = window.top === window;
+  const hint = (on) => {
+    if (on && !topFrame) return;
+    try {
+      if (!on || notUltra) localStorage.removeItem(GZ_ULTRA_HINT);
+      else if (!GZ_ULTRA_HINT_FRESH(1)) localStorage.setItem(GZ_ULTRA_HINT, Date.now());
+    } catch { /* refused */ }
+  };
+  if (canHint) try {
+    chrome.storage.onChanged.addListener((c, area) => {
+      if (area !== 'local' || !c.ultra) return;
+      canHint = yes(c.ultra.newValue);
+      if (!canHint || settingsKnown) hint(canHint && settings.enabled);
+    });
+  } catch { canHint = false; hint(false); }
   if (site && !isPreview && !known
     && !await new Promise((res) => { try { chrome.storage.local.get(site, (r) => res(yes(r?.[site]))); } catch { res(false); } })) {
     globalThis.GZ_SITE_ULTRA?.sheets?.splice(0).forEach((l) => l.remove());
-    if (window.top === window) try { chrome.runtime.sendMessage(site).catch(() => {}); } catch { /* reloaded */ }
+    if (canHint) hint(false);
+    if (topFrame) try { chrome.runtime.sendMessage(site).catch(() => {}); } catch { /* reloaded */ }
     await new Promise((res) => { try { chrome.storage.onChanged.addListener(function on(c, area) {
       if (area === 'local' && yes(c[site]?.newValue)) { chrome.storage.onChanged.removeListener?.(on); res(); }
     }); } catch { /* reloaded: stays out */ } });
   }
-  if (site !== 'ultra') globalThis.GZ_SITE_ULTRA?.sheets?.forEach((l) => l.remove());
+  if (!ultra) globalThis.GZ_SITE_ULTRA?.sheets?.forEach((l) => l.remove());
   if (!site) return;
   // Glaze's toolbar icon for this tab, and the guard for its crossfades in this frame (background/background.js).
   if (!isPreview) try { chrome.runtime.sendMessage({ type: 'glaze:here' }).catch(() => {}); } catch { /* reloaded */ }
-  const ultra = site === 'ultra';
   const moodle = site === 'moodle';
 
   const C = GZ_COLOR;
@@ -60,12 +79,9 @@
   // Gradients mixed in OKLab keep their midpoints bright instead of going grey (Chrome 111, Firefox 127).
   const OKLAB = CSS.supports('background-image', 'linear-gradient(in oklab, red, blue)') ? 'oklab' : '';
   const calmMQ = matchMedia('(prefers-reduced-motion: reduce)');
-  let settings = GZ_DEFAULTS;
-  let settingsKnown = false;
   let links = [];
   let observer = null;
   let timer = 0;
-  let notUltra = false; // the page isn't the site its address says (Ultra or Canvas): stays off
   let darkTheme = true;
   let accentInk = null; // dark text Glaze itself puts on accent fills; the sweep leaves it alone
   let enhanced = {};
@@ -74,8 +90,8 @@
   // What only one site does: its part puts its own over these (the site's part, below). Moodle's: nothing.
   const no = () => {};
   const X = { record: () => Promise.resolve(), planner: no, tagCards: no, tagExtras: no, lift: no, gate: no, stop: no, renderProgress: no,
-    renderNew: no, renderCalc: no, openNew: no, paintCourses: no, tintOf: no, courseColor: no, paintNav: no, paintTabs: no, syncNav: no, nickOf: () => '', syncNames: no,
-    unname: no, holding: () => false, syncTodo: no, syncCardTasks: no, syncWidgets: no, syncRemind: no, syncSyl: no, syncInsights: no, fetch: null, ctx: {} };
+    renderNew: no, renderCalc: no, openNew: no, paintCourses: no, tintOf: no, courseColor: no, paintNav: no, reserveLayout: no, paintTabs: no, syncNav: no, nickOf: () => '', syncNames: no,
+    unname: no, holding: () => false, wave: no, syncTodo: no, syncCardTasks: no, syncWidgets: no, syncRemind: no, syncSyl: no, syncInsights: no, fetch: null, ctx: {} };
 
   const hasText = (e) => { for (const n of e.childNodes) if (n.nodeType === 3 && n.textContent.trim()) return true; return false; };
   // On Canvas, the whole document: put on a school's own host by background/background.js mid-load, the body can be
@@ -95,7 +111,6 @@
   }
 
   // Share startup reads, with changes applied before any waiting consumer runs. Later reads go to storage.
-  const topFrame = window.top === window;
   const FIRST = ['freshDefaults', 'courseSlots', 'seenCourses', ...solo ? ['mods'] : [], ...topFrame ? [`dueWeek:${location.origin}`] : [],
     ...ultra && topFrame ? [`seenCoursesAt ${location.origin}`, 'widgetLayout'] : [], ...ultra && solo ? ['seenGrades', 'seenContent'] : []];
   let first = null;
@@ -122,19 +137,13 @@
   };
 
   // ---- long tail -------------------------------------------------------------------------------
-  // Read everything first, write after: setting an attribute mid-loop invalidates layout and the
-  // next getBoundingClientRect would force a reflow, once per element.
-  // A full pass is O(elements) getComputedStyle calls, so only the first pass looks at everything;
-  // after that we only look at the subtrees the mutation observer reports. A pass reads at most MAX_FULL.
+  // Batch reads before writes to avoid forced layout. After the initial pass, scan only changed subtrees.
   const MAX_FULL = 20000;
   // Thin, wide images in course content are decorative dividers drawn for a white page; on a dark
   // theme they glow. Their size is only known once loaded.
   const isRule = (img) => img.naturalHeight > 0 && img.naturalHeight <= 40 && img.naturalWidth >= 8 * img.naturalHeight;
   const tagRule = (img) => { if (isRule(img)) img.setAttribute('data-gz-rule', ''); };
-  // Canvas: InstUI writes its brand blue (#2B7ABC, and darker shades) into its buttons, links and icons as a literal, so no
-  // variable reaches it. Cool blues on InstUI's own (css-hash) elements are tagged, and canvas.css paints them the accent;
-  // an instructor's blue text, which has no such class, is left as written. The fills, text and icons it sweeps are
-  // read here for that alone, so it runs on a light palette too.
+  // InstUI hard-codes its brand blue. On either palette, tag matching css-hash controls and icons for canvas.css.
   const instBlue = (c) => !!c && c.a >= 0.5 && c.b > c.g + 25 && c.g > c.r + 25;
   const tagBrand = (cs, tags) => {
     if (instBlue(C.parse(cs.backgroundColor))) tags.push('data-gz-brand-bg');
@@ -153,9 +162,13 @@
   // A field's text is its value, not a text node; on Canvas an InstUI field in a modal (a portal, outside #application) keeps its dark ink.
   const FIELD = /^(input|textarea|select)$/i;
   const SWEEP_TAGS = ['data-gz-light', 'data-gz-dark', 'data-gz-fixed-bottom', 'data-gz-vh', 'data-gz-brand-bg', 'data-gz-brand-fg', 'data-gz-lift'];
-  const sweepEls = (els) => {
+  const sweepEls = (els, deadline) => {
     // Read the site's current state, without our previous pass's overrides.
-    for (const e of els) { liftable.delete(e); for (const a of e.getAttributeNames()) if (SWEEP_TAGS.includes(a)) e.removeAttribute(a); }
+    const removed = [];
+    for (let i = 0; i < els.length; i++) for (const a of els[i].getAttributeNames()) if (SWEEP_TAGS.includes(a)) {
+      if (deadline !== undefined) removed.push([i, a, els[i].getAttribute(a)]);
+      els[i].removeAttribute(a);
+    }
     const pending = [];
     const canvasInk = !ultra && new Map();
     // A translucent colour as it shows over the palette's surface, or over the white page its author saw it on.
@@ -163,7 +176,11 @@
     const over = (c, base = ground) => c && base && { r: c.r * c.a + base.r * (1 - c.a), g: c.g * c.a + base.g * (1 - c.a), b: c.b * c.a + base.b * (1 - c.a), a: 1 };
     // canvas.css's highlight ink (#14181f) reads better there than the palette's.
     const darkReads = (c) => C.contrast('#14181f', C.hex(c)) > C.contrast(palette['--gz-ink'], C.hex(c));
-    for (const e of els) {
+    let i = 0;
+    for (; i < els.length; i++) {
+      if (i && deadline !== undefined && performance.now() >= deadline) break;
+      const e = els[i];
+      liftable.delete(e);
       if (e.tagName === 'IMG') {
         if (e.complete) tagRule(e);
         else e.addEventListener('load', () => tagRule(e), { once: true });
@@ -184,17 +201,14 @@
       const colors = instui ? sweepColors(e, cs) : cs;
       const tags = [];
       if (instui) tagBrand(colors, tags);
-      // Light paper and dark text only clash with a dark theme. On a light preset Ultra's white is
-      // already close to the surface, and repainting it would flatten the chips and badges on it.
+      // On light presets, preserve Ultra's white chips and badges.
       if (darkTheme) {
         const bg = C.parse(colors.backgroundColor);
         const fg = C.parse(colors.color);
         let fill = null, fillColor = null;
         if (!ultra && e.closest('.user_content')) {
-          // Keep an instructor's light coloured highlight, and only repair ink that cannot read on it. Light is as they saw
-          // it, on white; what shows of a translucent one is over the surface, where it may be too dark for the highlight
-          // ink. Their light gradient is a fill too, grey or not (the light tag can't repaint it), at its darkest stop; a
-          // picture's colours are unknown (no fillColor), so it keeps the ink they saw on it.
+          // Check authored highlights against white, then their actual surface. For gradients use the darkest
+          // stop. An image has unknown contrast and keeps the author's ink.
           for (let p = e; p; p = p.parentElement) {
             const fillStyle = p === e ? cs : getComputedStyle(p);
             const authored = p.style.backgroundColor && C.parse(fillStyle.backgroundColor);
@@ -241,37 +255,63 @@
         if (!ultra && tags.includes('data-gz-dark') && !canvasInk.has(e)) canvasInk.set(e, '');
       }
       const r = e.getBoundingClientRect();
-      // Fixed to the bottom of the VIEWPORT (Ultra's action bars, the help button): outside the
-      // shrunk layout, so it would sit over the footer. Lift it by the footer height.
+      // Fixed viewport controls must clear the footer.
       if (cs.position === 'fixed' && r.bottom >= innerHeight - 1) tags.push('data-gz-fixed-bottom');
       // Sized with 100vh (Ultra's route containers): the shrunk wrappers can't reach it, so clamp.
       if (Math.abs(r.height - innerHeight) <= 1) tags.push('data-gz-vh');
       if (tags.length) pending.push([e, tags]);
     }
+    // A partial batch keeps its unread elements painted until their turn.
+    if (i < els.length) for (const [j, a, value] of removed) if (j >= i) els[j].setAttribute(a, value);
     for (const [e, tags] of pending) for (const a of tags) e.setAttribute(a, (!ultra && a === 'data-gz-dark' && canvasInk.get(e)) || '');
+    return i;
   };
   // Instructor colours met by the sweep: a new dark palette re-checks only these. Lifted under text's 4.5:1.
   const LIFT = 4.5, liftable = new Map();
   const relift = () => { for (const [e, c] of liftable) if (!e.isConnected) liftable.delete(e); else e.toggleAttribute('data-gz-lift', C.contrast(c, palette['--gz-surface']) < LIFT); };
-  // A bigger page (a long discussion) goes MAX_FULL at a time in document order, a pass's throttle apart. A newer full
-  // pass, Glaze turned off, or a course tab's frame hidden (its reveal sweeps it all) ends the rest.
-  let fullRun = 0;
-  const sweepAll = (all = [...document.body.querySelectorAll('*')], run = ++fullRun) => {
-    sweepEls(all.slice(0, MAX_FULL));
-    if (all.length > MAX_FULL) setTimeout(() => { if (run !== fullRun || !observer) return; if (hid()) full = true; else sweepAll(all.slice(MAX_FULL), run); }, 150);
+  // A new full sweep replaces the queue. Full-page chunks keep their 150 ms cadence.
+  const sweepAll = () => {
+    if (document.hidden || hid()) { full = true; return; }
+    clearTimeout(tailTimer); tailTimer = 0;
+    tail = [...document.body.querySelectorAll('*')]; tailAt = 0; fullEnd = tail.length;
+    sweepChunk();
+  };
+  const SLICE_MS = 16;
+  let tail = [], tailAt = 0, tailTimer = 0, fullEnd = 0;
+  const sweepSlice = (els, at = 0) => {
+    const deadline = performance.now() + SLICE_MS, cap = Math.min(els.length, at + MAX_FULL);
+    while (at < cap) {
+      at += sweepEls(els.slice(at, Math.min(at + 256, cap)), deadline);
+      if (performance.now() >= deadline) break;
+    }
+    return at;
+  };
+  const tailLater = () => { if (!tailTimer && tailAt < tail.length) tailTimer = setTimeout(sweepTail, tailAt < fullEnd ? 150 : 0); };
+  const sweepTail = () => {
+    tailTimer = 0;
+    if (!observer || hid()) { tail = []; fullEnd = tailAt = 0; if (observer) full = true; return; }
+    if (!document.hidden) sweepChunk();
+  };
+  const sweepChunk = () => {
+    const start = tailAt;
+    if (tailAt < fullEnd) {
+      const end = Math.min(tailAt + MAX_FULL, fullEnd);
+      sweepEls(tail.slice(tailAt, end));
+      tailAt = end;
+    } else tailAt = sweepSlice(tail, tailAt);
+    if (tailAt * 2 >= tail.length) {
+      tail = tail.slice(tailAt); fullEnd = Math.max(0, fullEnd - tailAt); tailAt = 0;
+    } else tail.fill(null, start, tailAt);
+    tailLater();
   };
   const sweepRoots = (roots, alone = []) => {
-    const els = alone.slice(0, MAX_FULL);
+    const pending = tailAt < tail.length;
+    for (const e of alone) tail.push(e);
     for (const r of roots) {
-      if (els.length >= MAX_FULL) break;
-      els.push(r);
-      for (const d of r.querySelectorAll('*')) {
-        if (els.length >= MAX_FULL) break;
-        els.push(d);
-      }
-      if (els.length >= MAX_FULL) break;
+      tail.push(r);
+      for (const d of r.querySelectorAll('*')) tail.push(d);
     }
-    sweepEls(els);
+    if (!pending && tail.length) sweepChunk();
   };
   // A root inside another dirty root is already covered by that root's subtree.
   const outermost = (set) => [...set].filter((r) => {
@@ -404,28 +444,36 @@
   // What only some pages need isn't in the first content script: it runs in this frame the first time it's needed,
   // put there by background/background.js ('glaze:load', its LOADABLE list). The options preview has it as <script> tags.
   // `ready` says whether what the file defines is here: before asking (the preview), and after the worker says it ran.
-  // One worker request per feature group, in order, skipping verified files. Failures retry after 1 s, 2 s, 4 s… 30 s
-  // (about four minutes), then recover the page; permanent refusals are cleared after a minute.
+  // One worker request per feature group, in order, skipping verified files and waiting for those on their way. Failures
+  // retry after 1 s, 2 s, 4 s… 30 s (about four minutes), then recover the page; permanent refusals are cleared after a minute.
   // docId names this document to the worker where the browser can't (no sender.documentId): it checks the frame still
   // holds this document before injecting.
   const docId = crypto.randomUUID();
   globalThis.__gzDoc = docId;
   const loading = new Map(); // file, or a group's files joined by spaces -> promise
   const need = (group, ready, retry = true, n = 0) => {
-    const file = [].concat(group).join(' ');
+    const files = [].concat(group), file = files.join(' ');
     if (n || !loading.has(file)) {
-      const p = ready() ? Promise.resolve() : isPreview ? Promise.reject(new Error('not in the preview'))
+      const p = (!n || files.length === 1) && ready() ? Promise.resolve() : isPreview ? Promise.reject(new Error('not in the preview'))
         : Promise.resolve().then(() => {
           if (!chrome.runtime?.id) throw new Error('reloaded');
-          const files = [].concat(group), ask = files.length > 1 ? files.filter((f, i) => i === files.length - 1 || !ran.has(f)) : files;
-          return Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:load', files: ask, doc: docId })).then((r) => {
+          const ask = files.filter((f, i) => n || i === files.length - 1 || !ran.has(f));
+          const others = ask.map((f) => flying.get(f)).filter(Boolean), send = ask.filter((f) => !flying.has(f));
+          const sent = send.length ? Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:load', files: send, doc: docId, ...n && { again: true } })).then((r) => {
             if (!r?.ok) throw new Error(r?.error || 'not loaded');
+          }) : null;
+          if (sent) {
+            for (const f of send) flying.set(f, sent);
+            const landed = () => { for (const f of send) if (flying.get(f) === sent) flying.delete(f); };
+            sent.then(landed, landed);
+          }
+          return Promise.all([sent, ...others]).then(() => {
             if (!ready()) throw new Error('ran, but not ready');
             for (const f of ask) ran.add(f);
           });
         });
       if (retry) p.then(() => { if (n) recover(); }, (e) => {
-        const again = n < 11 && !/^(not loadable|sender|not in the preview)$/.test(e.message);
+        const again = n < 11 && !/^(not loadable|sender|not in the preview)$/.test(e?.message ?? e);
         if (chrome.runtime?.id) setTimeout(() => { if (loading.get(file) === p) { if (again) need(group, ready, true, n + 1).catch(() => {}); else loading.delete(file); } }, again ? Math.min(1000 << n, 30000) : 60000);
       });
       loading.set(file, p);
@@ -433,6 +481,7 @@
     return loading.get(file);
   };
   const ran = new Set(); // files the worker said ran in this document (need's groups)
+  const flying = new Map(); // file -> the request carrying it, until its answer
   // Moodle's extras, on first use: its data read (courses/moodle.js), then asked of the page's own Moodle.
   const moodleIn = () => need('courses/moodle.js', () => globalThis.GZ_MOODLE).then(() => need('courses/page/moodle.js', () => globalThis.GZ_MOODLE_PAGE)).then(() => GZ_MOODLE_PAGE);
   // Load the page's catalogue once. Text extras wait for it; the theme doesn't. A failure keeps English for this page.
@@ -498,8 +547,8 @@
   let dirty = new Set();
   let touched = new Set(); // elements with only a class or style change since the last pass
   let reshaped = false; // nodes added or removed, or a review circle changed, since the last pass
-  let passPath = ''; // location.pathname at the last pass
-  let full = false;
+  let passPath = '';
+  let full = false, deferred = false;
   const hid = () => tabFrame && html.hasAttribute('data-gz-ctab-framed');
   // The Look's LMS rules (looks/page/rules.js), once it has any: each pass puts them back on what the page redrew.
   const syncRules = () => { if (globalThis.GZ_RULES) GZ_RULES.sync(); else if (GZ_CTX.parts()?.rules?.length) need('looks/page/rules.js', () => globalThis.GZ_RULES).then(() => GZ_RULES.sync(), () => {}); };
@@ -508,20 +557,25 @@
   const routes = () => need('content/routes.js', () => globalThis.GZ_ROUTES).then(() => GZ_ROUTES.sync(), no);
   const flush = () => {
     timer = 0;
-    // A hidden tab draws nothing anyone sees: one full pass when it is shown (visibilitychange, below).
-    if (hid() || document.hidden) { dirty.clear(); touched.clear(); full = true; return; }
+    // Covered frames rebuild on reveal. Background tabs retain pending work.
+    if (hid()) { dirty.clear(); touched.clear(); full = true; return; }
+    if (document.hidden) { deferred = true; return; }
+    deferred = false;
     const roots = full ? [] : outermost(dirty), alone = full ? [] : attributeRoots(touched, dirty);
     dirty.clear();
     touched.clear();
     const said = words();
     const all = full || (said && wordsLate);
-    // Syncs that add or drop Glaze's parts by what a page holds: nothing added or removed on the same page, nothing new.
-    const routed = all || reshaped || location.pathname !== passPath;
+    // Remount parts when their route or native content changes.
+    const path = location.pathname + location.search;
+    const moved = path !== passPath;
+    const routed = all || reshaped || moved;
     reshaped = false;
-    passPath = location.pathname;
+    if (moved) X.reserveLayout();
+    passPath = path;
     if (full) { full = false; if (ultra) X.gate(document.body); sweepAll(); } else sweepRoots(roots, alone);
     if (said) { tagExtras(all ? [document.body] : [...roots, ...alone]); wordsLate = false; } else wordsLate = true;
-    // Every site runs the same list; what a site doesn't do is a default that does nothing (X).
+    // Unused site hooks default to no-ops.
     if (tip && ultraTipShown()) hideTip();
     X.paintCourses();
     if (tintKey() !== tinted || lookHere() !== looked || surfaceCourse() !== html.style.getPropertyValue('--gz-surface-course')) applySettings();
@@ -551,6 +605,9 @@
   const schedule = (records) => {
     // Cut off by a reload of Glaze: stop watching, and every GZ_CTX.on() feature stops too.
     if (!chrome.runtime?.id) { observer?.disconnect(); observer = null; return; }
+    if (!ultra && liftable.size && records.some((r) => r.type === 'childList' && Array.prototype.some.call(r.removedNodes || [], (n) => n.nodeType === 1))) {
+      for (const e of liftable.keys()) if (!e.isConnected || (e.ownerDocument && e.ownerDocument !== document)) liftable.delete(e);
+    }
     // A course tab's hidden frame: no sweep until it is shown (GZ_CTX scene), then one full pass.
     if (hid()) { dirty.clear(); touched.clear(); full = true; return; }
     // Keep native-parent removals for remount/teardown; ignore owned UI internals.
@@ -563,16 +620,21 @@
         if (r.oldValue !== 'true' && r.target.getAttribute('aria-checked') === 'true' && Date.now() <= (reviewing.get(r.target) || 0)) { reviewing.delete(r.target); celebrate(r.target); }
         // A circle that changes changes its item's due-date chip.
         const item = r.target.closest('.content-list-item');
-        if (item) dirty.add(item);
-        reshaped = true;
+        if (item) { dirty.add(item); reshaped = true; }
         continue;
       }
       if (r.type === 'attributes') { touched.add(r.target); continue; }
-      reshaped = true;
-      for (const n of r.addedNodes) {
+      const ripple = r.target.classList?.contains('MuiTouchRipple-root');
+      let textChanged = false;
+      for (const nodes of [r.addedNodes, r.removedNodes]) for (const n of nodes || []) {
+        if (n.nodeType === 3) textChanged = true;
         if (n.nodeType !== 1) continue;
-        dirty.add(n);
-        added.push(n);
+        if (nodes === r.addedNodes) { dirty.add(n); added.push(n); }
+        if (!ripple && !(n.isConnected && n.matches?.(OWN))) reshaped = true;
+      }
+      if (textChanged && !ripple && !r.target.closest?.(OWN)) {
+        touched.add(r.target);
+        if (r.target.closest?.(TEXT_PARTS)) reshaped = true;
       }
     }
     if (ultra && added.length) X.gate(added); // native additions may need first-paint nav discovery
@@ -580,6 +642,9 @@
     if (dirty.size + touched.size > 500) { dirty.clear(); touched.clear(); full = true; }
     if (!timer) timer = setTimeout(flush, 150);
   };
+  // Course names and activity status also depend on native text.
+  const OWN = '[id^="gz-"], [class^="gz-"], [class*=" gz-"]';
+  const TEXT_PARTS = 'article[id^="course-list-course-"], bb-recent-courses-view, .base-grades-course-tile, course-page-header, [class*="readcrumb"], .stream-item-container, .ic-DashboardCard';
   const startSweep = () => {
     if (observer) return;
     if (ultra) X.gate(document.body); // what Ultra drew before the observer
@@ -605,9 +670,11 @@
     observer = null;
     clearTimeout(timer);
     timer = 0;
+    clearTimeout(tailTimer);
+    tailTimer = 0; tail = []; fullEnd = tailAt = 0;
     dirty.clear();
     touched.clear();
-    full = false;
+    full = deferred = false;
     X.stop();
     globalThis.GZ_MOODLE_PAGE?.paint();
     clearTags(ultra ? TAGS : [...TAGS, 'data-gz-course-color']);
@@ -615,8 +682,12 @@
     if (!ultra) for (const e of document.querySelectorAll('[style*="--gz-course-raw"]')) { e.style.removeProperty('--gz-course-raw'); if (!e.style.length) e.removeAttribute('style'); } // Canvas's course colors
   };
 
-  // The pass a hidden tab put off (flush), as it is shown.
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && observer && full && !timer && !hid()) timer = setTimeout(flush); });
+  // What a hidden tab put off, as it is shown.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden || !observer || hid()) return;
+    if ((deferred || full) && !timer) timer = setTimeout(flush);
+    tailLater();
+  });
 
   // ---- hover fills ------------------------------------------------------------------------------
   // Ultra hard-codes some hover and focus fills (#fff, #f0f0f0, #e5e5e5) that exist only while
@@ -1250,7 +1321,7 @@
   // the slot is remembered per course id, on this device. flush() re-checks on every page change.
   const courseSlots = {};
   let courseList = {};
-  const surfaceCourse = () => chrome.runtime?.id ? GZ_COURSE_COLOR(settings, courseList, ultra ? courseId() : canvasCourseKey()) : '';
+  const surfaceCourse = () => chrome.runtime?.id && worn.look.surfaceTintSource === 'course' ? GZ_COURSE_COLOR(settings, courseList, ultra ? courseId() : canvasCourseKey()) : '';
   let cc = []; // worked out once per list and picks
   const courseColors = () => { const p = settings.courses.colors; if (cc[0] !== courseList || cc[1] !== p) cc = [courseList, p, GZ_COURSE_COLORS(courseList, p)]; return cc[2]; };
   // Ultra: a slot's own course's pick, by slot.
@@ -1509,8 +1580,7 @@
     armFlip();
     coursesSig = courseSig();
   };
-  // A new course list (another tab's, or this one's ten-minute read) changes the palette only where this page's course
-  // color, tint or a slot's own pick moves; otherwise what names or colors courses is redrawn, and a pass runs the rest.
+  // Repaint the palette only when the course surface, page tint or a picked slot changes.
   let coursesSig = '';
   const courseSig = () => JSON.stringify([surfaceCourse(), tintOf(), ultra && ownPicks()]);
   const coursesIn = () => {
@@ -1538,6 +1608,17 @@
     vars.clear();
     attrs.clear();
   };
+  // A sweep run before Glaze's sheets were in read the page without them: one full pass once the last is in.
+  let sheetTimer = 0;
+  const sheetIn = (l) => {
+    l.gzSheetSettled = true;
+    if (!observer || !links.includes(l)) return;
+    clearTimeout(sheetTimer);
+    const batch = links;
+    const repaint = () => { if (observer && links === batch) { full = true; if (!timer) timer = setTimeout(flush, 150); } };
+    if (links.every((x) => x.gzSheetSettled)) repaint();
+    else sheetTimer = setTimeout(repaint, 1000); // one stalled sheet mustn't hold back the others
+  };
   // Ultra's early sheets enable() hasn't taken: off, they'd style the page with no palette.
   const early = () => globalThis.GZ_SITE_ULTRA?.sheets?.splice(0).forEach((l) => l.remove());
 
@@ -1546,17 +1627,14 @@
     if (!links.length) {
       links = SHEETS.map((f) => {
         const l = (ultra && globalThis.GZ_SITE_ULTRA?.sheets?.shift()) || document.createElement('link');
-        // The tint reads the course color theme.css resolves: none before it loads. A sweep already run read the page
-        // without this sheet (Canvas's ink on a quiz label it fills): one full pass again.
-        l.addEventListener('load', () => { if (tintKey() !== tinted) reapply(); if (observer) { full = true; if (!timer) timer = setTimeout(flush, 150); } }, { once: true });
+        // Reapply a newly resolved tint, and coalesce sweeps across the batch.
+        l.addEventListener('load', () => { if (tintKey() !== tinted) reapply(); sheetIn(l); }, { once: true });
+        l.addEventListener('error', () => sheetIn(l), { once: true });
         // Moving/reassigning an early Ultra sheet restarts its load and can release its render blocker.
         if (!l.isConnected) {
           l.rel = 'stylesheet';
           l.href = chrome.runtime.getURL(f);
-          // Hold the first paint until the sheets are in. A script-inserted sheet does not block rendering
-          // on its own, so a page's first paint was Canvas's own, white. Chrome 105+, Safari 18.2+; ignored
-          // elsewhere, and only counts while the document has no body (as here, at document_start). A sheet that
-          // fails lets go at once; one that never answers would hold the page forever, so it lets go after 1 s.
+          // Hold first paint for the theme. Release a stalled render blocker after one second.
           if (!document.body) {
             l.setAttribute('blocking', 'render');
             setTimeout(() => l.removeAttribute('blocking'), 1000);
@@ -1569,7 +1647,12 @@
     applySettings();
     onBody(async () => {
       if (!links.length) return;
-      if (!(ultra ? isUltra() : isCanvas())) { disable(); notUltra = true; return; }
+      if (!(ultra ? isUltra() : isCanvas())) {
+        notUltra = true;
+        if (canHint && topFrame) hint(false);
+        disable();
+        return;
+      }
       // The sweep fetches, records and registers the site: not on defaults.
       await ready;
       // The site's part still on its way: the theme is on already, and so is the background (its answer may never come); the
@@ -1625,31 +1708,32 @@
   // New palettes and Looks crossfade in (core/motion.js, where loaded).
   const swap = (f) => (globalThis.GZ_MOTION?.swap || ((g) => g()))(f);
 
-  // ---- the site's own part -------------------------------------------------------------------------
-  // content-ultra.js or content-canvas.js is given what it needs from here (I; live state through getters), and puts
-  // its own over X. A page that hasn't it (its host was registered for Moodle) asks for it, and the theme doesn't wait:
-  // only the sweep and the extras do (enable). Without it, the theme stays on.
+  // First paint and its hint can precede the site's part. The sweep waits for it.
   const I = { C, html, isPreview, solo, tabFrame, need, t, locale, api, capi, canvasCourseKey, canvasCourseId, courseId, celebrate, markDue, drawProgress, cardBadge, KIND,
     cardsInView, inView, tagCards, tagExtras, courseSlots, courseColors, varText, CARD, dueLabelled, setVar, setAttr, stored,
     setCourseList: (all) => { courseList = all; X.paintCourses(); syncCourseMenu(); reapply(); },
     get settings() { return settings; }, get ready() { return ready; }, get observer() { return observer; }, get links() { return links; }, get timer() { return timer; },
     get courseList() { return courseList; }, get worn() { return worn; } };
   const part = { ultra: 'GZ_SITE_ULTRA', canvas: 'GZ_SITE_CANVAS' }[site];
+  const wave = () => { if (settingsKnown && !isPreview && links.length && on(settings)) X.wave(); };
   let took = false;
-  const takePart = () => { if (!took && part && globalThis[part]) { took = true; Object.assign(X, globalThis[part](I)); siteFetch = X.fetch; } };
+  const takePart = () => { if (!took && part && globalThis[part]) { took = true; Object.assign(X, globalThis[part](I)); siteFetch = X.fetch; wave(); } };
   const partIn = part && !globalThis[part] && need(`content/content-${site}.js`, () => globalThis[part]).then(() => { takePart(); reapply(); }, () => {});
   if (!partIn) takePart();
   // Moodle: first paint and lazy navigation.
   if (moodle) {
-    X.paintNav = () => {
+    X.reserveLayout = X.paintNav = () => {
       if (window.top !== window) return;
       const b = settings.navbar, course = /\bcourse-(?!1\b)\d+\b/.test(document.body?.className || '') || /\/course\/(view|section)\.php$/.test(location.pathname), c = course ? b.course : 'same';
       const place = c === 'same' ? b.place : c === 'icons' ? 'rail' : c === 'hide' ? 'none' : 'top';
       if (!globalThis.GZ_NAVBAR_UI?.live()) setAttr('data-gz-navbar', b.on && `${place}${place === 'rail' ? ` ${c === 'icons' ? 'icons' : b.rail}` : ''} ${b.style}${place !== 'none' && course && b.cmenu && document.querySelector('.secondary-navigation a[href]:not([href^="#"])') ? ' menu' : ''}`);
     };
+    // The bar and its Moodle adapter, in one load.
+    const navbarIn = () => need(['navigation/page/navbar-moodle.js', 'navigation/page/navbar.js'], () => globalThis.GZ_NAVBAR_MOODLE && globalThis.GZ_NAVBAR_UI);
+    X.wave = () => { if (window.top === window && settings.navbar.on) navbarIn().catch(no); };
     X.syncNav = () => {
       if (window.top !== window) return;
-      if (globalThis.GZ_NAVBAR_UI || (links.length && settings.navbar.on)) need('navigation/page/navbar-moodle.js', () => globalThis.GZ_NAVBAR_MOODLE).then(() => need('navigation/page/navbar.js', () => globalThis.GZ_NAVBAR_UI)).then(() => GZ_NAVBAR_UI.sync(), no);
+      if (globalThis.GZ_NAVBAR_UI || (links.length && settings.navbar.on)) navbarIn().then(() => GZ_NAVBAR_UI.sync(), no);
       if (globalThis.GZ_NAV_UI) GZ_NAV_UI.sync();
       else if (links.length && !settings.navbar.on && GZ_CTX.parts()?.nav) need('navigation/page/nav.js', () => globalThis.GZ_NAV_UI).then(() => GZ_NAV_UI.sync(), no);
     };
@@ -1717,15 +1801,15 @@
   try { const kept = sessionStorage.getItem(KEPT); if (kept) settings = GZ_SANITIZE(JSON.parse(kept)); } catch { /* none */ }
   // Keep quizzes light: no Glaze on a quiz being taken or a tool's page (New Quizzes; seen once the body is in).
   const on = (s) => s.enabled && (ultra || !s.enhance.quizLight || !(/\/quizzes\/\d+\/(take|history)(\/|$)|\/external_tools\//.test(location.pathname) || document.getElementById('tool_content')));
-  // Theme on before storage answers: most people leave it on, and this way the first paint is
-  // already themed. If it turns out to be off, it comes straight back off.
   const ready = load().then((s) => {
+    if (canHint) hint(s.enabled);
     settingsKnown = true;
     settings = s;
     tidyDrafts();
     if (!on(s)) disable();
     else if (links.length) applySettings();
     else enable();
+    wave();
   });
   if (on(settings)) enable();
   else early();
@@ -1789,6 +1873,7 @@
     if (isPreview || !(area === 'local' && (changes.freshDefaults || changes.lookCatalog)) && (area !== 'sync' || !Object.keys(changes).some((k) => SETTING_KEYS.includes(k) || k in GZ_SPEC))) return;
     const looksBefore = JSON.stringify(looks);
     load(changes, area).then((s) => {
+      if (canHint) hint(s.enabled);
       const was = settings.enabled && links.length > 0;
       // A write that leaves the settings as they were (this tab's own save, coming back) repaints nothing.
       const same = settingsKnown && JSON.stringify(s) === JSON.stringify(settings) && JSON.stringify(looks) === looksBefore;
