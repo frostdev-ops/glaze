@@ -72,7 +72,7 @@ const page = ({ site, preload, answer, raw = {}, local: own = {}, pathname }) =>
     navigator: { language: 'en' }, Element: El, HTMLElement: El, SVGElement: class {}, Node: El, NodeFilter: { SHOW_TEXT: 4 },
     getComputedStyle: () => ({ getPropertyValue: () => '', color: '', backgroundColor: '' }), CSS: { supports: () => false },
     matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {},
-    MutationObserver: class { constructor(f) { this.f = f; } observe(target) { if (target === body) swept.push(target); } disconnect() {} takeRecords() { return []; } },
+    MutationObserver: class { constructor(f) { this.f = f; } observe(target) { if (target === body) swept.push(this.f); } disconnect() {} takeRecords() { return []; } },
     IntersectionObserver: class { observe() {} unobserve() {} disconnect() {} },
     addEventListener() {}, removeEventListener() {}, postMessage() {}, open() {},
     // Timers are left unrun: the boot is what is checked, not the throttled passes after it.
@@ -251,4 +251,23 @@ test('canvas: a course\'s color is on <html> only while the Look tints by the co
   await settle();
   assert.equal(tinted.html.style.getPropertyValue('--gz-surface-course-weight'), '100%');
   assert.equal(tinted.html.style.getPropertyValue('--gz-surface-course'), '#2e86de');
+}));
+
+test('Ultra reserves the course navbar layout on navigation while the renderer is loading', () => noUnhandled(async () => {
+  const p = page({ site: 'ultra', preload: true, pathname: '/ultra/course',
+    raw: { navbar: { on: true, place: 'rail', course: 'hide' } },
+    local: { seenCourses: { _7_1: { name: 'Biology', color: '#2e86de' } } } });
+  await settle();
+  assert.match(p.html.getAttribute('data-gz-navbar'), /^rail /);
+  const navigate = (pathname) => {
+    let pass;
+    p.c.setTimeout = (fn, delay) => { if (delay === 150) pass = fn; return 1; };
+    p.c.location.pathname = pathname;
+    p.swept[0]([{ type: 'childList', target: p.c.document.body, addedNodes: [], removedNodes: [] }]);
+    pass();
+  };
+  navigate('/ultra/courses/_7_1/outline');
+  assert.match(p.html.getAttribute('data-gz-navbar'), /^none /);
+  navigate('/ultra/course');
+  assert.match(p.html.getAttribute('data-gz-navbar'), /^rail /);
 }));
