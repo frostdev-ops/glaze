@@ -101,6 +101,28 @@ test('a lifted frame that goes takes its hold with it', async () => {
   assert.ok(!box.root.hasAttribute('data-gz-writer'));
 });
 
+test('leaving Focus while Submit is open keeps the sheet over the footer', async () => {
+  const { c, frame } = await paper(), was = frame.style.cssText;
+  c.emit({ type: 'focus-mode', on: true });
+  c.emit({ type: 'lift', on: true });
+  c.emit({ type: 'focus-mode', on: false });
+  assert.match(frame.style.cssText, /position:\s*fixed/);
+  c.emit({ type: 'lift', on: false });
+  assert.equal(frame.style.cssText, was);
+});
+
+test('Focus entered during a sheet restores the in-flow paper after both close', async () => {
+  const { c, frame } = await paper(), was = frame.style.cssText;
+  c.emit({ type: 'lift', on: true });
+  const hold = frame.previousElementSibling;
+  c.emit({ type: 'focus-mode', on: true });
+  c.emit({ type: 'lift', on: false });
+  assert.match(frame.style.cssText, /position:\s*fixed/);
+  c.emit({ type: 'focus-mode', on: false });
+  assert.equal(frame.style.cssText, was);
+  assert.ok(!hold.isConnected);
+});
+
 test('switching to compact with Submit open releases the window and honors the compact height', async () => {
   const { c, frame } = await paper();
   c.emit({ type: 'lift', on: true });
