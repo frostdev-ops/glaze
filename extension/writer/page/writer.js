@@ -209,6 +209,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     box.askBinding = null;
     if (activeCurrent?.box === box) activeCurrent = null;
     if (pinnedCurrent?.box === box) pinnedCurrent = null;
+    if (box.lifted) lift(box, false);
     if (box.focused) focusMode(box, false);
     clearTimeout(box.wait);
     box.unhello?.();
@@ -362,7 +363,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       } finally { if (on) { f.waiting = true; turnOn(box, f, Date.now()); } else endFlush(box, why); }
     }
     else if (m.type === 'view' || m.type === 'room') { if (box.mode === 'paper') { if (m.type === 'view') box.viewedOn = box.port; view(box, m); } }
-    else if (box.mode === 'paper' && box.full) { if (m.type === 'focus-mode') focusMode(box, m.on === true); else if (m.type === 'native') { drop(box); declined.add(box.editor); } }
+    else if (box.mode === 'paper' && box.full) { if (m.type === 'focus-mode') focusMode(box, m.on === true); else if (m.type === 'lift') lift(box, m.on === true); else if (m.type === 'native') { drop(box); declined.add(box.editor); } }
     else if (m.type === 'height' && Number.isFinite(m.px)) { box.px = Math.max(40, Math.min(20000, Math.round(m.px))); if (!paged(box) && !box.focused) box.frame.style.height = `${box.px}px`; }
     else if (m.type === 'change' && typeof m.html === 'string' && typeof m.text === 'string') {
       // A compact paper is in Writer's storage already: Ultra's editor takes its text, the draft backup nothing.
@@ -393,7 +394,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (m.type === 'room') box.room = m.on === true;
     else { box.full = m.full === true; if (Number.isFinite(m.px)) box.px = Math.max(40, Math.min(20000, Math.round(m.px))); }
     const f = box.frame;
-    if (!f || box.focused) return;
+    if (!f || box.focused || box.lifted) return;
     const top = f.getBoundingClientRect().top;
     if (paged(box) || box.px) f.style.height = paged(box) ? PAPER_HEIGHT : `${box.px}px`;
     if (switched && was && !box.full) scroller(f)?.scrollBy?.(0, m.to - m.from + f.getBoundingClientRect().top - top);
@@ -670,9 +671,30 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       box.focused = null;
     }
   };
+  // The submit sheet over a full paper: the frame takes the window, as in Focus (the sheet's own dim is the frame's), so the sheet
+  // stands in the middle of what the student sees, over Ultra's sticky footer, at any window height. A hold keeps the frame's
+  // place in the page, so nothing below it moves. In Focus the frame already fills the window and stays so.
+  const lift = (box, on) => {
+    const f = box.frame;
+    if (!on) {
+      if (!box.lifted) return;
+      if (f) f.style.cssText = box.lifted.style;
+      box.lifted.hold.remove();
+      box.lifted = null;
+      return;
+    }
+    if (!f?.isConnected || box.lifted || box.focused) return;
+    const hold = document.createElement('div');
+    hold.setAttribute('aria-hidden', 'true');
+    hold.style.cssText = `display:block;margin:-3px;height:${f.offsetHeight}px`;
+    f.before(hold);
+    box.lifted = { style: f.style.cssText, hold };
+    f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;z-index:2147483647';
+  };
   // The frame out and Ultra's editor back, as it was.
   const drop = (box) => {
     if (boxes.get(box.editor) !== box) return;
+    if (box.lifted) lift(box, false);
     if (box.focused) focusMode(box, false);
     remember(box);
     boxes.delete(box.editor);

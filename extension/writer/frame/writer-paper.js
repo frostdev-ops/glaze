@@ -2024,10 +2024,13 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // A sheet over the compact box (the import card, a file's submit sheet, Open from Documents) asks the page for a
     // paper's height while it is open.
     if (boxEl) {
-      let roomy = false;
+      let roomy = false, lifted = false;
       new MutationObserver(() => {
         const on = compact && !!document.querySelector('.gi-layer, .gs-layer, .gp-fromdocs-layer');
         if (on !== roomy) { roomy = on; host.say?.({ type: 'room', on }); }
+        // A full paper's submit sheet asks for the window (writer/page/writer.js lift), clear of Ultra's footer at any height.
+        const lift = !compact && !!document.querySelector('.gs-layer');
+        if (lift !== lifted) { lifted = lift; host.say?.({ type: 'lift', on: lift }); }
       }).observe(document.body, { childList: true });
     }
     await load();

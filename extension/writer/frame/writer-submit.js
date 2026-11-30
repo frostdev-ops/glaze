@@ -199,7 +199,8 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     const mine = sheet;
     layer.getBoundingClientRect();
     layer.setAttribute('data-open', '');
-    note.focus();
+    // Before the page has lifted the frame (writer/page/writer.js lift), a focus here would scroll the page to the field's old place.
+    note.focus({ preventScroll: true });
 
     // The file's size, once it's built (nothing leaves the frame until Submit); a brought file's pages, when it says.
     let built = null;

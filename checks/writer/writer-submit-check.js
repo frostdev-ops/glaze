@@ -23,7 +23,7 @@
 // screenshots compact-*.png at 1280 and 640. Clicks in the frame go through tap() (checks/mocks/frame-tap.js); waits are for a condition, and
 // what must not happen is watched for a moment (quiet). GETs only, synthetic.
 // The sheet in a live shell (?mode=live: the harness's window-high panel, its footer pinned over the body that scrolls by
-// Glaze's titleScroll rule): at 1440×1000 and 1280×720 Cancel and Submit are in the window and uncovered with no scroll.
+// Glaze's titleScroll rule): at 1440×1000, 1280×720 and a short 1100×560 (the sheet then scrolls inside) Cancel and Submit are in the window and uncovered with no scroll.
 // NODE_PATH=<playwright> nice -n 10 node checks/writer/writer-submit-check.js [evidence directory]
 // SUBMIT_ONLY=layout runs that section alone.
 // SUBMIT_SHOTS: where the screenshots go (default ~/Projects/glaze-plans/writer/mockups/build-submit); IMPORT_SHOTS, the
@@ -145,7 +145,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
     const saved = {};
     const center = async (p, sel) => { const b = await p.$eval(sel, (x) => { x.scrollIntoView({ block: 'center' }); const r = x.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); return b; };
 
-    // ---- the sheet over Ultra's footer: Cancel and Submit in the window, uncovered, with no scroll, at 1440×1000 and 1280×720
+    // ---- the sheet over Ultra's footer: Cancel and Submit in the window, uncovered, with no scroll, at 1440×1000, 1280×720 and 1100×560
     // What the student sees of the open sheet: each part's box in the window, and what is on top at its centre in the frame and in the page.
     const sheetView = async (el, fr) => {
       const inner = await fr.evaluate(() => {
@@ -173,14 +173,19 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
     };
     await worker.evaluate(async () => { const { enhance } = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...enhance, titleScroll: true } }); });
     const unmet = [], soft = (v, label) => { if (v) check(true, label); else { unmet.push(label); console.log(`FAIL ${label}`); } };
-    for (const [w, h] of [[1440, 1000], [1280, 720]]) {
+    for (const [w, h] of [[1440, 1000], [1280, 720], [1100, 560]]) {
       const { p: pg, el: fe, fr: fm } = await openAttempt('live', false, { width: w, height: h });
       const scrolled = () => pg.evaluate(() => [document.querySelector('[class*="makeStylesbaseBody-"]').scrollTop, scrollY].join());
       const slot = () => fe.evaluate((f) => { const r = f.getBoundingClientRect(); return [r.top, r.height]; });
       const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 1);
       check(await pg.evaluate(() => { const f = getComputedStyle(document.querySelector('[class*="makeStylesfooterWrapper-"]')); return f.position === 'sticky' && f.zIndex === '3'; }), `${w}×${h}: Ultra's footer is pinned over the body that scrolls (sticky, z-index 3)`);
+      // The frame's place once the page has settled around it (the paper's bar and the instructions above settle by a pixel or two).
+      let place = '', held = 0;
+      for (const end = Date.now() + 10000; held < 3 && Date.now() < end; await pause(100)) { const now = JSON.stringify(await slot()); held = now === place ? held + 1 : 0; place = now; }
       const was = { scroll: await scrolled(), slot: await slot() }, unmetBefore = unmet.length;
-      await tap(fm, '.gp-submit');
+      // A real click on Submit… focuses the frame, and at 720 high Chrome then scrolls the page 18px (before any sheet exists, as
+      // it did before the lift): opened by .click() so the scroll watched here is the sheet's.
+      await fm.evaluate(() => document.querySelector('.gp-submit').click());
       await sheetOpen(fm);
       await still(fm);
       const seen = await settledView(fe, fm);
@@ -192,12 +197,12 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
       if (unmet.length === unmetBefore) await tap(fm, '.gs-foot .gs-btn:not(.gs-primary)'); else await pg.keyboard.press('Escape');
       await until(() => fm.evaluate(() => !document.querySelector('.gs-layer')), 'Cancel closes the sheet');
       const back = await until(async () => near(await slot(), was.slot) && await fe.evaluate((f) => getComputedStyle(f).position !== 'fixed'), 'the frame is back where it was', 5000).then(() => true, () => false);
-      soft(back, `${w}×${h}: the frame is back where it was (${was.slot.map(Math.round)} → ${(await slot()).map(Math.round)})`);
+      soft(back, `${w}×${h}: the frame is back where it was (${was.slot.map((v) => v.toFixed(1))} → ${(await slot()).map((v) => v.toFixed(1))})`);
       soft(await scrolled() === was.scroll, `${w}×${h}: Cancel clicked where it stood closes the sheet and leaves the page where it was`);
       await pg.close();
     }
     await worker.evaluate(async () => { const { enhance } = await chrome.storage.sync.get('enhance'); await chrome.storage.sync.set({ enhance: { ...enhance, titleScroll: false } }); });
-    check(unmet.length === 0, `the sheet's actions are in sight at both sizes (${unmet.length} unmet)`);
+    check(unmet.length === 0, `the sheet's actions are in sight at every size (${unmet.length} unmet)`);
     if (process.env.SUBMIT_ONLY === 'layout') {
       check(errors.length === 0, `no page or frame errors (${errors.join('; ')})`);
       passed = true;
