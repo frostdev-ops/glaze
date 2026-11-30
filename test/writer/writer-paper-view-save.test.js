@@ -39,6 +39,39 @@ const flushCtx = ({ save, project, capped = false }) => {
 };
 const PROJECTED = { html: '<p>Last edit.</p>', text: 'Last edit.', delta: [{ insert: 'Last edit.\n' }] };
 
+for (const action of ['change', 'submit', 'save']) test(`compact: a failed ${action} sync does not suppress the next matching projection`, async () => {
+  const page = require('../helpers/writer-content.cjs')({ fixture: 'attempt', helper: 'fail',
+    pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  await page.start();
+  page.emit({ type: 'view', full: false });
+  const f = flushCtx({ save: async () => ({}), project: () => PROJECTED });
+  f.ctx.host.say = (message) => page.emit(message);
+  if (action === 'change') {
+    f.ctx.soon();
+    await new Promise(setImmediate);
+  } else {
+    const id = action === 'submit' ? 'assignment.attempt.authoring.footer.submit' : 'course.content.assessment.footer.buttons.saveAndClose';
+    const button = page.doc.querySelector(`[data-analytics-id="${id}"]`);
+    page.doc.dispatchEvent({ type: 'click', target: button, preventDefault() {}, stopImmediatePropagation() {} });
+    const { request } = page.ports[0].sent.at(-1);
+    await f.ctx.begin(request, action);
+    const resume = page.ports[0].sent.at(-1);
+    assert.equal(resume.reason, 'text');
+    f.ctx.end(request, resume.reason);
+  }
+  assert.equal(page.sets.length, 1);
+  assert.notEqual(page.native().editor.innerHTML, PROJECTED.html);
+  page.helper('ok');
+  // An edit to a paper-only attribute, or a return from full view, produces the same compact HTML.
+  f.ctx.soon();
+  await new Promise(setImmediate);
+  assert.equal(page.native().editor.innerHTML, PROJECTED.html);
+  assert.equal(page.clicks.length, 0);
+  f.ctx.soon();
+  await new Promise(setImmediate);
+  assert.equal(page.sets.length, 2, 'the verified copy needs no third native write');
+});
+
 test('a kind handoff stops a queued compact projection and a pending flush', async () => {
   const a = flushCtx({ save: async () => ({}), project: () => PROJECTED });
   a.ctx.soon();
