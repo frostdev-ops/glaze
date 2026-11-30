@@ -70,6 +70,18 @@ test('top-level memory controls work with AI off, without loading a model or fet
   assert.equal((await w.send(request('export'), editor())).ok, true);
 });
 
+test('a cold event page can manage local memories without the AI or agent runtime', async () => {
+  const { eventPage, BASE } = require('../fixtures/event-page.js');
+  const p = eventPage({ local: { ai: { memory: false } } });
+  const s = editor({ url: BASE + 'options.html', origin: BASE.slice(0, -1) });
+  assert.deepEqual({ ...await p.send(request('state'), s) }, { ok: true, enabled: false });
+  assert.equal((await p.send(request('list', { kind: 'memory' }), s)).ok, true);
+  assert.equal((await p.send(request('settings', { enabled: true }), s)).enabled, true);
+  p.fire('storage.onChanged', { ai: { oldValue: { memory: false }, newValue: { memory: true } } }, 'local');
+  await p.send({ type: 'fixture:drain' });
+  assert.deepEqual(p.appended.sort(), ['ai/memory-manager.js', 'ai/memory.js']);
+});
+
 test('embedded settings, wrong origins and caller-provided authority never grant global memory controls', async () => {
   const w = make();
   for (const sender of [editor({ frameId: 2 }), editor({ origin: 'https://evil.example' }), editor({ id: 'another-extension' }), editor({ url: `${EXT}/popup.html` })]) {
