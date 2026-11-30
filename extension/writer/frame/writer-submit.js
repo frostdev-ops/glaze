@@ -133,7 +133,8 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
   // The compact box sends text through Ultra's own Submit: the sheet there is a brought file's (writer-import.js), or the
   // documents attached from Documents alone (opts.attach: the first one picked).
   const open = async (api = P()?.current(), file = null, opts = {}) => {
-    if (!api || api.importing?.() || frame.mode() !== 'paper' || frame.kind() !== 'assignment' || (!file && api.compact?.() && !opts.attach)) return;
+    const compact = !!api?.compact?.();
+    if (!api || api.importing?.() || frame.mode() !== 'paper' || frame.kind() !== 'assignment' || (!file && compact && !opts.attach)) return;
     if (sheet) { if (opts.attach) sheet.addDoc?.(opts.attach); sheet.first.focus(); return; }
     const opening = ++openings;
     await P().need(['writer/writer-submit.js']);
@@ -141,10 +142,11 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     // which one this is (writer/writer-context-assignment.js), ten seconds at most.
     for (let i = 0; i < 50 && !api.context?.()?.assignment && opening === openings && P()?.current() === api; i++) await new Promise((r) => setTimeout(r, 200));
     if (sheet || opening !== openings || P()?.current() !== api || api.importing?.() || frame.mode() !== 'paper' || frame.kind() !== 'assignment') return;
+    if (!file && compact !== !!api.compact?.()) return;
     if (file) { const error = L().fileError(file); if (error) { api.notify?.(error); return; } }
     globalThis.GZ_WRITER_IMPORT?.close();
     // other: a kind's viewer (writer-kinds.js), its file the one built.
-    const kindId = api.kind?.() || 'paper', other = !file && kindId !== 'paper', only = !file && !!api.compact?.();
+    const kindId = api.kind?.() || 'paper', other = !file && kindId !== 'paper', only = !file && compact;
     const ctx = api.context() || {}, paper = api.paper() || {}, view = api.editor?.view || null;
     const docNow = () => view?.state.doc ?? null, formatNow = () => JSON.stringify(api.format?.() ?? null);
     const snapshot = { doc: docNow(), format: formatNow(), key: api.key(), title: ctx.assignment?.title || paper.title || '' };
