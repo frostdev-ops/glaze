@@ -730,6 +730,18 @@ test('a draft opened in the compact box writes nothing into Ultra\'s box until t
   assert.deepEqual(said.map((m) => m.type), ['change'], 'an edit goes in');
 });
 
+test('opening a paper preserves a blank draft exactly, including intentional lines, spaces and alignment', async () => {
+  for (const html of [EMPTY, EMPTY.repeat(3), '<p>&nbsp;</p>', '<p class="ql-align-right"><br></p>']) {
+    const local = memory(), said = [];
+    const f = await frame({ local, ss: session(), context: { recovery: RECOVERY, paper: PARTS },
+      extra: { compact: true }, html, views: true, said });
+    await f.mounted();
+    assert.equal(S.serialize(S.paper, f.view.state.doc), S.serialize(S.paper, S.parse(S.paper, html)), html);
+    assert.ok(f.view.state.doc.eq(S.paper.nodeFromJSON((await stored(local)).paper.doc)), html);
+    assert.deepEqual(said, [], html);
+  }
+});
+
 test('a draft\'s empty lines and links are the paper\'s, and go back into Ultra\'s box with the student\'s edit', async () => {
   const local = memory(), said = [];
   const f = await compactDraft(local, said);
