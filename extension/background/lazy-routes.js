@@ -104,7 +104,7 @@ var GZ_LAZY_ROUTES = (() => {
     'glaze:local': ['ai'], 'glaze:ai': ['ai'], 'glaze:mcp-writer': ['mcp-writer'], 'glaze:drive': ['google', 'drive', '@papers'], 'canvas-zip': [],
   };
   // alarms.onAlarm by name prefix; storage.onChanged by area and key.
-  const alarms = { 'gz-models:': ['model-updates', 'ai'], 'gz-rime:': ['@rime'] };
+  const alarms = { 'gz-models:': ['model-updates'], 'gz-rime:': ['@rime'] };
   const storage = [
     { area: 'local', keys: ['lookHistory', 'lookFavorites'], groups: ['media'] },
     { area: 'sync', keys: ['lookX', 'colors', 'preset', 'auto', 'look', 'bg', 'parts'], groups: ['media'] },

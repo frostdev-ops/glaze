@@ -3449,7 +3449,12 @@ const modelUpdatesEnv = () => ({ store: GZ_AI_STORE, settings: async () => GZ_AI
 // The alarm loads updates.js alone and stops there unless the store's mark says a Rime model is downloaded here.
 chrome.alarms?.onAlarm.addListener((a) => { if (SAFARI || !a?.name?.startsWith('gz-models:')) return;
   if (typeof GZ_AI_MODEL_UPDATES === 'undefined') importScripts('../ai/local/updates.js');
-  GZ_AI_MODEL_UPDATES.present().then((here) => { if (!here) return null; ai(); return GZ_AI_MODEL_UPDATES.alarm(modelUpdatesEnv(), a); }).catch(() => {});
+  GZ_AI_MODEL_UPDATES.present().then(async (here) => {
+    if (!here) return;
+    if (globalThis.GZ_LAZY?.gated) await GZ_LAZY.need('ai');
+    ai();
+    return GZ_AI_MODEL_UPDATES.alarm(modelUpdatesEnv(), a);
+  }).catch(() => {});
 });
 // Scheduling loads updates.js alone, never the whole harness, at every browser start.
 const modelUpdatesPlan = (startup) => () => { if (SAFARI) return; if (typeof GZ_AI_MODEL_UPDATES === 'undefined') importScripts('../ai/local/updates.js'); GZ_AI_MODEL_UPDATES.schedule({ alarms: chrome.alarms }, { startup }).catch(() => {}); };
