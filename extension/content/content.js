@@ -34,7 +34,7 @@
     document.addEventListener('DOMContentLoaded', look);
     look();
   });
-  // Gate the detected LMS even on an Ultra URL.
+  // Gate the LMS found in the head.
   const ultra = site === 'ultra';
   const yes = (list) => Array.isArray(list) && list.includes(ultra ? location.origin : `${location.origin}/*`);
   const known = GZ_BUILT_IN(site, location) || location.protocol === 'http:' && await chrome.runtime.sendMessage({ type: 'glaze:local', kind: site }).catch(() => false);
@@ -49,16 +49,18 @@
       else if (!GZ_ULTRA_HINT_FRESH(1)) localStorage.setItem(GZ_ULTRA_HINT, Date.now());
     } catch { /* refused */ }
   };
-  if (canHint) chrome.storage.onChanged.addListener((c, area) => {
-    if (area !== 'local' || !c.ultra) return;
-    canHint = yes(c.ultra.newValue);
-    if (!canHint || settingsKnown) hint(canHint && settings.enabled);
-  });
+  if (canHint) try {
+    chrome.storage.onChanged.addListener((c, area) => {
+      if (area !== 'local' || !c.ultra) return;
+      canHint = yes(c.ultra.newValue);
+      if (!canHint || settingsKnown) hint(canHint && settings.enabled);
+    });
+  } catch { canHint = false; hint(false); }
   if (site && !isPreview && !known
     && !await new Promise((res) => { try { chrome.storage.local.get(site, (r) => res(yes(r?.[site]))); } catch { res(false); } })) {
     globalThis.GZ_SITE_ULTRA?.sheets?.splice(0).forEach((l) => l.remove());
     if (canHint) hint(false);
-    if (window.top === window) try { chrome.runtime.sendMessage(site).catch(() => {}); } catch { /* reloaded */ }
+    if (topFrame) try { chrome.runtime.sendMessage(site).catch(() => {}); } catch { /* reloaded */ }
     await new Promise((res) => { try { chrome.storage.onChanged.addListener(function on(c, area) {
       if (area === 'local' && yes(c[site]?.newValue)) { chrome.storage.onChanged.removeListener?.(on); res(); }
     }); } catch { /* reloaded: stays out */ } });
@@ -1732,7 +1734,6 @@
   try { const kept = sessionStorage.getItem(KEPT); if (kept) settings = GZ_SANITIZE(JSON.parse(kept)); } catch { /* none */ }
   // Keep quizzes light: no Glaze on a quiz being taken or a tool's page (New Quizzes; seen once the body is in).
   const on = (s) => s.enabled && (ultra || !s.enhance.quizLight || !(/\/quizzes\/\d+\/(take|history)(\/|$)|\/external_tools\//.test(location.pathname) || document.getElementById('tool_content')));
-  // Confirm the first paint.
   const ready = load().then((s) => {
     if (canHint) hint(s.enabled);
     settingsKnown = true;
