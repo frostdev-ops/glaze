@@ -145,10 +145,12 @@ test('on the Mac: nice, the heavy lock, NODE_PATH and TZ, the evidence folder fo
   const c = check('looks/pointer-check.js');
   const cmd = A.commandFor(c, 'mac', CTX);
   assert.equal(cmd.command, 'nice');
-  assert.deepEqual(cmd.args, ['-n', '10', 'lockf', '-k', CTX.lock, 'env', `NODE_PATH=${CTX.nodePath}`, 'TZ=UTC', 'node', 'checks/looks/pointer-check.js', '/ev/pointer-check']);
+  assert.deepEqual(cmd.args.slice(0, 7), ['-n', '10', 'lockf', '-k', CTX.lock, 'sh', '-c']);
+  assert.match(cmd.args[7], /printf .*glaze-lock-held.*exec "\$@"/);
+  assert.deepEqual(cmd.args.slice(8), ['sh', 'env', `NODE_PATH=${CTX.nodePath}`, 'TZ=UTC', 'node', 'checks/looks/pointer-check.js', '/ev/pointer-check']);
   assert.equal(cmd.outDir, '/ev/pointer-check');
   const w = A.commandFor(check('x/w-check.js', { env: { FIREFOX: '/Applications/Firefox.app', SHOTS: '{out}' }, args: [] }), 'mac', CTX);
-  assert.deepEqual(w.args.slice(6, 11), [`NODE_PATH=${CTX.nodePath}`, 'TZ=UTC', 'FIREFOX=/Applications/Firefox.app', 'SHOTS=/ev/w-check', 'node']);
+  assert.deepEqual(w.args.slice(10, 15), [`NODE_PATH=${CTX.nodePath}`, 'TZ=UTC', 'FIREFOX=/Applications/Firefox.app', 'SHOTS=/ev/w-check', 'node']);
 });
 
 test('a module runs through the script that runs it; .py runs under python3, .mjs under node', () => {
@@ -262,10 +264,73 @@ test('a check still running after limit + grace is stopped (SIGTERM, then SIGKIL
   assert.ok(timers.every((h) => h.cleared || h.ms === 8000 || h.ms === 50), 'no other timer left running');
 });
 
+const MARK = 'glaze-lock-held';
+const timerLog = () => {
+  const timers = [];
+  return { timers, setTimeout: (fn, ms) => { const h = { fn, ms, cleared: false }; timers.push(h); return h; }, clearTimeout: (h) => { if (h) h.cleared = true; } };
+};
+// A child that stays alive until the test ends it.
+const manual = () => {
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), pid: 4900, kill() {} });
+  child.end = (code = 0) => { child.stdout.end(); child.stderr.end(); setImmediate(() => child.emit('close', code, null)); };
+  return child;
+};
+const pause = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+
+test('on the Mac the limit and the duration start when the lock is held, not at spawn', async (t) => {
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  const ft = timerLog(), child = manual();
+  const p = A.runAll([check('a/queued-check.js', { limit: 7 })], 'mac', opts(t, { spawn: () => child, timers: ft, graceMs: 1000 }));
+  await pause();
+  assert.ok(!ft.timers.some((h) => h.ms === 8000), 'no limit timer while the lock is awaited');
+  now = 1000 + 17 * 60 * 1000;
+  child.stdout.write(`${MARK}\nreal output\n`);
+  await pause();
+  assert.ok(ft.timers.find((h) => h.ms === 8000 && !h.cleared), 'the limit starts at the marker');
+  now += 2000;
+  child.end();
+  const r = (await p)[0];
+  assert.deepEqual([r.status, r.ms], ['pass', 2000]);
+  assert.deepEqual(r.tail, ['real output'], 'the marker is not in the tail');
+});
+
+test('on the Mac a check that never gets the lock is not timed out; an abort still ends it', async (t) => {
+  const ft = timerLog(), ac = new AbortController(), child = manual();
+  child.kill = () => child.end(143);
+  const p = A.runAll([check('a/queued-check.js', { limit: 1 })], 'mac', opts(t, { spawn: () => child, timers: ft, graceMs: 0, signal: ac.signal }));
+  await pause();
+  assert.ok(!ft.timers.some((h) => h.ms === 1000));
+  ac.abort();
+  assert.equal((await p)[0].status, 'skipped');
+});
+
+test('on the Mac a check that overruns its limit once it holds the lock is timed out', async (t) => {
+  const ft = timerLog(), child = manual(), killed = [];
+  child.kill = (s) => { killed.push(s); child.end(null); };
+  const p = A.runAll([check('a/slow-check.js', { limit: 7 })], 'mac', opts(t, { spawn: () => child, timers: ft, graceMs: 1000, kill: (c, s) => c.kill(s) }));
+  child.stdout.write(`${MARK}\n`);
+  await pause();
+  ft.timers.find((h) => h.ms === 8000 && !h.cleared).fn();
+  const r = (await p)[0];
+  assert.equal(r.status, 'timed out');
+  assert.deepEqual(killed, ['SIGTERM']);
+});
+
+test('on the runner the limit starts at spawn and output is passed through unchanged', async (t) => {
+  const ft = timerLog(), child = manual();
+  const p = A.runAll([check('a/r-check.js', { limit: 7 })], 'runner', opts(t, { spawn: () => child, timers: ft, graceMs: 1000 }));
+  assert.ok(ft.timers.some((h) => h.ms === 8000 && !h.cleared), 'timer set at spawn');
+  child.stdout.write(`${MARK}\n`);
+  await pause();
+  child.end();
+  assert.deepEqual((await p)[0].tail, [MARK]);
+});
+
 test('a child that ignores SIGTERM gets SIGKILL after killAfterMs', async (t) => {
   const timers = [], killed = [];
   const fakeTimers = { setTimeout: (fn, ms) => { const h = { fn, ms, cleared: false }; timers.push(h); return h; }, clearTimeout: (h) => { if (h) h.cleared = true; } };
-  const f = fake(() => ({ hang: true }));
+  const f = fake(() => ({ hang: true, out: `${MARK}\n` }));
   const o = opts(t, { spawn: f.spawn, timers: fakeTimers, graceMs: 0, killAfterMs: 50, kill: (c, s) => { killed.push(s); if (s === 'SIGKILL') c.kill(s); } });
   const p = A.runAll([check('a/stuck-check.js', { limit: 1 })], 'mac', o);
   await new Promise((r) => setTimeout(r, 20));
@@ -282,7 +347,7 @@ test('a child that has exited but whose pipes a grandchild holds open is settled
   const timers = [];
   const fakeTimers = { setTimeout: (fn, ms) => { const h = { fn, ms, cleared: false }; timers.push(h); return h; }, clearTimeout: (h) => { if (h) h.cleared = true; } };
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough(), kill() {} });
-  const spawn = () => { setImmediate(() => { child.stdout.write('done\n'); child.emit('exit', 0, null); }); return child; };
+  const spawn = () => { setImmediate(() => { child.stdout.write(`${MARK}\ndone\n`); child.emit('exit', 0, null); }); return child; };
   const p = A.runAll([check('a/held-check.js')], 'mac', opts(t, { spawn, timers: fakeTimers, exitWaitMs: 3000 }));
   await new Promise((r) => setTimeout(r, 20));
   const wait = timers.find((h) => h.ms === 3000 && !h.cleared);
