@@ -242,8 +242,8 @@ test('popup.html loads the site parser and the detector before popup.js, and has
   const html = read('popup.html');
   const at = (s) => html.indexOf(s);
   assert.ok(at('<script src="core/site.js"></script>') > 0 && at('<script src="content/detect.js"></script>') > 0);
-  assert.ok(at('<script src="core/site.js"></script>') < at('<script src="settings/popup.js"></script>'));
-  assert.ok(at('<script src="content/detect.js"></script>') < at('<script src="settings/popup.js"></script>'));
+  assert.ok(at('<script src="core/site.js"></script>') < at('data-then="settings/popup.js"'));
+  assert.ok(at('<script src="content/detect.js"></script>') < at('data-then="settings/popup.js"'));
   assert.match(html, /<header class="top">[\s\S]*?<\/header>\s*<button type="button" id="here" class="primary here" hidden><\/button>\s*<main class="tiles">/);
 });
 

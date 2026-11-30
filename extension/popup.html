@@ -76,6 +76,8 @@
   @media (hover: none) and (pointer: coarse) { body { width: auto; min-width: 360px; } .tile { padding: 12px 14px; } }
   @media (hover: none) { button.tile:hover { transform: none; } }
 </style>
+<script src="core/i18n.js"></script>
+<script src="core/i18n-boot.js"></script>
 </head>
 <body>
   <header class="top">
@@ -148,16 +150,10 @@
   <script src="looks/lookparts.js"></script>
   <script src="looks/history.js"></script>
   <script src="settings/news.js"></script>
-  <script src="i18n/de.js"></script>
-  <script src="i18n/es.js"></script>
-  <script src="i18n/fr.js"></script>
-  <script src="i18n/nl.js"></script>
-  <script src="i18n/pt-BR.js"></script>
-  <script src="core/i18n.js"></script>
   <script src="core/page.js"></script>
   <script src="core/ui.js"></script>
   <script src="core/site.js"></script>
   <script src="content/detect.js"></script>
-  <script src="settings/popup.js"></script>
+  <script src="core/i18n-boot.js" data-then="settings/popup.js"></script>
 </body>
 </html>

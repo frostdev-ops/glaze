@@ -12,6 +12,7 @@ const M = require('../../extension/mods/modbundle.js');
 
 const t = (k, vars = {}) => k.replace(/\{(\w+)\}/g, (s, n) => (n in vars ? String(vars[n]) : s));
 const read = (f) => fs.readFileSync(path.join(__dirname, '../../extension', f), 'utf8');
+const OPTIONS_TAG = '<script src="core/i18n-boot.js" data-then="settings/options.js planner/notes.js sharing/sessions-ui.js">'; // Settings' own script, run through the boot once its language catalogue is in (core/i18n-boot.js)
 const plain = (x) => JSON.parse(JSON.stringify(x));
 const state = (over = {}) => ({ name: 'Due Soon', author: 'Kai', tile: true, size: 'm', rail: false, why: {}, version: '1.0.0', blocks: [WE.blank('text', t), WE.blank('countdown', t)], ...over });
 
@@ -120,7 +121,7 @@ test('every id the builder looks up is on the page, once, and its scripts load b
   const used = new Set([...js.matchAll(/\$\('([\w-]+)'\)/g)].map((m) => m[1]).filter((id) => !id.includes('${')));
   assert.ok(used.size > 15);
   for (const id of used) assert.equal(html.split(`id="${id}"`).length - 1, 1, id);
-  const order = ['mods/modbundle.js', 'mods/modapi.js', 'planner/gradecalc.js', 'mods/modwidget.js', 'mods/modbroker.js', 'mods/page/modui.js', 'settings/editor-mods.js', 'settings/editor-widget.js', 'settings/options.js'].map((f) => html.indexOf(`<script src="${f}"></script>`));
+  const order = ['mods/modbundle.js', 'mods/modapi.js', 'planner/gradecalc.js', 'mods/modwidget.js', 'mods/modbroker.js', 'mods/page/modui.js', 'settings/editor-mods.js', 'settings/editor-widget.js', 'settings/options.js'].map((f) => html.indexOf(f === 'settings/options.js' ? OPTIONS_TAG : `<script src="${f}"></script>`));
   assert.ok(order.every((i) => i > 0) && order.every((i, k) => !k || i > order[k - 1]), String(order));
   assert.ok(html.includes('<a href="#mods/widget" data-editor-alias>Widget builder</a>') && html.includes('data-editor-section="mods/widget"'));
 });

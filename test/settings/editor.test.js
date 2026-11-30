@@ -236,13 +236,21 @@ test('E1 Ultra preview carries the chosen course color and nickname without savi
   const preview = source.slice(source.indexOf('  const preview = () => {') + '  const preview = '.length, source.indexOf('\n  const contextPreview =')).replace(/;\s*$/, '');
   const state = D.GZ_SANITIZE({ courses: { tint: true, tinted: ['_1_1'], names: { '_1_1': 'My course' }, colors: { '_1_1': '#c03050' } } });
   const offer = D.GZ_SANITIZE({ ...state, courses: { ...state.courses, colors: { '_1_1': '#20a080' } } });
-  const name = {}, section = { style: {}, querySelector: () => name }, messages = [];
+  const name = {}, section = { style: {}, querySelector: () => name }, messages = [], panel = [];
   const context = vm.createContext({ s: state, offer: null, courses: { '_1_1': { name: 'Original course', slot: '2' }, '_2_1': { name: 'Other course', slot: '2' } },
     frame: { contentDocument: { querySelector: () => section }, contentWindow: { postMessage: (m) => messages.push(m) } },
     $: (selector) => ({ value: selector === '#preview-size' ? 'desktop' : 'current' }), location: { origin: 'chrome-extension://fixture' },
-    previewSite: 'ultra', previewPage: 'outline', previewCourse: '', renderNav() {}, renderContrast() {}, sizePreview() {}, paintBackdrop() {}, previewItems: () => ({}),
+    previewsOn: false, previewSite: 'ultra', previewPage: 'outline', previewCourse: '',
+    renderNav: () => panel.push('nav'), renderContrast: () => panel.push('contrast'), sizePreview: () => panel.push('size'),
+    paintBackdrop: () => panel.push('backdrop'), previewItems: () => ({}),
     GZ_COURSE_VARS: D.GZ_COURSE_VARS, GZ_COURSE_COLORS: D.GZ_COURSE_COLORS, GZ_COURSE_LOOK: D.GZ_COURSE_LOOK, GZ_COURSE_LOOK_ID: D.GZ_COURSE_LOOK_ID, GZ_COURSE_TINTED: D.GZ_COURSE_TINTED, GZ_LOOK_PARTS: require('../../extension/looks/lookset.js'), catalog: require('../../extension/looks/looks.js').list(),
   });
+  vm.runInContext(`(${preview})()`, context);
+  const navUpdate = source.slice(source.indexOf('  const showNavPreview = '), source.indexOf('  const writeNavItems = '));
+  vm.runInContext(`${navUpdate}\nshowNavPreview()`, context);
+  assert.equal(messages.length, 0, 'no settings or navigation data should be cloned into a blank frame');
+  assert.deepEqual(panel.sort(), ['contrast', 'nav', 'size'], 'the Settings panel is drawn before the frames start');
+  context.previewsOn = true;
   vm.runInContext(`(${preview})()`, context);
   assert.equal(section.className, 'course course-color-2'); assert.equal(name.textContent, 'My course');
   assert.ok(section.style.cssText.includes('#c03050'));
@@ -265,12 +273,40 @@ test('E1 preview site changes replace the frame history so editor Back and Forwa
   const control = (selector) => { if (!controls.has(selector)) controls.set(selector, { options: [], selectedOptions: [{ textContent: selector }] }); return controls.get(selector); };
   const frame = { contentWindow: { location: { replace: (url) => navigations.push(url) } } };
   Object.defineProperty(frame, 'src', { set() { assert.fail('Iframe src would create an extra history entry'); } });
-  const context = vm.createContext({ frame, $: control, supportedPages: { ultra: ['outline'], canvas: ['courses'] }, previewSite: 'ultra', previewPage: 'outline',
+  const context = vm.createContext({ frame, $: control, supportedPages: { ultra: ['outline'], canvas: ['courses'] }, previewSite: 'ultra', previewPage: 'outline', previewsOn: true,
     chrome: { runtime: { getURL: (path) => `chrome-extension://fixture/${path}` } }, t: (s) => s, preview() {},
   });
   vm.runInContext(`(${change})('canvas', 'courses')`, context);
   vm.runInContext(`(${change})('ultra', 'outline')`, context);
   assert.deepEqual(navigations, ['chrome-extension://fixture/preview.html?site=canvas', 'chrome-extension://fixture/preview.html?site=ultra']);
+});
+
+test('W8 both previews start after the page paints, and a site chosen before that is the one that loads', () => {
+  const page = fs.readFileSync(path.join(root, 'options.html'), 'utf8'), source = fs.readFileSync(path.join(root, 'settings/options.js'), 'utf8');
+  assert.ok(/<iframe id="preview" data-src="preview\.html" title="[^"]*"><\/iframe>/.test(page), 'the preview frame keeps its page in data-src');
+  assert.ok(!/<iframe id="(?:preview|backdrop)"[^>]*\ssrc=/.test(page), 'no preview loads with the page');
+  const last = source.slice(source.lastIndexOf('\n  fill();'));
+  assert.ok(/requestAnimationFrame\(\(\) => requestAnimationFrame\(\(\) => setTimeout\(startPreviews\)\)\);\s*\}\);\s*$/.test(last), 'the start waits two frames: the panel is drawn and seen first');
+  const start = source.slice(source.indexOf('  const startPreviews = ') + '  const startPreviews = '.length, source.indexOf('\n', source.indexOf('  const startPreviews = ')));
+  const frame = { dataset: { src: 'preview.html' }, contentWindow: { location: { replace: () => assert.fail('a frame not started is not navigated') } } };
+  const backdrop = { dataset: { src: 'preview.html?site=canvas&backdrop' } };
+  const change = source.slice(source.indexOf('  const contextPreview = (site, page) => {') + '  const contextPreview = '.length, source.indexOf('\n  followSection =')).replace(/;\s*$/, '');
+  const control = () => ({ options: [], selectedOptions: [{ textContent: '' }] });
+  const context = vm.createContext({ frame, backdrop, $: control, supportedPages: { ultra: ['outline'], canvas: ['courses'] }, previewSite: 'ultra', previewPage: 'outline', previewsOn: false,
+    chrome: { runtime: { getURL: (p) => `chrome-extension://fixture/${p}` } }, t: (s) => s, preview() {} });
+  vm.runInContext(`(${change})('canvas', 'courses')`, context);
+  assert.equal(frame.dataset.src, 'chrome-extension://fixture/preview.html?site=canvas', 'before the start the site is only chosen');
+  assert.equal(frame.src, undefined);
+  vm.runInContext(`(${start.replace(/;\s*$/, '')})()`, context);
+  assert.equal(context.previewsOn, true);
+  assert.equal(frame.src, 'chrome-extension://fixture/preview.html?site=canvas');
+  assert.equal(backdrop.src, 'preview.html?site=canvas&backdrop');
+  frame.contentWindow = null;
+  assert.doesNotThrow(() => vm.runInContext(`(${change})('ultra', 'outline')`, context), 'a frame with no window is not navigated');
+  const replaced = [];
+  frame.contentWindow = { location: { replace: (url) => replaced.push(url) } };
+  vm.runInContext(`(${change})('canvas', 'courses')`, context);
+  assert.deepEqual(replaced, ['chrome-extension://fixture/preview.html?site=canvas'], 'once started, a site change replaces the frame history');
 });
 
 test('E1 switching an open phone preview to desktop removes modal semantics', () => {

@@ -173,7 +173,7 @@ test('the options page loads the builders in their own sections and redraws them
     assert.ok(section, route);
     assert.match(section[1], new RegExp(`<div id="${id}"></div>`));
   }
-  assert.match(html, /<script src="looks\/parts\.js"><\/script>[\s\S]*<script src="settings\/editor-xparts\.js"><\/script>[\s\S]*<script src="settings\/options\.js"><\/script>/);
+  assert.match(html, /<script src="looks\/parts\.js"><\/script>[\s\S]*<script src="settings\/editor-xparts\.js"><\/script>[\s\S]*<script src="core\/i18n-boot\.js" data-then="settings\/options\.js /);
   assert.match(js, /GZ_XEDIT\.mount\(\{ s, t, save, refresh, frame, navItems: \(\) => navItems, preview: /);
   assert.match(js.slice(js.indexOf('  const refresh = () => {'), js.indexOf('  const fill = () => {')), /GZ_XEDIT\.render\(\);/);
   // Its strings are written by the module through t(), so the page holds no untranslated words of its own: only the path and

@@ -278,14 +278,18 @@ var GZ_XEDIT = globalThis.GZ_XEDIT || (() => {
       h('p', { className: 'desc', textContent: t('Tweaks travel with this Look and never apply on quizzes or course tools.') }),
       ruleBody, ruleSaid);
     const form = { site: 'ultra', part: '', act: '', at: 'after', to: '', st: {}, text: '' };
-    let ruleSig = '', previewTick = 0;
+    let ruleSig = '';
     const list = () => s.parts?.x?.rules || [];
     const setRules = (next, said) => { if (!next) return; commit('rules', next.length ? next : null); say(ruleSaid, said); };
     // Whether the preview page shows the part now: the frame is the editor's own page.
     const inPreview = (name) => { try { return [...a.frame.contentDocument.querySelectorAll(P.get(name).s)].some((el) => !el.closest('[hidden], template')); } catch { return false; } };
-    addEventListener('message', (e) => { if (e.source === a.frame.contentWindow && e.data?.gzPreviewReady) { previewTick++; renderRules(); } });
+    const previewNote = h('p', { className: 'desc', id: 'xrules-shown' });
+    const updatePreviewNote = () => {
+      previewNote.textContent = inPreview(form.part) ? t('Shown in the preview.') : t('Not on the preview page, so the preview can’t show this one. It still applies on {site}.', { site: SITES[form.site] });
+    };
+    addEventListener('message', (e) => { if (e.source === a.frame.contentWindow && e.data?.gzPreviewReady) updatePreviewNote(); });
     const renderRules = () => {
-      const all = list(), sig = JSON.stringify([all, form, previewTick]);
+      const all = list(), sig = JSON.stringify([all, form]);
       if (sig === ruleSig && !(focusTo && ruleBody.contains(document.activeElement))) return;
       ruleSig = sig;
       const groups = parts(form.site, t);
@@ -321,11 +325,11 @@ var GZ_XEDIT = globalThis.GZ_XEDIT || (() => {
         Object.assign(form, { st: {}, text: '' });
         setRules(next, t('Added: {rule}. {n} of 64 tweaks.', { rule: describe(next.at(-1), t), n: next.length }));
       };
-      const shown = inPreview(form.part);
+      updatePreviewNote();
       redraw(ruleBody, [
         h('div', { className: 'seg', role: 'radiogroup', 'aria-label': t('Site') }, Object.entries(SITES).map(([site, word]) => h('label', {}, h('input', { type: 'radio', name: 'xrules-site', value: site, checked: site === form.site, 'data-local': true, 'data-f': `rsite:${site}`, onchange: () => { form.site = site; a.preview(site); redo(); } }), word))),
         field(t('Part'), select(t('Part'), 'rule:part', groups.map(([g, l]) => ['group', t(g), l.map((p) => [p.name, p.label])]), form.part, (e) => { Object.assign(form, { part: e.target.value, st: {}, text: '' }); redo(); }, { 'aria-describedby': 'xrules-shown' })),
-        h('p', { className: 'desc', id: 'xrules-shown', textContent: shown ? t('Shown in the preview.') : t('Not on the preview page, so the preview can’t show this one. It still applies on {site}.', { site: SITES[form.site] }) }),
+        previewNote,
         field(t('Change'), select(t('Change'), 'rule:act', Object.entries(ACTS).map(([k, w]) => [k, t(w), !allowed[k]]), form.act, (e) => { form.act = e.target.value; redo(); }, { 'aria-describedby': why.length ? 'xrules-why' : null })),
         why.length ? h('p', { className: 'desc', id: 'xrules-why', textContent: why.join(' ') }) : null,
         ...fields,

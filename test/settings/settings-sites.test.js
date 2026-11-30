@@ -180,7 +180,7 @@ test('Settings: the add form sits in Sites, above the list, in the Backup panel 
   assert.match(panel, /<section id="sites"[\s\S]*?<form class="row site-add" id="site-add" novalidate autocomplete="off">[\s\S]*?<input id="site-address"[^>]*translate="no"[\s\S]*?<button type="submit" class="primary" id="site-allow">Allow<\/button>[\s\S]*?<\/form>[\s\S]*?id="site-note" role="alert" hidden[\s\S]*?id="site-picks"[\s\S]*?id="site-list"/);
   assert.match(panel, /<span>School address<\/span>/, 'the field is labelled');
   assert.ok(read('settings/options.js').includes("['backup', 'Privacy and data']"), 'embedded Settings gates the Privacy and data panel to its own tab');
-  assert.ok(html.indexOf('<script src="core/site.js"></script>') > 0 && html.indexOf('<script src="core/site.js"></script>') < html.indexOf('<script src="settings/options.js"></script>'));
+  assert.ok(html.indexOf('<script src="core/site.js"></script>') > 0 && html.indexOf('<script src="core/site.js"></script>') < html.indexOf('data-then="settings/options.js '));
 });
 
 

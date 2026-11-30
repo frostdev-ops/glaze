@@ -4,10 +4,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path');
+const pageScripts = require('../helpers/page-scripts.js');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../../extension', f), 'utf8');
 
 test('Settings loads every module Back up… and Restore… reach for', () => {
-  const scripts = [...read('options.html').matchAll(/<script src="([^"]+)"/g)].map((m) => m[1]);
+  const scripts = pageScripts(read('options.html'));
   const at = scripts.indexOf('background/backup.js');
   assert.ok(at >= 0, 'Settings loads the backup module');
   const deps = [...read('background/backup.js').matchAll(/(GZ_[A-Z_]+): \(\) => \(typeof \1 !== 'undefined' \? \1 : require\('\.\.\/([^']+)'\)\)/g)].map((m) => [m[1], m[2]]);

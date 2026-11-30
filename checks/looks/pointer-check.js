@@ -70,7 +70,7 @@ const animates = async (frame, at, bound = 20000) => {
     page.on('pageerror', (e) => errors.push(e.message));
     const open = async () => {
       await page.goto(`chrome-extension://${id}/options.html#look/pointer`);
-      await page.waitForFunction(() => document.getElementById('preview')?.contentDocument?.documentElement.dataset.previewReady === 'true');
+      await page.waitForFunction(() => document.getElementById('preview')?.contentDocument?.documentElement?.dataset.previewReady === 'true');
       await page.waitForFunction(() => document.querySelectorAll('#pointer-tiles input[type="radio"]').length > 0);
     };
     await open();
@@ -112,9 +112,11 @@ const animates = async (frame, at, bound = 20000) => {
       return s?.checked && s.getAttribute('aria-label') === 'Custom pointer';
     }));
     check('Motion no longer has the Look\'s pointer or cursor effect', await page.evaluate(() => !document.querySelector('#x-motion [data-focus="pointer"], #x-motion [data-focus="cursor"]')));
+    for (const picture of await page.locator('#pointer-tiles img').all()) await picture.scrollIntoViewIfNeeded();
     check('  every picture on the cards loads', await until(() => page.evaluate(() => [...document.querySelectorAll('#pointer-tiles img')].every((i) => i.complete && i.naturalWidth > 0))));
     check('  no System pointer card: the switch is the way to it', await page.evaluate(() => !document.querySelector('[data-pointer="off"]')));
-    check('  hovering a set\'s card wears its hand', await page.evaluate(() => /cursors\/lava\/pointer\.svg/.test(getComputedStyle(document.querySelector('[data-pointer="lava"]')).cursor)));
+    await page.hover('[data-pointer="lava"]');
+    check('  hovering a set\'s card wears its hand', await until(() => page.evaluate(() => /cursors\/lava\/pointer\.svg/.test(getComputedStyle(document.querySelector('[data-pointer="lava"]')).cursor))));
     const unnamed = await page.evaluate(() => [...document.querySelectorAll('#look-pointer input, #look-pointer button, #look-pointer select')]
       .filter((c) => c.type !== 'file' && !(c.closest('label')?.textContent.trim() || c.textContent.trim() || c.getAttribute('aria-label')
         || (c.getAttribute('aria-labelledby') || '').split(' ').map((id) => document.getElementById(id)?.textContent.trim()).filter(Boolean).length)).map((c) => c.outerHTML.slice(0, 80)));

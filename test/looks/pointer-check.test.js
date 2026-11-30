@@ -5,6 +5,31 @@ const path = require('node:path');
 const os = require('node:os');
 const vm = require('node:vm');
 
+test('the pointer check visits lazy pictures and hovers the card whose cursor it inspects', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../checks/looks/pointer-check.js'), 'utf8');
+  const start = source.indexOf('\n', source.indexOf("check('Motion no longer has"));
+  const checks = source.slice(start, source.indexOf('    const unnamed', start));
+  const images = [{ complete: false, naturalWidth: 0 }, { complete: false, naturalWidth: 0 }];
+  const lava = { cursor: 'pointer' };
+  const page = {
+    evaluate: (fn) => fn(),
+    locator(selector) {
+      assert.equal(selector, '#pointer-tiles img');
+      return { all: async () => images.map((i) => ({
+        scrollIntoViewIfNeeded: async () => Object.assign(i, { complete: true, naturalWidth: 32 }),
+      })) };
+    },
+    hover: async (selector) => { assert.equal(selector, '[data-pointer="lava"]'); lava.cursor = 'url("assets/art/cursors/lava/pointer.svg"), pointer'; },
+  };
+  const results = [];
+  await vm.runInNewContext(`(async () => {${checks}})()`, { page, until: (fn) => fn(),
+    check: (name, ok) => results.push([name, ok]), getComputedStyle: (el) => el,
+    document: { querySelectorAll: () => images, querySelector: (sel) => sel.includes('lava') ? lava : null },
+  });
+  assert.equal(results.length, 3);
+  for (const [name, ok] of results) assert.ok(ok, name);
+});
+
 // Exercise the real check's startup and failure cleanup without launching a browser.
 const run = async (lock) => {
   let launches = 0, locked = false;

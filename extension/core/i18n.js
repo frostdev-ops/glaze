@@ -53,8 +53,7 @@ const GZ_I18N = (() => {
     '{n} models': { one: '{n} model', other: '{n} models' },
   };
 
-  // The languages Glaze has besides English, one catalogue each in i18n/. The extension's own pages load them
-  // all; a page on the LMS loads only its own, on demand (content.js), so one may not be in yet.
+  // The languages Glaze has besides English, one catalogue each in i18n/. Pages can load their own on demand.
   const CODES = ['de', 'es', 'fr', 'nl', 'pt-BR'];
   const base = (l) => l.split('-')[0].toLowerCase();
   const canon = (tag) => { try { return Intl.getCanonicalLocales(tag || 'en')[0] || 'en'; } catch { return 'en'; } };
@@ -117,6 +116,7 @@ const GZ_I18N = (() => {
       for (const a of ['title', 'placeholder', 'aria-label']) if (el.hasAttribute(a)) el.setAttribute(a, say(el.getAttribute(a)));
     }
     d.title = say(d.title);
+    delete d.documentElement.dataset.i18nPending;
   };
 
   return { EN, CODES, file, t, locale, num, pct, ui, page };

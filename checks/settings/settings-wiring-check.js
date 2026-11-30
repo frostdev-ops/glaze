@@ -119,7 +119,7 @@ const check = async (name, run) => {
       });
       await open('courses/cards');
       const preview = page.frameLocator('#preview');
-      await page.waitForFunction(() => document.querySelector('#preview').contentDocument?.documentElement.dataset.previewReady, null, { timeout: 5000 });
+      await page.waitForFunction(() => document.querySelector('#preview').contentDocument?.documentElement?.dataset.previewReady, null, { timeout: 5000 });
       const state = () => preview.locator('html').evaluate((html) => ({
         width: html.style.getPropertyValue('--gz-card-w'), gap: html.style.getPropertyValue('--gz-card-gap'),
         radius: html.style.getPropertyValue('--gz-card-r'), height: html.style.getPropertyValue('--gz-card-h'),

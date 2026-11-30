@@ -386,6 +386,8 @@ const check = async (name, test) => {
             await host.evaluate(async () => chrome.storage.sync.set(GZ_SANITIZE()));
             await host.reload();
             await host.waitForFunction(() => document.querySelector('#looks button'));
+            // Measure after the deferred preview has loaded.
+            await host.waitForFunction(() => document.querySelector('#preview').contentDocument?.documentElement?.dataset.previewReady === 'true');
             if (variant.scale) {
               await host.evaluate(async (scale) => { const s = GZ_SANITIZE(); await chrome.storage.sync.set({ look: { ...s.look, scale } }); }, variant.scale);
               await host.waitForFunction((scale) => document.documentElement.style.getPropertyValue('--gz-scale') === String(scale), variant.scale);
