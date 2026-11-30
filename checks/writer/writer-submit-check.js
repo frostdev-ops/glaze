@@ -1021,7 +1021,10 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
         return u.type === 'application/pdf' && sha(u.bytes) === sha(syllabus);
       };
       const kb = (n) => `${new Intl.NumberFormat('en-US').format(L.kb(n))} KB`;
-      const submitted = (key) => worker.evaluate(async (k) => ((await openHistory().get(`writerVersions:${k}`))[`writerVersions:${k}`] || []).find((v) => v.reason === 'submit') || null, key);
+      const submitted = (key) => worker.evaluate(async (k) => {
+        const latest = (await openPapers().versions(k)).find((v) => v.reason === 'sending' || v.reason === 'submit');
+        return latest?.reason === 'submit' ? latest : null;
+      }, key);
 
       // The full writer: the attempt's own .docx, then the three.
       await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); await chrome.storage.local.remove(Object.keys(all).filter((k) => k.startsWith('writerSubmit:'))); });

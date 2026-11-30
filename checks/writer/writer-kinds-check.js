@@ -368,9 +368,8 @@ const holds = (bytes, value) => {
     const typed = sx === '.xlsx' ? await XL.read(new Uint8Array(body)).then((wb) => [0, 1, 2].map((r) => wb.sheets[0].rows.get(r)?.get(0)?.v).join(), () => 'unreadable') : body.toString('utf8');
     check(sx === '.xlsx' && sup.length === 1 && sup[0].name === `Rivera_Essay2${sx}` && sup[0].type === XLSX && typed === 'Trial,42,58',
       `the spreadsheet's file attached once, Ultra's Submit once (${sup.map((u) => `${u.name} ${u.type} ${u.bytes.length}`).join('; ')})`);
-    vs = await versions();
-    const submittedBook = vs.find((v) => v.kind === 'sheet' && v.reason === 'submit' && v.gz);
-    const packedText = submittedBook ? require('node:zlib').gunzipSync(Buffer.from(submittedBook.gz, 'base64')).toString('utf8') : '';
+    const submittedBook = await until(async () => (await versions()).find((v) => v.kind === 'sheet' && v.reason === 'submit' && v.gz), 'the submitted workbook');
+    const packedText = require('node:zlib').gunzipSync(Buffer.from(submittedBook.gz, 'base64')).toString('utf8');
     check(/Trial/.test(packedText) && /42/.test(packedText) && /58/.test(packedText), 'the Submitted spreadsheet version contains the workbook values');
     await p.close();
 
