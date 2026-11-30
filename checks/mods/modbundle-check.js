@@ -70,10 +70,13 @@ const until = async (fn, ms = 8000) => { const end = Date.now() + ms; while (Dat
     // Chrome's own reports of the worker's state (no Playwright handle on a stopped worker: touching one can stall it).
     const cdp = await context.newCDPSession(editor), states = [];
     cdp.on('ServiceWorker.workerVersionUpdated', (e) => { for (const v of e.versions) if (v.scriptURL.endsWith('/background/background.js')) states.push(v.runningStatus); });
+    // Settings' previews load after its first paint and message the worker: in before the stop, so they don't restart it.
+    await editor.waitForFunction(() => ['preview', 'backdrop'].every((id) => { const f = document.getElementById(id); return f.getAttribute('src') && f.contentDocument?.readyState === 'complete'; }));
     await cdp.send('ServiceWorker.enable');
+    const before = states.length;
     await cdp.send('ServiceWorker.stopAllWorkers');
-    await until(() => states.at(-1) === 'stopped');
-    const stoppedAt = states.length;
+    await until(() => states.indexOf('stopped', before) >= 0);
+    const stoppedAt = states.indexOf('stopped', before) + 1;
     // The new worker starts without GZ_MODBUNDLE: allow() reads GZ_MODBUNDLE.OPS, so an answer means the import worked.
     r = await Promise.race([send({ op: 'list' }), new Promise((res) => setTimeout(() => res('no answer in 15 s'), 15000))]);
     const restarted = states.slice(stoppedAt).includes('running');
