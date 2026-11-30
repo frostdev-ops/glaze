@@ -237,3 +237,18 @@ test('an existing Ultra grade request refreshes mounted course cards when it fin
   assert.equal(observed, '87%', 'the cache is ready before the callback');
   assert.equal(requests, 1, 'only the grade: who is signed in was asked once storage answered, before (D)');
 });
+
+// A course's color reaches the page only through a Look tinted by the course (surfaces.css mixes it in at
+// --gz-surface-course-weight, 0% otherwise): written on <html> without one, every course switch restyled the whole page for
+// nothing (23 ms in WebKit on a 5,100-element page, perf audit 2026-11-28).
+test('canvas: a course\'s color is on <html> only while the Look tints by the course', () => noUnhandled(async () => {
+  const local = { seenCourses: { 'canvas:https://school.test/7': { name: 'Biology', color: '#2e86de' } } };
+  const plain = page({ site: 'canvas', preload: true, pathname: '/courses/7', local });
+  await settle();
+  assert.equal(plain.html.style.getPropertyValue('--gz-surface-course-weight'), '0%');
+  assert.equal(plain.html.style.getPropertyValue('--gz-surface-course'), '');
+  const tinted = page({ site: 'canvas', preload: true, pathname: '/courses/7', local, raw: { look: { surfaceTintSource: 'course', surfaceTint: 40 } } });
+  await settle();
+  assert.equal(tinted.html.style.getPropertyValue('--gz-surface-course-weight'), '100%');
+  assert.equal(tinted.html.style.getPropertyValue('--gz-surface-course'), '#2e86de');
+}));
