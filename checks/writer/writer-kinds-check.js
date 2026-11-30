@@ -29,6 +29,7 @@ const Z = require('../../extension/core/zip.js');
 const XL = require('../../extension/documents/sheets/sheet-xlsx.js'), SM = require('../../extension/documents/sheets/sheet-model.js');
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const site = 'https://bb.school.test';
+const assignmentKey = 'bb.school.test|_900_1|_101_1|_7_1';
 const QUILL = { url: 'https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js', sha256: 'c675f57388d3598637c4e0f9fe154bd61dfb1c2086271f944a0bb2b9b059b074' };
 const fixture = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
 const ATTEMPT = '/ultra/courses/_101_1/assessment/_7_1/attempt/create';
@@ -114,12 +115,10 @@ const holds = (bytes, value) => {
     const reset = (w) => worker.evaluate(async ({ s, site }) => { const H = openHistory(); await H.remove(await H.keys()); await chrome.storage.sync.clear(); await chrome.storage.local.clear(); await chrome.storage.sync.set(s); await chrome.storage.local.set({ ultra: [site] }); }, { s: settings(w), site });
     await reset({ pdf: true, slides: true });
     const opts = await context.newPage(); await opts.goto(`chrome-extension://${id}/popup.html`); await env.ultraReady(opts); await opts.close();
-    const local = () => worker.evaluate(async () => chrome.storage.local.get(null));
     // A record's file bytes: from the worker's file store (documents/doc-files.js), or a record's base64 from before it.
     const bytesOf = async (rec) => Buffer.from(await worker.evaluate(async (f) => { if (typeof f === 'string') return f; let s = ''; await openDocFiles().read(f.hash, (c) => { s += GZ_DOC_FILES.b64(c); }); return s; }, rec.file), 'base64');
-    const record = async () => { const all = await local(), k = Object.keys(all).find((x) => x.startsWith('writerPaper:')); return k ? all[k] : null; };
-    // The paper's versions, from the worker's history store (documents/doc-files.js history), as the paper store reads them.
-    const versions = () => worker.evaluate(async () => { const H = openHistory(), k = (await H.keys())[0]; return (k && (await H.get(k))[k]) || []; });
+    const record = () => worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k] ?? null, `writerPaper:${assignmentKey}`);
+    const versions = () => worker.evaluate((k) => openPapers().history(k), assignmentKey);
     let opens = 0;
     const open = async () => {
       const n = ++opens, p = await context.newPage();

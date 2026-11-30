@@ -34,6 +34,7 @@ const env = require('../../tools/dev/check-env.js'), root = path.resolve(process
 const FX = require('../../test/fixtures/writer-paper-fixtures.js');
 const DT = require('../../extension/core/doctext.js');
 const site = 'https://bb.school.test';
+const assignmentKey = 'bb.school.test|_900_1|_101_1|_7_1';
 const QUILL = { url: 'https://cdn.jsdelivr.net/npm/quill@1.3.7/dist/quill.min.js', sha256: 'c675f57388d3598637c4e0f9fe154bd61dfb1c2086271f944a0bb2b9b059b074' };
 const fixture = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
 const ATTEMPT = '/ultra/courses/_101_1/assessment/_7_1/attempt/create', TEST = '/ultra/courses/_101_1/assessment/_8_1/attempt/_31_1';
@@ -135,7 +136,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
         thumbText: [...L.querySelectorAll('.gs-thumb')].map((x) => squash(x.querySelector('.ProseMirror')?.textContent).length), offsets: [...L.querySelectorAll('.gs-thumb .gp-flow')].map((x) => parseFloat(x.style.top)), headers: [...L.querySelectorAll('.gs-thumb .gp-hdr')].map((x) => x.textContent) };
       function squash(s) { return String(s || '').replace(/\s+/g, ' ').trim(); }
     });
-    const versions = () => worker.evaluate(async () => { const H = openHistory(), k = (await H.keys())[0]; return ((k && (await H.get(k))[k]) || []).map((v) => v.reason); });
+    const versions = () => worker.evaluate(async (k) => (await openPapers().versions(k)).map((v) => v.reason), assignmentKey);
     const shot = async (target, name) => { fs.mkdirSync(shots, { recursive: true }); await stillAll(target); const f = path.join(shots, name); await target.screenshot({ path: f }); return f; };
     const saved = {};
     const center = async (p, sel) => { const b = await p.$eval(sel, (x) => { x.scrollIntoView({ block: 'center' }); const r = x.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }); return b; };
@@ -232,10 +233,11 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
     await sheetOpen(fr);
     check(await p.evaluate(() => !__clicks.length), 'Ultra\'s Submit (enabled) opens the sheet and Ultra never hears the click');
     await p.keyboard.press('Escape');
-    const savedAt = await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); const k = Object.keys(all).find((x) => x.startsWith('writerPaper:')); return all[k]?.updated || 0; });
+    const updated = () => worker.evaluate(async (k) => (await chrome.storage.local.get(k))[k]?.updated || 0, `writerPaper:${assignmentKey}`);
+    const savedAt = await updated();
     await p.click(SAVE);
     await until(() => p.evaluate(() => __clicks.includes('course.content.assessment.footer.buttons.saveAndClose')), 'Save and Close goes on');
-    const savedAfter = await worker.evaluate(async () => { const all = await chrome.storage.local.get(null); const k = Object.keys(all).find((x) => x.startsWith('writerPaper:')); return all[k]?.updated || 0; });
+    const savedAfter = await updated();
     check(savedAfter > savedAt && await p.evaluate(() => __clicks.join() === 'course.content.assessment.footer.buttons.saveAndClose' && !__uploads.length), 'Save and Close saves the paper first, then Ultra\'s own goes on, once, attaching nothing');
     await p.close();
 
@@ -595,7 +597,7 @@ const HARNESS = require('../mocks/ultra-attempt-harness.js');
     await tap(fr, '.gp-toast-do');
     await until(async () => (await paperText(fr)) === draft, 'undone');
     check((await versions())[0] === 'restore' && await p.evaluate(() => !__uploads.length && !__clicks.length), 'Undo restores the paper as it was; nothing went to Ultra');
-    check(await worker.evaluate(async () => Object.values(await openHistory().get(null)).some((v) => JSON.stringify(v).includes('Import review later edits'))), 'Undo after further edits keeps those edits in a restorable version');
+    check(await worker.evaluate(async (k) => (await openPapers().history(k)).some((v) => JSON.stringify(v.doc)?.includes('Import review later edits')), assignmentKey), 'Undo after further edits keeps those edits in a restorable version');
     // ⋯ → Import…: the same card for a .docx chosen there.
     await tap(fr, '.gp-status button:last-child');
     await until(() => fr.evaluate(() => [...document.querySelectorAll('.gp-menu [role=menuitem]')].some((b) => b.textContent === 'Import…')), 'Import… in the menu');
