@@ -759,7 +759,7 @@ test('opening projects an untouched compact draft once and a full paper zero tim
 
 test('returning to compact rechecks the native editor and writes only if its draft changed', async () => {
   const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
-  const native = page.native().editor, original = '<p><span style="color: #c00000">My draft.</span></p>';
+  const native = page.native().editor, original = '<p><span>My draft.</span></p>';
   native.innerHTML = original;
   await page.start();
   const f = await mountFromPage(page, 0, memory());
@@ -782,7 +782,7 @@ test('returning to compact rechecks the native editor and writes only if its dra
 
 for (const action of ['submit', 'save']) test(`an untouched draft keeps its native formatting through ${action}`, async () => {
   const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
-  const native = page.native().editor, original = '<p><span style="color: #c00000">My draft.</span></p>';
+  const native = page.native().editor, original = '<p style="text-align: center;">My draft.</p>';
   native.innerHTML = original;
   await page.start();
   const f = await mountFromPage(page, 0, memory());
@@ -796,6 +796,18 @@ for (const action of ['submit', 'save']) test(`an untouched draft keeps its nati
   assert.deepEqual(page.clicks, [button]);
   assert.equal(native.innerHTML, original);
   assert.equal(page.sets.length, 0);
+});
+
+test('a stored paragraph boundary replaces a native soft break even when both project to the same lines', async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  const native = page.native().editor;
+  native.innerHTML = '<p>One<br>Two</p>';
+  await page.start();
+  const local = memory(), key = PA.keyOf(page.ports[0].sent[0].context.paper);
+  await PA.open(local).save(key, { doc: docOf('One', 'Two'), format: 'plain' });
+  await mountFromPage(page, 0, local);
+  assert.equal(native.innerHTML, '<p>One</p><p>Two</p>');
+  assert.equal(page.sets.length, 1);
 });
 
 for (const late of [true, false]) test(`compact projects a stored paper when ${late ? 'the assignment key arrives late' : 'another frame saves it'}`, async () => {
