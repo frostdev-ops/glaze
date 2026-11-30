@@ -14,6 +14,7 @@ const PA = require('../../extension/writer/writer-papers.js');
 const I = require('../../extension/core/i18n.js');
 globalThis.GZ_WRITER_SCHEMA ||= S;
 const P = require('../../extension/writer/frame/writer-paper.js');
+const content = require('../helpers/writer-content.cjs');
 
 const source = fs.readFileSync(process.env.WRITER_PAPER_SOURCE || path.join(__dirname, '../../extension/writer/frame/writer-paper.js'), 'utf8');
 const cut = (a, b) => { const i = source.indexOf(a), j = source.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return source.slice(i, j); };
@@ -719,6 +720,44 @@ const compactDraft = async (local, said = []) => {
   await f.mounted();
   return f;
 };
+
+// Connect the real page port and paper ready handler to the frame's storage and projection harness.
+const mountFromPage = async (page, index, local) => {
+  const init = page.ports[index].sent.find((m) => m.type === 'init'), events = {};
+  let mounted;
+  const port = { mode: () => init.mode, context: () => init.context, handle() {},
+    on: (event, fn) => { events[event] = fn; }, say: (message) => page.emit(message, index) };
+  vm.runInNewContext(cut('  const frame = globalThis.GZ_WRITER_FRAME;', '  return self;'), {
+    GZ_WRITER_FRAME: port, document: { documentElement: { dataset: {} } }, console,
+    mount: (host) => (mounted = frame({ local, ss: session(), context: init.context, html: init.html,
+      extra: { compact: true, host }, views: true })),
+  });
+  events.ready({}, init);
+  const f = await mounted;
+  await f.mounted();
+  return f;
+};
+
+for (const failed of [true, false]) test(`reopening a compact paper repairs ${failed ? 'a refused write' : 'a native formatting change'}`, async () => {
+  const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
+  await page.start();
+  const local = memory(), text = 'My stored paper.', html = `<p>${text}</p>`;
+  const key = PA.keyOf(page.ports[0].sent[0].context.paper);
+  await PA.open(local).save(key, { doc: docOf(text), format: 'plain' });
+  page.helper(failed ? 'fail' : 'ok');
+  await mountFromPage(page, 0, local);
+  assert.equal(page.sets.length, 1, 'a different stored paper projects on first open');
+  if (!failed) page.native().editor.innerHTML = `<p><em>${text}</em></p>`;
+  assert.notEqual(page.native().editor.innerHTML, html);
+  page.native().root.previousElementSibling.remove();
+  page.ctx.GZ_WRITER.pass();
+  await page.boot(page.native().root.previousElementSibling);
+  page.emit({ type: 'ready' }, 1);
+  page.helper('ok');
+  await mountFromPage(page, 1, local);
+  assert.equal(page.native().editor.innerHTML, html, 'the buffered projection still needs to go into the actual editor');
+  assert.equal(page.sets.length, 2);
+});
 
 test('a draft opened in the compact box writes nothing into Ultra\'s box until the student edits it', async () => {
   const local = memory(), said = [];
