@@ -1169,3 +1169,41 @@ test('a course copy also finishes the entrance on the course container surroundi
     assert.equal(entrance.done, true, `the course is fully visible when its ${replaced ? 'replaced' : 'connected'} copy goes`);
   }
 });
+
+// A copy is written only when what it shows changed (or its stamp is a day old): every write reaches every frame with a
+// storage listener, old copy and new, up to 200 KB each.
+test('the worker writes a page copy only when its content changed, and still refuses an older visit\'s', async () => {
+  const w = workerEnv(), heard = [];
+  w.changed.push((c, area) => { if (area === 'local') heard.push(...Object.keys(c)); });
+  const top = { id: 'glaze', tab: { id: 3, url: `${ORIGIN}/ultra/courses/_101_1/outline` }, frameId: 0, url: `${ORIGIN}/ultra/courses/_101_1/outline` };
+  const put = async (rec) => { const { epoch } = await w.send({ type: 'glaze:ultraCopy', op: 'begin' }, top) || {}; return w.send({ type: 'glaze:ultraCopy', op: 'put', epoch, record: rec }, top); };
+  const now = Date.now(), key = L.key(ORIGIN, '_900_1', 'outline', '_101_1');
+  const rec = (at, text = 'Week 1') => ({ v: 1, uid: '_900_1', kind: 'outline', course: '_101_1', at, full: false, nodes: [['div', 'x', 0, text]] });
+  assert.equal((await put(rec(now - 5000))).ok, true);
+  assert.ok(heard.includes(key));
+  heard.length = 0;
+  assert.equal((await put(rec(now - 4000))).ok, true, 'the same page again is fine');
+  assert.deepEqual(heard, [], 'and writes nothing');
+  assert.equal((await put(rec(now - 4500, 'Week 0'))).kept, false, 'a visit older than one already seen is refused, written or not');
+  assert.equal(w.store.local[key].nodes[0][3], 'Week 1');
+  assert.equal((await put(rec(now - 3000, 'Week 2'))).ok, true);
+  assert.equal(w.store.local[key].nodes[0][3], 'Week 2', 'a change is written');
+  heard.length = 0;
+  w.store.local[key].at = now - 2 * 864e5;
+  assert.equal((await put(rec(now - 2000, 'Week 2'))).ok, true);
+  assert.ok(heard.includes(key), 'a day-old copy is stamped again, so it never ages out while it is used');
+  assert.equal(w.store.local[key].at, now - 2000);
+});
+
+test('a visit sends its copy once when the page has not changed since its idle save', async () => {
+  const p = site({ local: stored('_900_1', 'grades', 'ultra-instant-grades.html'), send: (m) => Promise.resolve(m.op === 'begin' ? { epoch: 'e1' } : m.op === 'put' ? { ok: true } : null) });
+  p.sync();
+  p.answer('_900_1');
+  await settle();
+  p.fill('ultra-instant-grades.html');
+  await p.frame1();
+  await settle();
+  for (const f of p.idle.splice(0)) f();
+  for (const f of p.events.get('pagehide') || []) f();
+  assert.equal(p.sent.filter((m) => m.op === 'put').length, 1);
+});
