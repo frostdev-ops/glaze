@@ -44,7 +44,9 @@ const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].s
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
     // The page's request and its own access reads: recorded, answered by the check; a yes is the grant from then on.
+    // A preview frame's first, empty document (it loads after first paint) has no chrome.permissions to stand in for.
     await page.addInitScript((hosts) => {
+      if (!globalThis.chrome?.permissions) return;
       const P = chrome.permissions, contains = P.contains.bind(P);
       globalThis.__gz = { calls: [], answer: false, held: false };
       P.request = (o) => { __gz.calls.push([o.origins, navigator.userActivation.isActive]); if (__gz.answer) __gz.held = true; return Promise.resolve(__gz.answer); };

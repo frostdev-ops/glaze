@@ -49,7 +49,9 @@ const until = async (fn, label, ms = 10000) => { const end = Date.now() + ms; fo
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
     // The page's request: recorded with whether it came inside the click; its answer is the check's.
+    // A preview frame's first, empty document (it loads after first paint) has no chrome.permissions to stand in for.
     await page.addInitScript(() => {
+      if (!globalThis.chrome?.permissions) return;
       globalThis.__gz = { calls: [], answer: false };
       chrome.permissions.request = (o) => { __gz.calls.push([o.origins, navigator.userActivation.isActive]); return Promise.resolve(__gz.answer); };
     });
