@@ -438,6 +438,30 @@ test('a Google account change leaves Drive asleep when automatic sync was turned
   assert.deepEqual(p.logged.filter(([k]) => k === 'error' || k === 'load'), []);
 });
 
+test('a cold route cannot delay revocation for work already in progress', async () => {
+  const p = eventPage();
+  await p.ctx.GZ_LAZY.need('memory');
+  const account = 'https://school.example/42';
+  const store = p.eval('rimeMemory()'), lease = store.lease(account);
+  const run = p.eval('const activeCalendar = { heard: false }; gcalRuns.add(activeCalendar); activeCalendar');
+  const controller = p.eval("const activeMod = new AbortController(); modPending.set('a', [activeMod]); activeMod");
+  p.eval("globalThis.stopped = []; sessionsWorker = { stop() { stopped.push('sharing'); }, changed() {} };");
+  p.ctx.GZ_AI_MODEL_UPDATES = { stop() { p.ctx.stopped.push('update'); } };
+  const sites = p.eval('siteLists');
+  const pending = p.send({ type: 'glaze:bb-preview' });
+  p.fire('storage.onChanged', { ai: { newValue: { on: false, updates: false } }, canvas: {}, shareOn: { newValue: false } }, 'local');
+  p.fire('storage.onChanged', { enabled: { newValue: false } }, 'sync');
+  const before = p.eval('aiRevision');
+  p.fire('permissions.onRemoved', { origins: [] });
+  assert.deepEqual({
+    memory: store.validateLease(account, lease), staleSites: p.eval('siteLists') === sites,
+    calendar: run.heard, mod: controller.signal.aborted, stopped: [...p.ctx.stopped].sort(),
+    permissionRevoked: p.eval('aiRevision') > before,
+  }, { memory: false, staleSites: false, calendar: true, mod: true, stopped: ['sharing', 'update'], permissionRevoked: true });
+  await pending;
+  await p.send({ type: 'fixture:drain' });
+});
+
 test('replaying every route through the gate, nothing is used before it loads', async () => {
   assert.deepEqual(await replay(), []);
 });
