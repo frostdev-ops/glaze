@@ -651,6 +651,7 @@
     sweepAll();
     observer = new MutationObserver(schedule);
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeOldValue: true, attributeFilter: ['class', 'style', 'aria-checked'] });
+    if (ultra && tabFrame) timer ||= setTimeout(flush, 150);
     if (window.top === window && !X.planner()) dueWeek();
     X.lift();
     recordCourses();
@@ -1709,7 +1710,7 @@
   const swap = (f) => (globalThis.GZ_MOTION?.swap || ((g) => g()))(f);
 
   // First paint and its hint can precede the site's part. The sweep waits for it.
-  const I = { C, html, isPreview, solo, tabFrame, need, onBody, t, locale, api, capi, canvasCourseKey, canvasCourseId, courseId, celebrate, markDue, drawProgress, cardBadge, KIND,
+  const I = { C, html, isPreview, solo, tabFrame, need, t, locale, api, capi, canvasCourseKey, canvasCourseId, courseId, celebrate, markDue, drawProgress, cardBadge, KIND,
     cardsInView, inView, tagCards, tagExtras, courseSlots, courseColors, varText, CARD, dueLabelled, setVar, setAttr, stored,
     setCourseList: (all) => { courseList = all; X.paintCourses(); syncCourseMenu(); reapply(); },
     get settings() { return settings; }, get ready() { return ready; }, get observer() { return observer; }, get links() { return links; }, get timer() { return timer; },
