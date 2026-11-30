@@ -747,6 +747,16 @@ const mountFromPage = async (page, index, local) => {
   return f;
 };
 
+test('opening projects an untouched compact draft once and a full paper zero times', async () => {
+  for (const compact of [false, true]) {
+    let projections = 0;
+    const f = await frame({ local: memory(), ss: session(), context: { recovery: RECOVERY, paper: PARTS },
+      html: DRAFT.editor, views: true, extra: { compact, project(doc) { projections++; return P.project(doc); } } });
+    await f.mounted();
+    assert.equal(projections, compact ? 1 : 0, compact ? 'compact' : 'full');
+  }
+});
+
 test('returning to compact rechecks the native editor and writes only if its draft changed', async () => {
   const page = content({ fixture: 'attempt', pathname: '/ultra/courses/_101_1/assessment/_7_1/attempt/create' });
   const native = page.native().editor, original = '<p><span style="color: #c00000">My draft.</span></p>';
