@@ -1243,7 +1243,6 @@
   });
   const sceneNeed = (file, ready) => {
     if (ready()) return Promise.resolve();
-    // Gone: the next ask sends again instead of joining the lost request.
     const p = need(file, ready, false), gone = () => { if (loading.get(file) === p) { loading.delete(file); flying.delete(file); } };
     return sceneWait(p, gone);
   };
