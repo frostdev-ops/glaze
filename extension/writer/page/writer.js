@@ -654,43 +654,43 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (!(e.target instanceof Node)) return;
     for (const box of boxes.values()) if (box.kind === 'post' && box.ready && box.root.contains(e.target)) { e.stopImmediatePropagation(); return; }
   }, true);
-  // Focus: the paper's frame fills the window over a dimmed page, until the frame says otherwise or the dim is clicked.
+  // Focus and the submit sheet share one frame and one place in the page. Either can finish first.
+  const paperWindow = (box) => {
+    const f = box.frame;
+    if (box.focused || box.lifted) {
+      if (box.windowSlot || !f?.isConnected) return;
+      const hold = document.createElement('div');
+      hold.setAttribute('aria-hidden', 'true');
+      hold.style.cssText = `display:block;margin:-3px;height:${PAPER_HEIGHT}`;
+      f.before(hold);
+      box.windowSlot = { style: f.style.cssText, hold };
+      f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;z-index:2147483647';
+    } else if (box.windowSlot) {
+      if (f) f.style.cssText = box.windowSlot.style;
+      box.windowSlot.hold.remove();
+      box.windowSlot = null;
+    }
+  };
+  // Focus adds its own dim until the frame ends Focus or the dim is clicked.
   const focusMode = (box, on) => {
     const f = box.frame;
     if (!f || !!box.focused === on) return;
     if (on) {
-      box.focused = { style: f.style.cssText };
-      const dim = box.focused.dim = document.createElement('div');
+      const dim = box.focused = document.createElement('div');
       dim.style.cssText = 'position:fixed;inset:0;z-index:2147483646;background:rgba(2,6,12,.66)';
       dim.addEventListener('click', () => { box.port?.postMessage({ type: 'focus-mode', on: false }); focusMode(box, false); });
       document.body.append(dim);
-      f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;z-index:2147483647';
-      f.focus();
     } else {
-      f.style.cssText = box.focused.style;
-      box.focused.dim.remove();
+      box.focused.remove();
       box.focused = null;
     }
+    paperWindow(box);
+    if (on && !box.lifted) f.focus();
   };
-  // The submit sheet over a full paper: the frame takes the window, as in Focus (the sheet's own dim is the frame's), so the sheet
-  // stands in the middle of what the student sees, over Ultra's sticky footer, at any window height. A hold keeps the frame's
-  // place in the page, so nothing below it moves. In Focus the frame already fills the window and stays so.
   const lift = (box, on) => {
-    const f = box.frame;
-    if (!on) {
-      if (!box.lifted) return;
-      if (f) f.style.cssText = box.lifted.style;
-      box.lifted.hold.remove();
-      box.lifted = null;
-      return;
-    }
-    if (!f?.isConnected || box.lifted || box.focused) return;
-    const hold = document.createElement('div');
-    hold.setAttribute('aria-hidden', 'true');
-    hold.style.cssText = `display:block;margin:-3px;height:${PAPER_HEIGHT}`;
-    f.before(hold);
-    box.lifted = { style: f.style.cssText, hold };
-    f.style.cssText += ';position:fixed;inset:0;width:100vw;height:100vh;margin:0;z-index:2147483647';
+    if (!!box.lifted === on || (on && (box.reopening || !box.ready || !box.frame?.isConnected))) return;
+    box.lifted = on;
+    paperWindow(box);
   };
   // The frame out and Ultra's editor back, as it was.
   const drop = (box) => {
