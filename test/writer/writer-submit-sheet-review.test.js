@@ -50,6 +50,23 @@ test('a full-paper Submit waiting for its context cannot open an empty attachmen
   assert.ok(!s.doc.body.firstElementChild.inert);
 });
 
+test('Escape returns focus to a visible control after Settings hides the Submit opener', async () => {
+  const s = sheet();
+  let compact = false;
+  s.api.compact = () => compact;
+  const submit = s.doc.createElement('button'), more = s.doc.createElement('button');
+  submit.className = 'gp-submit';
+  more.id = 'more';
+  s.doc.body.firstElementChild.append(submit, more);
+  submit.focus();
+  await s.open();
+  compact = true;
+  submit.hidden = true;
+  submit.focus = () => {}; // a hidden button does not take focus
+  s.doc.fire(s.doc.querySelector('.gs-layer'), 'keydown', { key: 'Escape' });
+  assert.equal(s.doc.activeElement === more, true, 'focus returns to the visible compact toolbar');
+});
+
 test('a viewer rebuilds its file after saving instead of reusing preview bytes', async () => {
   const s = sheet();
   s.api.kind = () => 'pdf'; s.api.ext = () => '.pdf'; delete s.api.editor;
