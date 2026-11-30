@@ -355,9 +355,9 @@ const PAGES_FIXES = { ultra: 720, canvas: 604, moodle: 0 };
 // bytes on every site for the first two, 401 for Hearthside. Measured against 23bef0825 and f387cc71e.
 const THANKSGIVING = 797 + 401;
 // A school's own Ultra host arms its early sheets from a per-origin hint (a named raise to be approved under the owner's 2026-10-19
-// allowance; perf/w4-first-paint): content-ultra.js's hint (read at document_start, written, cleared) 787 bytes on Ultra, and
-// content.js's three call sites 310 on every site. Measured against 9e43d2f9f.
-const FIRST_PAINT_HINT = { ultra: 787 + 310, canvas: 310, moodle: 310 };
+// allowance; perf/w4-first-paint): defaults.js's hint test and content.js's writes and drops, 339 bytes on every site, less 59 in
+// content-ultra.js's gate on Ultra. Measured against 9e43d2f9f.
+const FIRST_PAINT_HINT = { ultra: 280, canvas: 339, moodle: 339 };
 // Each site's first script is the manifest's: Ultra's, Canvas's, and MoodleCloud's, which is what background/background.js registers
 // for other Moodle hosts: Canvas's without its part.
 const entry = (has) => m.content_scripts.find(has).js;
