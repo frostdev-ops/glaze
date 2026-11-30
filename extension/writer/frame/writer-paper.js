@@ -768,11 +768,8 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     const values = () => ({ name: ctx.user?.name || '', instructor: ctx.instructor || '', course: ctx.course?.name || '', date: ST.dateText(format), dueDate: Number.isFinite(Date.parse(ctx.assignment?.due || paper?.due)) ? ST.dateText(format, new Date(ctx.assignment?.due || paper.due)) : '', title: ctx.assignment?.title || '' });
     // failing: autosaves refused in a row (storage full or unavailable): each tries again later, longer each time.
     let saveTimer = 0, dirty = false, edits = 0, initializing = true, sessionSafe = false, failing = 0, parked = null; // parked: another kind's viewer holds the record (hand)
-    // Ultra's box as it was, empty lines and all; an empty box (Quill's one empty line) none. inUltra: what the box holds,
-    // as the compact box projects it, until a projection goes in: one the same writes nothing (Ultra would save the draft
-    // again, its way).
-    const opened = view.state.doc.content.content;
-    const initialBody = opened.some((n) => n.textContent.trim() || n.type.name !== 'paragraph') ? opened.map((n) => n.toJSON()) : [];
+    // An empty Quill box already supplies the template's one empty paragraph.
+    const initialBody = view.state.doc.content.content.map((n) => n.toJSON());
     let inUltra = project(view.state.doc)?.html ?? null;
     const recoveryScope = host.key || ctx.recovery || 'paper', keySlot = `gz-paper-key:${recoveryScope}`;
     // The tab's copy of a paper's unsaved edits, by the paper's key: the next frame on any page of it finds them.
