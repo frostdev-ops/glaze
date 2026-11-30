@@ -270,3 +270,25 @@ test('a legacy history added after an empty read remains visible on the next rea
   assert.deepEqual((await P.history(K)).slice(1).map((v) => v.id), before.map((v) => v.id));
   assert.equal(VK in s.l.data, false);
 });
+
+test('a stop before remove or purge deletes the records still leaves their versions reachable from Documents', async () => {
+  for (const purge of [false, true]) {
+    const s = setup(), P = PA.open(s.l, () => 2e12, { history: s.history });
+    await P.save(K, { doc: doc('Kept') });
+    if (purge) {
+      s.l.data[PK].trashed = 1;
+      s.l.data.writerPapers[0].trashed = 1;
+    }
+    const remove = s.l.remove;
+    let listed;
+    s.l.remove = async (names) => {
+      if (![].concat(names).includes(PK)) return remove(names);
+      assert.ok(s.l.data[PK]);
+      listed = s.l.data.writerPapers.some((row) => row.key === K);
+      throw Error('stopped');
+    };
+    await assert.rejects(purge ? P.purge() : P.remove(K), /stopped/);
+    assert.equal(listed, true);
+    assert.ok((await P.history(K)).length);
+  }
+});
