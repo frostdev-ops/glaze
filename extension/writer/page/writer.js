@@ -390,9 +390,10 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   // on screen; a full frame or a sheet's room brought into sight.
   const view = (box, m) => {
     if (m.type === 'view') endFlush(box);
-    const was = box.full, switched = m.type === 'view' && Number.isFinite(m.from) && Number.isFinite(m.to);
+    const was = box.full, switched = m.type === 'view' && !box.lifted && !box.room && Number.isFinite(m.from) && Number.isFinite(m.to);
     if (m.type === 'room') box.room = m.on === true;
     else { box.full = m.full === true; if (Number.isFinite(m.px)) box.px = Math.max(40, Math.min(20000, Math.round(m.px))); }
+    if (!box.full && box.lifted) lift(box, false);
     const f = box.frame;
     if (!f || box.focused || box.lifted) return;
     const top = f.getBoundingClientRect().top;
