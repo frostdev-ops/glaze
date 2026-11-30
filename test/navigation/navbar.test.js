@@ -302,7 +302,7 @@ test('the editor may change navbar fields; Ultra and Moodle top frames may only 
 
 test("Ultra's part marks first paint from the setting and loads the bar only when it is on; the old rail steps aside", () => {
   const ultra = read('content/content-ultra.js');
-  assert.match(ultra, /if \(!globalThis\.GZ_NAVBAR_UI\?\.live\(\)\) I\.setAttr\('data-gz-navbar', !!b\?\.on && /);
+  assert.match(ultra, /const reserveLayout = \(\) => \{\n    if \(\(!isPreview && window\.top !== window\) \|\| globalThis\.GZ_NAVBAR_UI\?\.live\(\)\) return;\n    const b = I\.settings\.navbar, [^\n]*\n    I\.setAttr\('data-gz-navbar', !!b\?\.on && /);
   assert.match(ultra, /if \(globalThis\.GZ_NAVBAR_UI \|\| \(I\.links\.length && I\.settings\?\.navbar\?\.on\)\) need\('navigation\/page\/navbar\.js'/);
   assert.match(read('navigation/page/nav.js'), /let on = X\.on\(\) && X\.settings\(\)\.enabled && !\(X\.site === 'ultra' && X\.settings\(\)\.navbar\?\.on\) && !\(X\.site === 'moodle' && X\.settings\(\)\.navbar\?\.on\);/);
 });

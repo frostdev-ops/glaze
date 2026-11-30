@@ -179,8 +179,16 @@ test('logout sends only Canvas DELETE with its decoded CSRF token and then retur
   s.document.cookie = ''; assert.equal(await s.adapter.run('logout'), false); assert.equal(s.calls.length, 1);
 });
 
+// content-canvas.js reserveNav, which paintNav and a route change run before the bar mounts, with the helpers it reads.
+const firstPaint = () => {
+  const src = read('content/content-canvas.js');
+  const reserve = src.match(/  const reserveNav = \(\) => \{\n[\s\S]*?\n  \};\n/)[0], here = src.match(/  const navbarHere = .*;\n/)[0];
+  const id = read('content/content.js').match(/  const canvasCourseId = .*;\n/)[0];
+  return `const window = {}; window.top = window;\n${id}${here}${reserve}reserveNav();`;
+};
+
 test('Canvas first-paint words exactly match the shared layout for every course, menu, tabs and placement setting', () => {
-  const code = read('content/content-canvas.js').match(/    const b = I\.settings\.navbar, c = [\s\S]*?(?=    setAttr\('data-gz-nav-size')/)[0];
+  const code = firstPaint();
   const base = G.GZ_SANITIZE().navbar;
   for (const course of [false, true]) for (const menu of [false, true]) for (const tabs of [false, true]) for (const place of ['rail', 'top']) for (const state of ['same', 'icons', 'top', 'hide']) for (const style of ['float', 'embed']) for (const cmenu of [false, true]) {
     const navbar = { ...base, place, course: state, style, cmenu }, attrs = {};
@@ -242,7 +250,7 @@ test('tray items render as buttons so modifier and middle clicks cannot jump to 
 });
 
 test('Canvas login and logout pages do not reserve authenticated navigation room', () => {
-  const code = read('content/content-canvas.js').match(/    const b = I\.settings\.navbar, c = [\s\S]*?(?=    setAttr\('data-gz-nav-size')/)[0];
+  const code = firstPaint();
   for (const pathname of ['/login', '/login/canvas', '/logout']) {
     const attrs = {};
     vm.runInNewContext(code, { I: { settings: G.GZ_SANITIZE() }, location: { pathname }, globalThis: {}, document: {}, setAttr: (k, v) => { attrs[k] = v; } });
