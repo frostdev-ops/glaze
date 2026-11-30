@@ -57,11 +57,42 @@ async function runRestart({ initial = [version('running')], stopped = [version('
       if (ms < 15000) { now += ms; return setImmediate(fn); }
     },
   });
-  await run;
-  return { passed, lists, stops };
+  const error = await run.then(() => null, (reason) => reason);
+  return { passed, lists, stops, error };
 }
 
 test('a list reply can arrive before the restart notification on the CDP session', async () => {
   const result = await runRestart({ onList: (report) => setImmediate(() => report(version('running'))) });
+  assert.equal(result.passed, true);
+});
+
+test('a worker already stopped when CDP attaches can restart for the list', async () => {
+  const result = await runRestart({
+    initial: [version('stopped')], stopped: [], onList: (report) => report(version('running')),
+  });
+  assert.equal(result.passed, true);
+  assert.deepEqual(result.lists, ['list']);
+});
+
+test('the check must observe the tested worker stop before sending the list', async () => {
+  for (const stopped of [
+    [],
+    [version('stopped', { scriptURL: 'chrome-extension://other/background/background.js' })],
+    [version('stopped', { versionId: '2', status: 'redundant' })],
+  ]) {
+    const result = await runRestart({ stopped, onList: (report) => report(version('running')) });
+    assert.deepEqual(result.lists, [], JSON.stringify(stopped));
+    assert.match(result.error?.message, /stopped/);
+  }
+});
+
+test('a running notification from a different version cannot prove a restart', async () => {
+  const result = await runRestart({ onList: (report) => report(version('running', { versionId: '2' })) });
+  assert.ok(!result.passed);
+  assert.deepEqual(result.lists, ['list']);
+});
+
+test('a stop and restart both reported before the stop command returns are retained', async () => {
+  const result = await runRestart({ stopped: [version('stopped'), version('running')] });
   assert.equal(result.passed, true);
 });
