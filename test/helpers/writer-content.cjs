@@ -12,6 +12,10 @@ module.exports = ({ fixture = 'discussion', helper = 'ok', insert = false, recov
   doc.body = parse(fs.readFileSync(path.join(__dirname, `../fixtures/ultra-writer-${fixture}.html`), 'utf8'), doc);
   for (const el of doc.root.all()) el.style.getPropertyPriority = () => '';
   for (const name of ['querySelector', 'querySelectorAll', 'addEventListener', 'removeEventListener', 'dispatchEvent']) doc[name] = El.prototype[name].bind(doc.root);
+  // The sync fixtures use plain paragraphs. The browser check exercises Quill's real child nodes.
+  for (const editor of doc.querySelectorAll(U.EDITOR)) {
+    Object.defineProperty(editor, 'childNodes', { get: () => [{ nodeType: 3, data: editor.textContent }] });
+  }
   doc.createElement = (tag) => {
     const el = new El(tag, doc); el.style.getPropertyPriority = () => '';
     if (tag === 'iframe') el.contentWindow = { postMessage: (data, origin, transfer) => offers.push({ frame: el, data, origin, transfer }) };

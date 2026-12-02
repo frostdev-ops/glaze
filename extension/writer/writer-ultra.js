@@ -37,8 +37,10 @@ var GZ_WRITER_ULTRA = globalThis.GZ_WRITER_ULTRA || (() => {
   // post or an entry is Ultra's: 'unknown' for now.
   const KINDS = ['post', 'reply', 'message', 'journal', 'assignment', 'test', 'comment', 'unknown'];
   const JOURNAL = 'journal-responses-panel[analytics-id="course.content.journal"]';
+  const POST_EDITOR = 'bb-rich-text-editor[analytics-id="components.directives.discussion.message.onEditorClick"]';
   const kindOf = (ed, { path = '', attempt = '' } = {}) => {
-    if (!submission(ed)) return 'unknown';
+    // Ultra can turn a managed composer read-only as it posts. It is still the same box through that transition.
+    if (!submission(ed) && !ed?.matches?.('[data-gz-writer="post"] .ql-editor')) return 'unknown';
     if (attemptAt(path)) {
       if (ed.closest('bb-attempt-canvas')) return 'test';
       return ed.id === SUBMISSION && ed.closest(ASSIGNMENT) ? (attempt === 'test' || pageKind(top(ed)) === 'test' ? 'test' : 'assignment') : 'unknown';
@@ -47,7 +49,7 @@ var GZ_WRITER_ULTRA = globalThis.GZ_WRITER_ULTRA || (() => {
     if (/\/journal\/_\d+_\d+(?:\/|$)/.test(path) && ed.closest(JOURNAL)) return ed.closest('.new-comment .response') && !ed.closest('form') ? 'journal' : 'unknown';
     if (!/\/discussion\//.test(path) || !ed.closest('form.text-editor-form')) return 'unknown';
     if (ed.closest('.reply-input-wrapper')) return ed.closest('.comment-and-reply') ? 'reply' : 'unknown';
-    return !ed.closest('.comment-and-reply') && ed.closest('bb-rich-text-editor[analytics-id="components.directives.discussion.message.onEditorClick"]') ? 'post' : 'unknown';
+    return !ed.closest('.comment-and-reply') && ed.closest(POST_EDITOR) ? 'post' : 'unknown';
   };
   // An assignment's attempt is a paper (paper mode: pages, formats, a .docx at submit); every other box writes compose,
   // which Ultra's Quill keeps exactly.
@@ -88,6 +90,34 @@ var GZ_WRITER_ULTRA = globalThis.GZ_WRITER_ULTRA || (() => {
   const enabled = (b) => !!b && !b.disabled && !b.hasAttribute('disabled') && b.getAttribute('aria-disabled') !== 'true';
 
   const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  const discussionOf = (ed) => ed.closest('#full-discussions, .course-discussion');
+  // Compare the full body across Ultra's composer and rendered post. Keep line boundaries across markup changes and fold
+  // whitespace within each line as Ultra displays it.
+  const BLOCK = new Set(['P', 'LI', 'PRE', 'DIV', 'BLOCKQUOTE', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']);
+  const postText = (body) => {
+    const parts = [];
+    const endLine = () => { if (parts.length && parts.at(-1) !== '\n') parts.push('\n'); };
+    const visit = (node) => {
+      if (node.nodeType === 3) { parts.push(node.data); return; }
+      if (node.nodeName === 'BR') { parts.push('\n'); return; }
+      const block = BLOCK.has(node.nodeName);
+      if (block) endLine();
+      for (const child of node.childNodes) visit(child);
+      if (block) endLine();
+    };
+    visit(body);
+    return parts.join('').replace(/\ufeff/g, '').split(/\r?\n/).map(squash).filter(Boolean).join('\n');
+  };
+  const publishedPost = (discussion, before, account, text) => /^_\d+_\d+$/.test(account) &&
+    [...discussion.querySelectorAll('bb-message[message-mode="view"] .ql-editor[contenteditable="false"]')].some((body) => {
+      if (body.closest('.is-message-draft, .draft-message-container, .soft-deleted')) return false;
+      const thread = body.closest('.comment-and-reply'), view = body.closest('bb-message'), entry = body.closest('[message-id]');
+      const id = entry?.getAttribute('message-id');
+      if (!/^_\d+_\d+$/.test(id) || before.has(id) || !thread?.classList.contains('comment-level-0') || !thread.contains(entry)) return false;
+      const mine = [...view.querySelectorAll(`.user-info.message_user${account}`)].some((author) => author.closest('bb-message') === view && !author.closest('.ql-editor'));
+      return mine && postText(body) === text;
+    });
+  const postClosed = (form) => !!form?.querySelector('.panel-editor-controls.ng-hide, .panel-editor-controls[aria-hidden="true"]');
   const REPLY_TO = 'Reply to message from ';
   const replyTo = (ed) => { const thread = ed.closest('.comment-and-reply'); return thread?.getAttribute('message-id') || thread?.querySelector('[message-id]')?.getAttribute('message-id') || ''; };
   // A read-only Quill's text, a line per paragraph, heading or list item.
@@ -144,7 +174,7 @@ var GZ_WRITER_ULTRA = globalThis.GZ_WRITER_ULTRA || (() => {
   const selection = (box, main) => main('get', { id: box.id }).find((r) => r?.ok && r.html === box.editor.innerHTML && r.selection)?.selection;
   const NATIVE = 'Blackboard editor';
 
-  return { EDITOR, KINDS, NATIVE, boxes, kindOf, editable, rootOf, containerOf, identity, sendOf, enabled, contextOf, replyTo, canEdit, read, write, watch, selection, attemptAt, attemptKind, pageKind };
+  return { EDITOR, KINDS, NATIVE, boxes, kindOf, editable, rootOf, containerOf, identity, sendOf, enabled, contextOf, replyTo, discussionOf, postText, publishedPost, postClosed, canEdit, read, write, watch, selection, attemptAt, attemptKind, pageKind };
 })();
 if (typeof module !== 'undefined') module.exports = GZ_WRITER_ULTRA;
 GZ_WRITER_ULTRA;

@@ -279,15 +279,19 @@ var GZ_DRAFT_UI = globalThis.GZ_DRAFT_UI || (() => {
   const sentFrom = (target) => {
     const b = target.closest?.('button, [role="button"], input[type="submit"]');
     if (!b || b.closest(`${EDITOR}, .ql-toolbar, [role="toolbar"], .gz-draft`)) return [];
+    // Writer confirms this composer’s Post and clears its own backup. The generic text-count check cannot establish
+    // which author published a matching response.
+    const managedPost = 'form[data-gz-writer-post]';
+    if (b.closest(managedPost)) return [];
     const w = words(b);
     if (w.some((x) => NOT.has(x))) return [];
     const eds = [...typed.values()].map((d) => d.ed).filter((ed) => ed.isConnected && ed.textContent.trim());
     const form = b.matches('[type="submit"]') && b.closest('form'), mine = form ? eds.filter((ed) => ed.closest('form') === form) : [];
-    if (mine.length) return mine;
+    if (mine.length) return mine.filter((ed) => !ed.closest(managedPost));
     if (!w.some((x) => SEND.has(x))) return [];
     for (let p = b.parentElement, i = 0; p && i < 8; p = p.parentElement, i++) {
       const near = eds.filter((ed) => p.contains(ed));
-      if (near.length) return near;
+      if (near.length) return near.filter((ed) => !ed.closest(managedPost));
     }
     return [];
   };

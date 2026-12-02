@@ -6,6 +6,7 @@
 //   gz-writer:set { id, delta } puts the Quill ops in as the student's edit (setContents, no clipboard heuristics in
 //     between), so Ultra's Post, word count and draft follow it; the ops are checked first and only the compose formats
 //     (writer/writer-schema.js delta) pass;
+//   gz-writer:reset-post { id, html } clears the matching native copy after a discussion post is confirmed;
 //   gz-writer:append { id, text } adds plain paragraphs after what the box holds (a blank one between), its formats kept,
 //     as the student's edit;
 //   gz-writer:get { id };
@@ -56,6 +57,10 @@
   on('gz-writer:set', (q, m) => {
     if (!ops(m.delta)) throw new Error('delta');
     q.setContents(linked(q, m.delta), 'user');
+  });
+  on('gz-writer:reset-post', (q, m) => {
+    if (!q.root.closest('bb-rich-text-editor[data-gz-writer="post"]') || q.root.innerHTML !== m.html) throw new Error('post');
+    q.setContents([{ insert: '\n' }], q.root.getAttribute('contenteditable') === 'true' ? 'user' : 'api');
   });
   on('gz-writer:append', (q, m) => {
     if (typeof m.text !== 'string' || !m.text.trim() || m.text.length > 20000 || /[\u0000-\u0009\u000b-\u001f\u007f]/.test(m.text)) throw new Error('text');

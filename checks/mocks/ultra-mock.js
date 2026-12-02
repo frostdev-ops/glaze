@@ -88,7 +88,7 @@ const create = ({ quill: quillJs, out, onReset = async () => {}, onReceived = ()
   const state = {};
   const received = [];
   const reset = (scenario) => {
-    if (!scenario || scenario === 'discussion') { db = seed(); next = 401; state.log = (state.log || []).filter((l) => l.scenario !== 'discussion'); }
+    if (!scenario || scenario === 'discussion') { db = seed(); next = 401; state.nextPost = null; state.log = (state.log || []).filter((l) => l.scenario !== 'discussion'); }
     if (!scenario || scenario === 'assignment') { state.uploads = new Map(); state.draft = null; state.submission = null; state.log = (state.log || []).filter((l) => l.scenario !== 'assignment'); }
   };
   reset();
@@ -185,7 +185,27 @@ const create = ({ quill: quillJs, out, onReset = async () => {}, onReceived = ()
         return f ? route.fulfill({ status: 200, contentType: f.type || 'application/octet-stream', headers: { 'content-disposition': `attachment; filename="${safe(f.name)}"` }, body: f.bytes }) : route.fulfill({ status: 404, body: '' });
       }
       if (method === 'GET' && Object.hasOwn(db.files, u.pathname)) return route.fulfill({ status: 200, contentType: db.files[u.pathname].type, body: db.files[u.pathname].bytes });
-      if (method === 'POST' && u.pathname === BOARD) return reply(post(JSON.parse(req.postData() || '{}')));
+      if (method === 'POST' && u.pathname === BOARD) {
+        const body = JSON.parse(req.postData() || '{}');
+        if (!body.parentId && !body.draft && state.nextPost) {
+          const { wait, reject, classmate } = state.nextPost;
+          state.nextPost = null;
+          if (wait) await wait;
+          if (reject) {
+            let incoming;
+            if (classmate) {
+              const { userId, givenName, familyName, postedName } = db.posts[0];
+              incoming = {
+                ...message(db.posts[0], { id: `_${next++}_1`, html: body.body.rawText }),
+                userId, givenName, familyName, postedName,
+              };
+              db.posts.push(incoming);
+            }
+            return reply({ error: 'Synthetic post refusal', incoming });
+          }
+        }
+        return reply(post(body));
+      }
       if (method === 'POST' && u.pathname === UPLOAD) return reply(upload(decodeURIComponent(req.headers()['x-file-name'] || 'file'), req.headers()['content-type'] || '', req.postDataBuffer() || Buffer.alloc(0)));
       if (method === 'POST' && u.pathname === ATTEMPT) return reply(await attempt(JSON.parse(req.postData() || '{}')));
       if (method === 'GET' && req.isNavigationRequest()) return reply(html(u), 'text/html');
@@ -364,12 +384,16 @@ function world() {
   if (cfg.page === 'discussion') {
     // One box's Ultra side: its model (what Post sends), Post and Save Draft, the word count. Ultra's change handler takes
     // text only while the editor is active (live audit: text synced into an inactive composer left Post disabled).
-    const box = (form, { active, send, cancel }) => {
+    const box = (form, { active, compact, send, cancel }) => {
       const container = $('.ql-container', form), root = $('.bb-editor-root', form), controls = $('.panel-editor-controls', form);
       const q = quill(container);
       const save = $('.js-text-editor-save', form), draft = $('.draft-button', form), stop = $('[ng-click="messageControl.onCancelClick()"]', form);
-      const m = { active: false, value: '' };
-      const buttons = () => { save.disabled = draft.disabled = !(m.active && m.value); };
+      const sends = compact ? [save, compact] : [save];
+      const m = { active: false, sending: false, value: '' };
+      const buttons = () => {
+        draft.disabled = !(m.active && m.value) || m.sending;
+        for (const b of sends) b.disabled = draft.disabled;
+      };
       const toolbar = (on) => { const t = $('.bb-editor-toolbar', root); if (on && !t) root.prepend(make(TOOLBAR)); if (!on && t) t.remove(); };
       const activate = (on) => {
         m.active = on;
@@ -390,16 +414,24 @@ function world() {
       // No grace period for Writer to sync text after taking focus from an empty Post (live audit rounds 4–5).
       q.root.addEventListener('blur', () => { if (!active && blank(q)) { activate(false); toolbar(false); } });
       const clear = () => { q.setContents([], 'api'); };
-      save.addEventListener('click', async () => {
+      const publish = async () => {
         if (save.disabled) return;
-        save.disabled = true;
+        m.sending = true;
+        buttons();
         window.__sends = (window.__sends || 0) + 1;
-        const html = m.value;
-        await send(html);
-        clear();
-        if (!active) { activate(false); toolbar(false); }
+        const posted = await send(m.value);
+        m.sending = false;
+        if (!posted) { buttons(); return; }
+        if (active) clear();
+        else {
+          // Ultra's model has moved on, but the same Quill can still have the submitted text when controls collapse.
+          activate(false);
+          toolbar(false);
+          window.__quillAtPostCollapse = q.getText().trim();
+        }
         log();
-      });
+      };
+      for (const b of sends) b.addEventListener('click', publish);
       draft.addEventListener('click', async () => {
         if (draft.disabled) return;
         await post(cfg.board, { body: { rawText: m.value }, parentId: form.dataset.parent || null, postAsAnonymous: false, draft: true });
@@ -413,10 +445,10 @@ function world() {
     const initials = (m) => `${(m.givenName || '?')[0]}${(m.familyName || '')[0] || ''}`.toUpperCase();
     const when = (iso) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
     const body = (m) => `<form class="text-editor-form"><bb-rich-text-editor><div class="bb-editor-root"><div class="editor-content-container"><div class="bb-editor-container ql-container is-read-only"><div class="ql-editor bb-editor" id="bb-editor-textbox" contenteditable="false">${m.body.displayText}</div></div></div></div></bb-rich-text-editor></form>`;
-    const head = (m) => `<div class="post-head"><div class="av">${esc(initials(m))}</div><div><div class="who">${esc(m.postedName)}</div><div class="when">${esc(when(m.postDate))}</div></div></div>`;
+    const head = (m) => `<div class="post-head"><div class="av">${esc(initials(m))}</div><div class="user-info message_user${esc(m.userId)}"><div class="who">${esc(m.postedName)}</div><div class="when">${esc(when(m.postDate))}</div></div></div>`;
     const reply = (m) => make(`<div class="comment-and-reply comment-level-1"><div class="comment-entry comment-entry-container${m.id}" message-id="${m.id}" intersection-observer-target-id="message${m.id}"><bb-message message-mode="view">${head(m)}${body(m)}</bb-message></div></div>`);
     const entry = (m) => {
-      const e = make(`<div class="comment-and-reply comment-level-0"><div class="comment-entry comment-entry-container${m.id}" message-id="${m.id}" intersection-observer-target-id="message${m.id}"><bb-message message-mode="view">${head(m)}${body(m)}<div class="reply-actions"><button type="button" aria-label="Reply to message from ${esc(m.postedName)}">Reply</button></div></bb-message></div><div class="replies"><div></div></div></div>`);
+      const e = make(`<div class="comment-and-reply comment-level-0"><div class="entry-wrapper"><div class="comment-entry-container comment-entry-container${m.id}"><div class="entry comment-entry"><bb-message message-mode="view"><div intersection-observer-target-id="message${m.id}"><div class="reply-form comments" message-id="${m.id}">${head(m)}<div class="text-editor-container">${body(m)}</div><div class="reply-actions"><button type="button" aria-label="Reply to message from ${esc(m.postedName)}">Reply</button></div></div></div></bb-message></div></div></div><div class="replies"><div></div></div></div>`);
       for (const r of m.replies || []) $('.replies > div', e).append(reply(r));
       return e;
     };
@@ -439,14 +471,25 @@ function world() {
       $('form', w).dataset.parent = id;
       const q = box($('form', w), {
         active: true,
-        send: async (html) => { const r = await post(cfg.board, { body: { rawText: html }, parentId: id, postAsAnonymous: false, draft: false }); w.remove(); into.append(reply(r)); toast('Reply posted'); },
+        send: async (html) => { const r = await post(cfg.board, { body: { rawText: html }, parentId: id, postAsAnonymous: false, draft: false }); w.remove(); into.append(reply(r)); toast('Reply posted'); return true; },
         cancel: () => w.remove(),
       });
       q.focus();
     });
     box($('form[name="editorForm"]'), {
       active: false,
-      send: async (html) => { const r = await post(cfg.board, { body: { rawText: html }, parentId: null, postAsAnonymous: false, draft: false }); list.append(entry(r)); toast('Posted'); },
+      compact: $('.comment-post-button button'),
+      send: async (html) => {
+        const r = await post(cfg.board, { body: { rawText: html }, parentId: null, postAsAnonymous: false, draft: false });
+        if (r.error) {
+          if (r.incoming) list.append(entry(r.incoming));
+          toast('Could not post');
+          return false;
+        }
+        list.append(entry(r));
+        toast('Posted');
+        return true;
+      },
     });
     log();
   }

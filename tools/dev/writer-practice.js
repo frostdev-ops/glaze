@@ -8,16 +8,18 @@
 // <practice> is GLAZE_PRACTICE, else ~/Projects/glaze-plans/writer/practice.
 // --smoke: headless and scripted, with a profile of its own: a reply, a post, and a submission through Writer's sheet,
 // checked, with Feedback from the stand-in model. Run it under the shared heavy-check lock; screenshots go to <practice>/shots.
+// --smoke-discussion runs just the discussion checks, with the same isolation and evidence.
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto'), fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const env = require('./check-env.js'), M = require('../../checks/mocks/ultra-mock.js'), NET = require('./practice-ai.js');
 const DT = require('../../extension/core/doctext.js');
 
-const usage = 'NODE_PATH=/Users/jame/Projects/gemino/node_modules node tools/dev/writer-practice.js [--ext <extension folder>] [--fresh] [--ai mock] [--smoke]';
+const usage = 'NODE_PATH=/Users/jame/Projects/gemino/node_modules node tools/dev/writer-practice.js [--ext <extension folder>] [--fresh] [--ai mock] [--smoke | --smoke-discussion]';
 const options = (args) => {
   const opt = { smoke: false, fresh: false, help: false, ai: '', root: path.join(__dirname, '../../extension') };
   for (let i = 0; i < args.length; i++) {
     if (args[i] === '--smoke') opt.smoke = true;
+    else if (args[i] === '--smoke-discussion') { opt.smoke = true; opt.discussionOnly = true; }
     else if (args[i] === '--fresh') opt.fresh = true;
     else if (args[i] === '--help') opt.help = true;
     else if (args[i] === '--ai' && args[i + 1] === 'mock') { opt.ai = 'mock'; i++; }
@@ -143,10 +145,11 @@ const paper = async (p) => {
 };
 
 // ---- the scripted run: what the owner does by hand, checked
-const run = async ({ context, mock, shots, errors, ai }) => {
+const run = async ({ context, mock, shots, errors, ai, discussionOnly }) => {
   const FX = require('../../test/fixtures/writer-paper-fixtures.js');
   const checks = [], saved = {};
   const check = (v, label) => { assert.ok(v, label); checks.push(label); console.log(`ok ${label}`); };
+  const checkErrors = () => check(errors.length === 0, `no page, frame or console errors (${errors.join('; ')})`);
   const shot = async (p, name, full = false) => { fs.mkdirSync(shots, { recursive: true }); await pause(250); const f = path.join(shots, name); await p.screenshot({ path: f, fullPage: full }); saved[name] = f; };
   const frame = async (p, kind) => {
     const el = await until(async () => { const h = await p.$(`iframe.gz-writer[data-gz-writer-frame="${kind}"]`); return h && await h.evaluate((f) => !f.style.opacity && f.offsetHeight > 60) && h; }, `${kind} frame shown`);
@@ -239,9 +242,11 @@ const run = async ({ context, mock, shots, errors, ai }) => {
     check(await disabled(), 'clearing a reply disables Save Draft and Reply');
     await p.click(`${reply} [ng-click="messageControl.onCancelClick()"]`);
     check(!await p.$(reply), 'native Cancel closes the empty reply');
-    await p.goto(`${M.SITE}${M.ROUTES.attempt}`);
-    check(await p.evaluate(() => [...document.querySelectorAll('footer button')].every((b) => b.disabled && b.classList.contains('Mui-disabled') && b.tabIndex === -1)), 'an empty attempt starts with disabled native Save and Close/Submit');
-    check(await p.locator('[class*="makeStylespreview-"] [class*="makeStylesinputContainer-"] input[type=file][multiple][aria-hidden=true]').count() === 1 && !await p.$('[data-analytics-id="editor.toolbar.insertLocalFile.button"]'), 'the attempt has its separate hidden multiple-file input, without a Quill upload button');
+    if (!discussionOnly) {
+      await p.goto(`${M.SITE}${M.ROUTES.attempt}`);
+      check(await p.evaluate(() => [...document.querySelectorAll('footer button')].every((b) => b.disabled && b.classList.contains('Mui-disabled') && b.tabIndex === -1)), 'an empty attempt starts with disabled native Save and Close/Submit');
+      check(await p.locator('[class*="makeStylespreview-"] [class*="makeStylesinputContainer-"] input[type=file][multiple][aria-hidden=true]').count() === 1 && !await p.$('[data-analytics-id="editor.toolbar.insertLocalFile.button"]'), 'the attempt has its separate hidden multiple-file input, without a Quill upload button');
+    }
   } finally { await native.close(); }
 
   const p = context.pages()[0] || await context.newPage();
@@ -250,14 +255,19 @@ const run = async ({ context, mock, shots, errors, ai }) => {
   await p.click(`a[href="${M.ROUTES.discussion}"]`);
   await until(() => p.evaluate(() => window.__threadReady && document.documentElement.hasAttribute('data-gz-motion')), 'thread drawn and Glaze running');
   check(await p.locator('.comment-level-0').count() === 3 && await p.locator('.comment-level-1').count() === 2, 'the thread: three posts and two replies from the messages API');
+  const composer = p.locator('.comment-post-wrapper');
+  const composerEditor = composer.locator('bb-message.comment-post-editor');
+  const compactPost = composer.locator('discussion-post-button.comment-post-button > button');
+  const bottomPost = composer.locator('.panel-editor-controls button.js-text-editor-save');
+  const announcedPosts = composer.getByRole('button', { name: 'Post', exact: true });
   check(await p.evaluate(() => { const c = document.querySelector('.panel-editor-controls'); return c.classList.contains('ng-hide') && c.getAttribute('aria-hidden') === 'true' && !document.querySelector('form[name="editorForm"] .bb-editor-toolbar'); }) && !await p.$('iframe.gz-writer[data-gz-writer-frame="post"]'),
     'the new post starts collapsed (no toolbar, controls hidden) and stays Ultra\'s');
+  check(await compactPost.isVisible() && await compactPost.isDisabled() && await announcedPosts.count() === 1, 'the compact Post belongs to the collapsed native composer');
 
   // ---- a reply: Reply opens Ultra's box, Writer takes it, Ultra's Reply sends what Writer wrote
   await p.click('button[aria-label="Reply to message from Jordan Lee"]');
   const r = await frame(p, 'reply');
-  await r.fr.click('.ProseMirror');
-  await p.keyboard.type(REPLY, { delay: 4 });
+  await r.fr.locator('.ProseMirror').pressSequentially(REPLY, { delay: 4 });
   await until(() => p.evaluate(() => !document.querySelector('.reply-input-wrapper .js-text-editor-save').disabled), 'Ultra enables Reply');
   await shot(p, 'practice-reply.png');
   let n = mock.received.length;
@@ -277,24 +287,98 @@ const run = async ({ context, mock, shots, errors, ai }) => {
     && await po.fr.evaluate(() => !document.querySelector('.ProseMirror').textContent), 'a click gives the empty post to Writer, and Ultra\'s composer stays active behind it');
   await pause(400);
   check(await p.$('iframe.gz-writer[data-gz-writer-frame="post"]') && await p.evaluate(() => !document.querySelector('.panel-editor-controls').classList.contains('ng-hide')), 'the empty post does not collapse while Writer has the caret');
-  await p.keyboard.type(POST, { delay: 4 });
-  await p.keyboard.press('ControlOrMeta+A');
-  await p.keyboard.press('ControlOrMeta+B');
-  await until(() => p.evaluate(() => !document.querySelector('form[name="editorForm"] .js-text-editor-save').disabled), 'Ultra enables Post');
+  const postEditor = po.fr.locator('.ProseMirror');
+  await postEditor.pressSequentially(POST, { delay: 4 });
+  await postEditor.press('ControlOrMeta+A');
+  await postEditor.press('ControlOrMeta+B');
+  await until(async () => await composer.locator('.ql-editor strong').textContent({ timeout: 500 }) === POST && await bottomPost.isEnabled(), 'Ultra receives the formatted draft and enables Post');
+  check(!await compactPost.isVisible() && await bottomPost.isVisible() && await announcedPosts.count() === 1,
+    'Writer exposes only the bottom Post while it owns the composer');
+  check(await composerEditor.getAttribute('data-gz-writer-bottom-post') !== null, 'Writer marks the native wrapper for its bottom Post');
   await shot(p, 'practice-post.png');
+  await composer.getByRole('button', { name: 'Save Draft', exact: true }).click();
+  await latest('draft', n);
+  check(await postEditor.textContent() === POST, 'Save Draft leaves the Writer composer open with the draft');
+  mock.state.nextPost = { reject: true };
   n = mock.received.length;
-  await p.click('form[name="editorForm"] .js-text-editor-save');
+  await bottomPost.click();
+  await p.getByText('Could not post', { exact: true }).waitFor();
+  await until(() => bottomPost.isEnabled(), 'Ultra allows a retry after declining Post');
+  check(mock.received.length === n && await postEditor.textContent() === POST, 'a declined Post leaves the Writer draft available for editing and retry');
+  await bottomPost.click();
   const posted = await latest('post', n);
   const postHTML = fs.readFileSync(path.join(posted.dir, 'message.html'), 'utf8');
-  check(postHTML.trim() === `<p><strong>${POST}</strong></p>`, `Blackboard received the formatted post HTML, in order, from its first letter (${posted.dir})`);
-  await until(() => p.evaluate((t) => [...document.querySelectorAll('.comment-level-0 > .comment-entry .ql-editor')].some((e) => e.textContent.includes(t)), POST.slice(0, 30)), 'post drawn in the thread');
-  await until(() => p.evaluate(() => document.querySelector('.panel-editor-controls').classList.contains('ng-hide') || document.querySelector('form[name="editorForm"] .js-text-editor-save').disabled), 'Ultra clears its composer');
-  const left = await p.evaluate(() => { const f = document.querySelector('iframe.gz-writer[data-gz-writer-frame="post"]'); return f ? 'frame' : 'native'; });
-  const leftText = left === 'frame' ? await po.fr.evaluate(() => document.querySelector('.ProseMirror')?.textContent || '').catch(() => '') : '';
-  check(!squash(leftText), `after Post, nothing is left behind in the composer (${left})`);
-  check(await p.evaluate(() => window.__sends) === 2, 'Ultra\'s Post and Reply each sent once');
+  check(postHTML.trim() === `<p><strong>${POST}</strong></p>`, `retrying without changes sends the same formatted post to Blackboard (${posted.dir})`);
+  await until(() => p.locator('.comment-level-0 .comment-entry .ql-editor[contenteditable="false"]').filter({ hasText: POST }).isVisible(), 'post drawn in the thread');
+  check(await p.evaluate(() => window.__quillAtPostCollapse) === POST && await bottomPost.isDisabled(), 'Ultra collapses its controls after publishing while Quill still contains the post');
+  check(await until(async () => !await po.el.evaluate((f) => f.isConnected) && await composer.locator('.ql-editor').textContent() === '', 'clean composer after publishing'),
+    'the published post leaves a blank, closed composer');
+  check(await compactPost.isVisible() && !await bottomPost.isVisible() && await compactPost.isDisabled(), 'after publishing, Ultra returns to the disabled compact Post');
+  check(await p.evaluate(() => window.__sends) === 3 && mock.received.slice(n).length === 1, 'one Reply and one successful Post publish, with one declined Post attempt');
+  await composer.locator('.ql-editor').click();
+  const nextPost = await frame(p, 'post');
+  check(await nextPost.fr.locator('.ProseMirror').textContent() === '' && await bottomPost.isDisabled(), 'reopening the composer starts a new empty Writer post');
+  await composer.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await until(() => nextPost.el.evaluate((f) => !f.isConnected), 'Cancel restores the compact composer');
   await p.click('.practice-log summary');
   await shot(p, 'practice-discussion.png', true);
+
+  await composer.locator('.ql-editor').click();
+  const next = await frame(p, 'post'), editor = next.fr.locator('.ProseMirror');
+  await editor.pressSequentially(POST, { delay: 4 });
+  await until(() => bottomPost.isEnabled(), 'Ultra enables a post with matching text');
+  mock.state.nextPost = { reject: true, classmate: true };
+  n = mock.received.length;
+  await bottomPost.click();
+  const copies = p.locator('.comment-level-0 .comment-entry .ql-editor[contenteditable="false"]').filter({ hasText: POST });
+  await until(async () => await copies.count() === 2 && await bottomPost.isEnabled(), 'a classmate posts matching text while the student’s Post is declined');
+  await pause(250);
+  check(await editor.textContent({ timeout: 1000 }) === POST && mock.received.length === n,
+    'an earlier own post and a new classmate post with matching text leave the unposted draft intact');
+
+  const sent = 'The clearing makes memory a shared responsibility.';
+  const newer = 'This draft was written while the earlier Post was pending.';
+  await editor.press('ControlOrMeta+A');
+  await editor.pressSequentially(sent, { delay: 4 });
+  await until(async () => await composer.locator('.ql-editor').textContent() === sent, 'the draft is ready for the delayed Post');
+  let release;
+  mock.state.nextPost = { wait: new Promise((resolve) => { release = resolve; }) };
+  try {
+    await Promise.all([
+      p.waitForRequest((req) => req.method() === 'POST' && new URL(req.url()).pathname === M.BOARD),
+      bottomPost.click(),
+    ]);
+    await editor.press('ControlOrMeta+A');
+    await editor.pressSequentially(newer, { delay: 4 });
+    await until(async () => await composer.locator('.ql-editor').textContent() === newer, 'Quill receives the newer draft while Post is pending');
+  } finally { release(); }
+  const delayed = await latest('post', n);
+  check(text(fs.readFileSync(path.join(delayed.dir, 'message.html'), 'utf8')) === sent, 'the delayed Post sends the document from the original click');
+  await until(() => p.evaluate((draft) => window.__quillAtPostCollapse === draft, newer), 'the earlier Post finishes and Ultra collapses its controls');
+  await pause(250);
+  check(await editor.textContent({ timeout: 1000 }) === newer, 'a successful Post preserves a newer draft written during the request');
+  await until(() => bottomPost.isEnabled(), 'the bottom Post is enabled for the newer draft');
+  n = mock.received.length;
+  await bottomPost.click();
+  const later = await latest('post', n);
+  check(text(fs.readFileSync(path.join(later.dir, 'message.html'), 'utf8')) === newer && mock.received.slice(n).length === 1,
+    'the bottom Post publishes the preserved newer draft once');
+  await until(async () => !await next.el.evaluate((f) => f.isConnected) && await composer.locator('.ql-editor').textContent() === '', 'clean composer after publishing the newer draft');
+
+  await composer.locator('.ql-editor').click();
+  const removed = await frame(p, 'post');
+  const form = composer.locator('form.text-editor-form');
+  const nativePost = await bottomPost.elementHandle();
+  await nativePost.evaluate((button) => button.remove());
+  await until(async () => await compactPost.isVisible() && await composerEditor.getAttribute('data-gz-writer-bottom-post') === null, 'the compact Post returns when the bottom Post is removed');
+  await nativePost.evaluate((button) => document.querySelector('.comment-post-wrapper .panel-editor-controls').append(button));
+  check(await until(async () => !await compactPost.isVisible() && await composerEditor.getAttribute('data-gz-writer-bottom-post') !== null, 'return of the bottom Post'),
+    'the compact Post hides again when Ultra restores the bottom Post');
+  await form.locator('bb-rich-text-editor').evaluate((editor) => editor.remove());
+  await until(async () => !await removed.el.evaluate((f) => f.isConnected) && await compactPost.isVisible(), 'the compact Post returns after the editor is removed');
+  check(await form.count() === 1 && await form.getAttribute('data-gz-writer-post') === null
+    && await composerEditor.getAttribute('data-gz-writer-bottom-post') === null, 'removing the editor clears Writer ownership from the remaining native form and wrapper');
+  if (discussionOnly) { checkErrors(); return { checks, saved }; }
 
   // ---- the assignment: a paper, Feedback from the stand-in model, Writer's sheet, Ultra's Submit once, Ultra's
   // confirmation, what Blackboard received. AI is set up first, as a student who turned it on comes to the attempt.
@@ -377,7 +461,7 @@ const run = async ({ context, mock, shots, errors, ai }) => {
   await framed.click(`${fb} .gz-fb-run`);
   const framedCards = await until(() => framed.evaluate((fb) => document.querySelectorAll(`${fb} .gz-fb-item`).length, fb), 'course-tab Feedback');
   check(framedCards === 2 && new URL(p.url()).pathname === outline && await p.locator('iframe[data-gz-through]').count() === 1, 'Feedback runs inside the course tab while the top page stays on another course outline');
-  check(errors.length === 0, `no page, frame or console errors (${errors.join('; ')})`);
+  checkErrors();
   return { checks, saved, paper: docText };
 };
 
@@ -432,7 +516,7 @@ const launch = async ({ profile, ext, mock, clear, smoke, errors, own, signal, p
 
 const main = async (args = process.argv.slice(2)) => {
   interrupted = false;
-  const { smoke, fresh, help, root, ai } = options(args);
+  const { smoke, fresh, help, root, ai, discussionOnly } = options(args);
   if (help) { console.log(usage); return; }
   if (!fs.existsSync(path.join(root, 'manifest.json'))) throw Error(`No extension manifest in ${root}`);
   const practice = path.resolve(process.env.GLAZE_PRACTICE || path.join(os.homedir(), 'Projects/glaze-plans/writer/practice'));
@@ -461,7 +545,7 @@ const main = async (args = process.argv.slice(2)) => {
     const base = smoke ? tmp : practice, profile = path.join(base, 'profile');
     if (fresh && !smoke) fs.rmSync(profile, { recursive: true, force: true });
     // The stand-in model is on this computer: Glaze holds that host as a student grants it (the smoke checks Feedback with it).
-    const model = smoke || ai === 'mock';
+    const model = (smoke && !discussionOnly) || ai === 'mock';
     const ext = stage(root, path.join(base, 'extension'), model ? ['http://127.0.0.1/*'] : []);
     const out = smoke ? path.join(practice, 'smoke', 'received') : path.join(practice, 'received');
     if (smoke) fs.rmSync(path.dirname(out), { recursive: true, force: true });
@@ -484,13 +568,16 @@ const main = async (args = process.argv.slice(2)) => {
         for (const [i, pg] of (context?.pages() || []).entries()) await pg.screenshot({ path: path.join(shots, `practice-failure-${i}.png`) }).catch(() => {});
         throw e;
       };
-      const r = await run({ context, mock, shots, errors, ai: () => setUpAI(context, id, net.port) }).catch(fail);
-      // The next run on the same profile: Glaze comes back up, the paper is kept, and nothing is left submitted.
-      await context.close();
-      mock.reset();
-      ({ context } = await launch({ profile, ext, mock, clear: false, smoke, errors, own, signal: controller.signal, proxy: net.port }));
-      const again = await rerun({ context, paper: r.paper, errors }).catch(fail);
-      console.log(JSON.stringify({ checks: r.checks.length + again.length, shots: r.saved, received: out }, null, 2));
+      const r = await run({ context, mock, shots, errors, discussionOnly, ai: () => setUpAI(context, id, net.port) }).catch(fail);
+      let checks = r.checks.length;
+      if (!discussionOnly) {
+        // The next run on the same profile: Glaze comes back up, the paper is kept, and nothing is left submitted.
+        await context.close();
+        mock.reset();
+        ({ context } = await launch({ profile, ext, mock, clear: false, smoke, errors, own, signal: controller.signal, proxy: net.port }));
+        checks += (await rerun({ context, paper: r.paper, errors }).catch(fail)).length;
+      }
+      console.log(JSON.stringify({ checks, shots: r.saved, received: out }, null, 2));
       return;
     }
     const p = context.pages()[0] || await context.newPage();

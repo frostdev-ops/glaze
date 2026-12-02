@@ -135,12 +135,17 @@ test('a successful native Post releases Writer when Ultra clears and collapses t
   const b = c.native(), form = b.editor.closest('form'), frame = b.root.previousElementSibling;
   const controls = form.querySelector('.form-buttons');
   controls.className += ' panel-editor-controls';
-  c.emit({ type: 'change', html: '<p>My submitted post</p>', text: 'My submitted post' });
+  const html = '<p>My submitted post</p>';
+  c.emit({ type: 'change', html, text: 'My submitted post' });
   b.send.disabled = false; b.send.removeAttribute('disabled');
   c.doc.dispatchEvent({ type: 'click', target: b.send });
   b.editor.innerHTML = '<p><br></p>';
+  b.send.disabled = true;
   controls.className += ' ng-hide'; controls.setAttribute('aria-hidden', 'true');
   c.mutate(b.editor); c.ctx.GZ_WRITER.pass();
+  const flush = c.ports[0].sent.find((m) => m.type === 'flush');
+  assert.equal(flush?.postHtml, html, 'Writer verifies the frame document before discarding it');
+  c.emit({ type: 'flushed', request: flush.request, post: true });
   assert.equal(frame.isConnected, false, 'the completed Post must return ownership to the collapsed native composer');
   assert.equal(form.hasAttribute('data-gz-writer-post'), false, 'native actions are no longer forced visible');
   assert.equal(controls.getAttribute('aria-hidden'), 'true');

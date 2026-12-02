@@ -100,14 +100,117 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   };
   const sameBox = (box) => samePath(box) && box.editor.isConnected && box.root === A().rootOf(box.editor) &&
     box.container === A().containerOf(box.editor) && box.editor.id === box.editorId &&
+    (!box.postForm || box.editor.closest('form') === box.postForm) &&
     A().kindOf(box.editor, { path: location.pathname, attempt: box.kind === 'test' ? 'test' : '' }) === box.kind &&
     A().identity(box.editor, box.kind) === box.identity;
   // Ultra can finish collapsing an empty native composer after its replacement has taken focus. Once Writer is ready,
   // its own Cancel ends that session; a native blur must leave both the Writer and its native Post action reachable.
+  const clearBottomPost = (box) => {
+    if (box.bottomPost?.getAttribute('data-gz-writer-bottom-post') === box.id) box.bottomPost.removeAttribute('data-gz-writer-bottom-post');
+    box.bottomPost = null;
+  };
   const postControls = (box) => {
-    if (box.kind !== 'post' || !box.ready) return;
-    const controls = box.editor.closest('form')?.querySelector('.panel-editor-controls');
+    if (box.postForm?.getAttribute('data-gz-writer-post') !== box.id) return;
+    const controls = box.postForm?.querySelector('.panel-editor-controls');
     if (controls?.getAttribute('aria-hidden') === 'true') { box.hiddenControls = controls; controls.setAttribute('aria-hidden', 'false'); }
+    const composer = box.postForm?.closest('bb-message.comment-post-editor'), wrapper = composer?.parentElement;
+    const bottom = wrapper && wrapper.closest('.comment-post-wrapper') === wrapper && controls?.querySelector('button.js-text-editor-save') ? composer : null;
+    if (bottom !== box.bottomPost) {
+      clearBottomPost(box);
+      box.bottomPost = bottom;
+      bottom?.setAttribute('data-gz-writer-bottom-post', box.id);
+    }
+  };
+  const releasePost = (box, post) => {
+    if (post.request) box.port?.postMessage({ type: 'post:release', request: post.request });
+    post.request = null;
+  };
+  const endPost = (box, closing = false) => {
+    const post = box.postSend;
+    if (!post) return;
+    box.postSend = null;
+    box.sending = false;
+    clearTimeout(post.timer);
+    post.observer.disconnect();
+    if (!closing) releasePost(box, post);
+  };
+  const samePost = (box, post) => box.postSend === post && boxes.get(box.editor) === box && sameBox(box) &&
+    post.discussion === A().discussionOf(box.editor) && post.search === location.search;
+  // Native Quill ordinarily clears and collapses on success. Ultra can also publish a new view while its hidden Quill
+  // keeps the old text. A new top-level view in the same discussion must match the author and the full submitted body.
+  const checkPost = (box, changes = [], viewChanged = false) => {
+    const post = box.postSend;
+    if (!post) return;
+    if (!samePost(box, post)) { endPost(box); return; }
+    const button = A().sendOf(box.editor, box.kind);
+    post.sawDisabled ||= !!button && !A().enabled(button) || changes.some((m) => m.target === post.button &&
+      ((m.attributeName === 'disabled' && m.oldValue !== null) || (m.attributeName === 'aria-disabled' && m.oldValue === 'true')));
+    const closed = A().postClosed(box.postForm);
+    post.confirmed ||= (closed && !squash(A().read(box.editor).text)) || (viewChanged && A().publishedPost(post.discussion, post.before, post.account, post.text));
+    if (!post.confirmed) return;
+    if (post.edited) {
+      // Ultra can collapse the composer after the student has moved on to another draft. Its own activation takes the
+      // newer draft back into its model so native Post works again.
+      if (closed && !post.reactivating) { post.reactivating = true; box.root.click(); }
+      if (post.reactivating && A().editable(box.editor) && !A().postClosed(box.postForm)) { endPost(box); sync(box, box.latest); }
+      return;
+    }
+    if (post.request || !box.ready || !box.port) return;
+    // The frame verifies and briefly holds the same document while the native composer is reset.
+    post.request = crypto.randomUUID();
+    post.verifyBy = Date.now() + 4000;
+    box.port.postMessage({ type: 'flush', request: post.request, postHtml: post.html });
+  };
+  const startPost = (box, button) => {
+    const discussion = box.ready && box.postForm && A().discussionOf(box.editor), text = discussion && A().postText(box.editor);
+    if (!text) return false;
+    endPost(box);
+    const post = box.postSend = { button, discussion, text, html: box.latest, native: box.editor.innerHTML, search: location.search,
+      account: box.askOwner?.split('/').at(-1) || '', before: new Set([...discussion.querySelectorAll('[message-id]')].map((e) => e.getAttribute('message-id'))) };
+    post.observer = new MutationObserver((changes) => {
+      const viewChanged = changes.some((m) => !box.postForm.contains(m.target) && (m.type !== 'attributes' ||
+        ['message-id', 'message-mode', 'contenteditable'].includes(m.attributeName) ||
+        (m.attributeName === 'class' && m.target.closest('.comment-and-reply'))));
+      checkPost(box, changes, viewChanged);
+    });
+    post.observer.observe(discussion, { childList: true, subtree: true, characterData: true, attributeOldValue: true,
+      attributeFilter: ['message-id', 'message-mode', 'contenteditable', 'class', 'aria-hidden', 'disabled', 'aria-disabled'] });
+    post.timer = setTimeout(() => {
+      const action = samePost(box, post) && A().sendOf(box.editor, box.kind);
+      // Allow a slow request while Ultra keeps its action disabled. Stop observing if it never settles.
+      if (action && !post.confirmed && !A().enabled(action)) post.timer = setTimeout(() => endPost(box), 100000);
+      else endPost(box);
+    }, 20000);
+    if (!post.account) Promise.resolve().then(() => X.account()).then((account) => {
+      if (box.postSend === post) { post.account = String(account); checkPost(box, [], true); }
+    }, () => {});
+    return true;
+  };
+  const finishPost = (box, post, verified) => {
+    if (!samePost(box, post) || Date.now() >= post.verifyBy) { endPost(box); return; }
+    if (verified !== true || post.edited || box.latest !== post.html) {
+      releasePost(box, post);
+      post.edited = true;
+      checkPost(box);
+      return;
+    }
+    let native = A().read(box.editor);
+    if (squash(native.text)) {
+      if (native.html !== post.native) { endPost(box); return; }
+      main('reset-post', { id: box.id, html: post.native });
+      native = A().read(box.editor);
+    }
+    const blank = !squash(native.text), empty = blank ? native.html : '<p><br></p>';
+    box.snapshot = { ...box.destination, html: empty, text: '', at: Date.now() };
+    if (blank) { endPost(box, true); drop(box); return; }
+    // A box kept read-only by Ultra may refuse the reset. Keep its stale copy hidden until the site resets it.
+    box.latest = empty;
+    box.delta = [{ insert: '\n' }];
+    box.text = '';
+    box.postReset = box.unsynced = true;
+    box.port?.postMessage({ type: 'html', html: empty });
+    endPost(box);
+    remember(box);
   };
   // An assignment's paper key (writer/writer-papers.js keyOf: the school, the student, the course and the assignment), as
   // writer/writer-context-assignment.js builds it, from the student's id alone, so the frame opens the student's paper rather
@@ -211,6 +314,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   };
   // A crashed or navigated frame gets a fresh one-use channel, initialized from Writer's buffered document.
   const retire = (box) => {
+    endPost(box);
     endFlush(box);
     box.keeping?.();
     clearTimeout(box.flushWait?.timer);
@@ -316,7 +420,10 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     for (const k of ['position', 'opacity', 'pointer-events']) f.style.removeProperty(k);
     if (!typing && l.motion !== 'off' && !matchMedia('(prefers-reduced-motion: reduce)').matches) f.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' });
     if (typing) { f.focus(); box.port.postMessage({ type: 'focus' }); }
-    if (box.kind === 'post') box.editor.closest('form').setAttribute('data-gz-writer-post', '');
+    if (box.kind === 'post') {
+      box.postForm = box.editor.closest('form');
+      box.postForm?.setAttribute('data-gz-writer-post', box.id);
+    }
     postControls(box);
     if (box.mode === 'paper') { X.need('writer/writer-context-assignment.js', () => globalThis.GZ_WRITER_CONTEXT_ASSIGNMENT).then(() => GZ_WRITER_CONTEXT_ASSIGNMENT.send(X, box, () => boxes.get(ed) === box)).catch(() => {}); return; }
     // The site changing its own editor (a post sent and cleared, its saved draft put back): the frame shows it. Its text,
@@ -326,8 +433,10 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     const errors = A().errorsOf?.(ed);
     if (errors) (box.errors = new MutationObserver(() => { if (errors.textContent.trim() && box.frame === f && boxes.get(ed) === box) { f.focus(); box.port?.postMessage({ type: 'focus' }); } })).observe(errors, { childList: true, subtree: true, characterData: true });
     box.observer = A().watch(box, () => {
+      if (box.postSend) { checkPost(box); return; }
       if (!sameBox(box)) return;
       const native = A().read(ed);
+      if (box.postReset && !squash(native.text)) { drop(box); return; }
       // On Canvas the box can stop being editable with its text unchanged (the Inbox's field disabled while it translates).
       const paper = { paper: box.mode === 'paper' };
       if (native.html === box.nativeHTML && (!A().HOLD || A().canEdit(ed, paper))) return;
@@ -435,7 +544,10 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       const native = A().read(box.editor);
       if (native.html === box.openingHTML) return adopt(box, native);
     }
-    if (h !== box.latest) { box.posted = false; box.sending = false; clearTimeout(box.retry); box.retry = null; }
+    if (h !== box.latest) {
+      if (box.postSend) { box.postSend.edited = true; releasePost(box, box.postSend); }
+      box.postReset = false; box.posted = false; box.sending = false; clearTimeout(box.retry); box.retry = null;
+    }
     if (!box.unsynced && h === box.latest) { const was = A().read(box.editor); if (box.nativeHTML === was.html && sameText(was, h)) return true; }
     box.latest = h;
     box.delta = d;
@@ -447,7 +559,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   };
   // The site's editor as it is, taken as the box's document.
   const adopt = (box, native = A().read(box.editor)) => {
-    if (native.html !== box.latest) { box.posted = false; box.sending = false; clearTimeout(box.retry); box.retry = null; }
+    if (native.html !== box.latest) { endPost(box); box.posted = false; box.sending = false; clearTimeout(box.retry); box.retry = null; }
     box.latest = box.nativeHTML = native.html;
     box.delta = null;
     box.unsynced = false;
@@ -458,7 +570,14 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   // a render (Reply off while it submits, the Inbox's spinner over its dialog), and one it refused (no recipient, a failed
   // request) leaves the box as it was, to be sent again.
   const SENT_WAIT = 1000;
-  const inFlight = (box) => !!A().busy?.(box.editor) || !!box.sending && (!A().HOLD || Date.now() - (box.sentAt || 0) < SENT_WAIT);
+  const inFlight = (box) => !!A().busy?.(box.editor) || (box.postSend
+    ? !!box.postSend.request || (!box.postSend.sawDisabled && !box.postSend.confirmed)
+    : !!box.sending && (!A().HOLD || Date.now() - (box.sentAt || 0) < SENT_WAIT));
+  const markSend = (box, button) => {
+    remember(box);
+    if (box.kind !== 'post' || !A().discussionOf || !startPost(box, button)) globalThis.GZ_DRAFT_UI?.sent?.(box.editor);
+    box.sending = true;
+  };
   // Ctrl/Cmd+Enter: Post, Reply or Send, once, when Ultra allows it (its Angular may enable the button a moment after
   // the edit that fills the box).
   const send = (box, until = Date.now() + 1000) => {
@@ -466,7 +585,8 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     const b = A().sendOf(box.editor, box.kind);
     if (b?.isConnected && A().enabled(b)) {
       if (A().HOLD) { holdSend(box, b); return; }
-      remember(box); globalThis.GZ_DRAFT_UI?.sent?.(box.editor); box.sending = true; b.click();
+      markSend(box, b);
+      try { passing = b; b.click(); } finally { passing = null; }
     }
     else if (box.text) box.retry = setTimeout(() => { box.retry = null; if (boxes.get(box.editor) === box) send(box, until); }, 60);
   };
@@ -559,6 +679,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     }
   };
   const flushed = (box, m) => {
+    if (box.postSend?.request && m.request === box.postSend.request) { finishPost(box, box.postSend, m.post); return; }
     const w = box.flushWait;
     if (!w || m.request !== w.request) return;
     if (Date.now() - w.at >= FLUSH_WAIT) { w.go(false); return; }
@@ -594,10 +715,8 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       for (const box of boxes.values()) if (box.kind === 'post' && !box.text && sameBox(box) && box.editor.closest('form')?.contains(b)) drop(box);
     }
     for (const box of boxes.values()) if (SENDS.has(box.kind) && sameBox(box) && A().sendOf(box.editor, box.kind) === b && A().enabled(b)) {
-      if (!sync(box, box.latest)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-      remember(box);
-      globalThis.GZ_DRAFT_UI?.sent?.(box.editor);
-      box.sending = true;
+      if ((box.postSend && inFlight(box)) || !sync(box, box.latest)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      markSend(box, b);
     }
     // An attempt's Submit and Save and Close send its box: a compact paper's last edit goes in first; a full paper's
     // press waits for its submit step (writer/page/writer-submit.js) while the frame isn't up to have one.
@@ -752,7 +871,8 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (box.display && !box.display[0]) box.root.style.removeProperty('display');
     box.root.removeAttribute('data-gz-writer');
     box.container.removeAttribute('data-gz-writer-id');
-    if (box.kind === 'post') box.editor.closest('form')?.removeAttribute('data-gz-writer-post');
+    if (box.postForm?.getAttribute('data-gz-writer-post') === box.id) box.postForm.removeAttribute('data-gz-writer-post');
+    if (box.bottomPost) clearBottomPost(box);
     if (box.hiddenControls?.className.split(/\s+/).includes('ng-hide')) box.hiddenControls.setAttribute('aria-hidden', 'true');
   };
   // The frame found what it can't keep in the box (writer/writer-schema.js loses) before writing anything: the box stays
@@ -835,6 +955,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       // An attached PDF, deck or spreadsheet: Open in Glaze beside its link while its switch is on
       // (writer/writer-context-assignment.js).
       else if (box.mode === 'paper' && (box.files?.length || box.openers?.size)) globalThis.GZ_WRITER_CONTEXT_ASSIGNMENT?.decorate(X, box);
+      if (box.postSend) checkPost(box);
       postControls(box);
     }
     if (!A()) { X.need(...ADAPTERS[X.site]).then(() => on() && pass(), () => {}); return; }

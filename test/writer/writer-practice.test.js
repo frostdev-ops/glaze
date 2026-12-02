@@ -7,6 +7,7 @@ const { options, browserArgs, observe, main } = require('../../tools/dev/writer-
 
 test('practice validates --ext and flags before opening a browser or resetting a profile', () => {
   assert.deepEqual(options(['--ext', '.', '--fresh', '--smoke']), { root: path.resolve('.'), fresh: true, smoke: true, help: false, ai: '' });
+  assert.deepEqual(options(['--smoke-discussion']), { ...options(['--smoke']), discussionOnly: true });
   assert.equal(options(['--ai', 'mock']).ai, 'mock');
   for (const args of [['--ext'], ['--ext', '--fresh'], ['--frseh'], ['unexpected'], ['--ai'], ['--ai', 'openai']]) assert.throws(() => options(args), /Invalid argument/);
   assert.equal(options(['--help']).help, true);

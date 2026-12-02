@@ -438,6 +438,31 @@ test('frame: a flush answers with the document as it is now; a held send says wh
   assert.equal(note.hidden, true, 'the next edit clears it');
 });
 
+test('frame: a Post claim rejects a pending edit before telling the parent it can reset the composer', async () => {
+  const f = frame(), p = await f.hand({ type: 'glaze:writer', pass: 'p'.repeat(36) });
+  const schema = require('../../extension/writer/writer-schema.js');
+  f.ctx.GZ_WRITER_SCHEMA.parse = schema.parse;
+  f.ctx.clearTimeout = () => {};
+  f.to(p, { ...INIT, kind: 'post' });
+  const [ed] = f.made;
+  ed.schema = schema.compose;
+  const editable = () => true;
+  ed.view.props = { editable };
+  ed.view.setProps = (props) => Object.assign(ed.view.props, props);
+  // ProseMirror has applied the edit, but the parent still holds the submit-time HTML.
+  ed.view.state.doc = schema.parse(ed.schema, '<p><em>Hi there</em></p>');
+  p.sent.length = 0;
+  f.to(p, { type: 'flush', request: 'old', postHtml: INIT.html });
+  assert.deepEqual(p.sent, [{ type: 'flushed', request: 'old', post: false }]);
+  assert.equal(ed.view.props.editable, editable, 'rejecting stale HTML leaves the new draft editable');
+  f.to(p, { type: 'flush', request: 'current', postHtml: '<p><i>Hi there</i></p>' });
+  assert.deepEqual(p.sent.at(-1), { type: 'flushed', request: 'current', post: true });
+  assert.equal(f.doc.documentElement.inert, true, 'acknowledging the matching document holds it through the reset');
+  assert.equal(ed.view.props.editable(), false);
+  f.to(p, { type: 'post:release', request: 'current' });
+  assert.equal(ed.view.props.editable, editable);
+});
+
 test('frame: a copy Glaze kept is offered at the top: Restore puts it in and tells the page; Dismiss only tells it', async () => {
   for (const restore of [true, false]) {
     const f = frame({ host: 'https://school.instructure.com' });

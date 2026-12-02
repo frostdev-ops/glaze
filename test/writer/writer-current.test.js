@@ -208,7 +208,7 @@ test('focus in an ineligible frame clears the preceding active document before A
 test('a recovered frame has no binding until its own document announces one', () => {
   const p = parentSetup();
   const source = fs.readFileSync(require('node:path').join(__dirname, '../../extension/writer/page/writer.js'), 'utf8');
-  Object.assign(p.context, { endFlush() {}, focusMode() {}, clearTimeout });
+  Object.assign(p.context, { endPost() {}, endFlush() {}, focusMode() {}, clearTimeout });
   p.box.frame.remove = () => {};
   vm.runInContext(source.slice(source.indexOf('  const retire ='), source.indexOf('  const reopen =')) + '\nglobalThis.retire = retire;', p.context);
   p.capture.pinCurrent(); p.context.retire(p.box);

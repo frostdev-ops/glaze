@@ -7,7 +7,8 @@
 //                 (site 'canvas': compose in Canvas's dialect, or mode 'plain' for the Inbox's text; ⋯ says Canvas editor and,
 //                 but in plain, offers Insert from Canvas),
 //                 look { look }, context { context }, focus, html { html } (Ultra changed its own editor: a post went, a
-//                 draft came back), flush { request } (a send waits for the document as it is now), held (that send didn't go); and for the frame's later parts (handle): quote (writer-compose.js), ai and
+//                 draft came back), flush { request, postHtml? } (read the current document or claim an unchanged post),
+//                 post:release { request }, held (that send didn't go); and for the frame's later parts (handle): quote (writer-compose.js), ai and
 //                 attachments (writer-ai.js), focus-mode (writer-paper.js), import:file (writer-import.js), submit:*
 //                 (writer-submit.js); in view mode (a Blackboard preview, courses/page/bbpreview.js) init { mode: 'view', kind,
 //                 view { bytes, name, href }, look, locale } (writer-kinds.js);
@@ -15,7 +16,7 @@
 //                 own: writer-paper.js; delta: its Quill ops, what the page writes into Ultra's editor), send (Mod-Enter),
 //                 native (back to Blackboard's editor; with a reason, the box holds what Writer can't keep and nothing was
 //                 written), insert { tool } (Canvas's image, media, document, equation or link tool, after the box goes back),
-//                 flushed { request, html }, offer (the copy offered was restored or dismissed), blur (the frame lost the
+//                 flushed { request, html | post }, offer (the copy offered was restored or dismissed), blur (the frame lost the
 //                 focus); and the later parts' attachments, focus-mode, view { full, px, from, to }, room { on }, lift { on }
 //                 (a full paper's submit sheet takes the window) and submit:*; in view mode view:shown, view:failed and view:esc.
 // Besides that pass it asks the extension only for the student's Writer settings (writer/writer-settings.js); its later
@@ -212,6 +213,24 @@
     for (const k of Object.keys(context)) if (!Object.hasOwn(next, k)) delete context[k];
     Object.assign(context, next);
   };
+  let postLock = null;
+  const releasePost = (request) => {
+    if (!postLock || postLock.request !== request) return;
+    clearTimeout(postLock.timer);
+    root.inert = postLock.inert;
+    ed.view.setProps({ editable: postLock.editable });
+    postLock = null;
+  };
+  const claimPost = (request, html) => {
+    if (site !== 'ultra' || root.dataset.kind !== 'post' || postLock || ed.view.composing) return false;
+    try { if (!ed.view.state.doc.eq(GZ_WRITER_SCHEMA.parse(ed.schema, html))) return false; }
+    catch { return false; }
+    // Keep typing and toolbar actions out of the gap between acknowledging the document and the parent removing it.
+    postLock = { request, inert: root.inert, editable: ed.view.props.editable, timer: setTimeout(() => releasePost(request), 5000) };
+    root.inert = true;
+    ed.view.setProps({ editable: () => false });
+    return true;
+  };
   const ON = {
     init: (m) => {
       if (ed || refused || root.dataset.mode === 'view') return;
@@ -246,7 +265,12 @@
     context: (m) => { setContext(m.context); emit('context', context); },
     focus: () => ed?.focus(),
     // A send on the page waits for this: the document as it is now, whatever change is still on its way.
-    flush: (m) => { if (ed && typeof m.request === 'string') say({ type: 'flushed', request: m.request, html: ed.html() }); },
+    flush: (m) => {
+      if (!ed || typeof m.request !== 'string') return;
+      if (typeof m.postHtml === 'string') say({ type: 'flushed', request: m.request, post: claimPost(m.request, m.postHtml) });
+      else say({ type: 'flushed', request: m.request, html: ed.html() });
+    },
+    'post:release': (m) => releasePost(m.request),
     // That send was held: the site's editor didn't take the text, so nothing went.
     held: () => { if (!note) return; note.textContent = t('Not sent: Canvas didn’t take your text. Try again.'); note.hidden = false; },
     html: (m) => {

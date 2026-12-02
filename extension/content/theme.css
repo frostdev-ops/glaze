@@ -564,6 +564,9 @@ dialog.gz-writer-window::backdrop { background: transparent; }
 /* Blackboard's empty native composer may collapse as focus moves to Writer. Its actions belong to the ready Writer
    until Cancel or hand-back, including when Angular leaves ng-hide on the native control row. */
 #site-wrap form[data-gz-writer-post] .panel-editor-controls { display: flex !important; }
+/* Ultra also renders a side Post beside the composer. Keep the Post in the control row while Writer owns the form. */
+#site-wrap .comment-post-wrapper > bb-message.comment-post-editor[data-gz-writer-bottom-post]
+  + discussion-post-button.comment-post-button { display: none !important; }
 /* It scrolls as one page, as a document does: the title goes up with the instructions instead of staying over them (Ultra
    scrolls only the content under it). Ultra's body, already a scroller, takes the scroll; Save and Submit stay at its
    bottom, on glass over what passes under them. Off with the enhance.titleScroll setting. */
