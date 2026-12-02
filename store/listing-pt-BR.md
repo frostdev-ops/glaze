@@ -1,4 +1,4 @@
-# Chrome Web Store listing — Glaze 4.0.11 (Portuguese (Brazil))
+# Chrome Web Store listing — Glaze 4.0.12 (Portuguese (Brazil))
 
 ## Short summary (132 character maximum)
 
@@ -72,6 +72,11 @@ Código aberto (MIT): https://github.com/frostdev-ops/glaze
 Canvas é uma marca da Instructure, Inc. Blackboard é uma marca da Anthology Inc. Moodle é uma marca registrada da Moodle Pty Ltd. O Glaze é um projeto independente e não tem afiliação com nenhuma dessas empresas nem com nenhuma escola, e não é endossado por elas.
 
 ## Release notes
+
+NOVO NA 4.0.12
+
+• Ao escrever com o Writer em uma discussão do Blackboard, você vê apenas um botão para publicar, ao lado de “Cancelar”.
+• O Writer limpa o texto enviado quando o Blackboard confirma a publicação. Se você já começou outro rascunho, o Writer o preserva.
 
 NOVO NA 4.0.11
 

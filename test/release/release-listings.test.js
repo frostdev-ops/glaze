@@ -39,15 +39,17 @@ for (const lang of LANGS) {
     const { readListings } = await load();
     const { firefox, apple, chrome } = readListings(repoFile, version)[lang];
     assert.ok(firefox.notes.startsWith('• '), firefox.notes.slice(0, 40));
-    assert.ok(section(real(listingFile(lang)), 'Release notes').includes(firefox.notes), 'the block is taken from the listing as written');
+    const [heading, bullets] = section(real(listingFile(lang)), 'Release notes').split('\n\n');
+    assert.ok(heading.endsWith(` ${version}`), 'the newest block is for the manifest version');
+    const block = bullets.split('\n');
+    assert.equal(firefox.notes, block.filter((line) => !/^•\s*(?:Chrome|Safari)\s*:/.test(line)).join('\n'));
     assert.ok(!chrome.description.includes(firefox.notes), 'and is not in the description');
     assert.ok(!/\n\n/.test(firefox.notes), 'it stops at the next heading');
     assert.ok(!/^•\s*(?:Chrome|Safari)\s*:/m.test(firefox.notes), 'no other browser\'s bullet on AMO');
     assert.ok(!/^•\s*(?:Chrome|Firefox)\s*:/m.test(apple.whatsNew), 'no other browser\'s bullet on the App Store');
     // Agents bullets are AMO's alone, and each browser's Google bullet goes to its own store; Chrome has no notes field.
     const firefoxOnly = (line) => /^•\s*Firefox\s*:/.test(line), safariOnly = (line) => /^•\s*Safari\s*:/.test(line);
-    const block = section(real(listingFile(lang)), 'Release notes').split('\n');
-    assert.equal(apple.whatsNew, [...firefox.notes.split('\n').filter((line) => !firefoxOnly(line)), ...block.filter(safariOnly)].join('\n'), 'Apple gets AMO\'s notes without their Firefox bullets, with Safari\'s');
+    assert.equal(apple.whatsNew, block.filter((line) => !/^•\s*(?:Chrome|Firefox)\s*:/.test(line)).join('\n'), 'Apple gets the current release’s shared and Safari bullets in listing order');
     for (const line of firefox.notes.split('\n').filter((l) => /\bAgent(?:s|en|es)\b|Google Drive/.test(l))) assert.ok(firefoxOnly(line), `labelled Firefox on AMO: ${line.slice(0, 40)}`);
     const agents = /\bagent(?:e|s|en|es)?\b|glaze-mcp|\bMCP\b/i;
     for (const field of ['whatsNew', 'description', 'promotionalText', 'keywords']) assert.doesNotMatch(apple[field], agents, `no Agents in the App Store ${field}`);

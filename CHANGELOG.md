@@ -6,6 +6,13 @@ All notable changes to Glaze are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.0.12] — 2026-12-02
+
+### Fixed
+
+- Blackboard discussions show a single Post button beside Cancel while Writer is open.
+- Writer clears the submitted text once Blackboard confirms the post, even when Blackboard’s hidden editor still holds a copy. Writer keeps drafts that fail to post and any new text you write while a post is pending.
+
 ## [4.0.11] — 2026-11-30
 
 ### Changed
