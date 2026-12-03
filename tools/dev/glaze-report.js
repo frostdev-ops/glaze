@@ -5,7 +5,8 @@
 const fs = require('node:fs');
 
 const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
-const time = (t) => (Number.isFinite(t) ? new Date(t).toISOString().replace('T', ' ').slice(0, 19) : '?');
+const rows = (v) => Array.isArray(v) ? v.filter(isObj) : [];
+const time = (t) => (Number.isFinite(t) && Number.isFinite(new Date(t).getTime()) ? new Date(t).toISOString().replace('T', ' ').slice(0, 19) : '?');
 const indent = (text, pad = '    ') => String(text).split('\n').map((l) => pad + l).join('\n');
 
 const summary = (r) => {
@@ -42,12 +43,13 @@ const summary = (r) => {
 
   const f = isObj(s.features) ? s.features : {};
   const notes = [];
-  if (f.ai) notes.push(`AI ${f.ai.on ? 'on' : 'off'}${f.ai.connections?.length ? ` · ${f.ai.connections.map((c) => `${c.id}${c.key ? '' : ' (no key)'}`).join(', ')}` : ''}`);
-  for (const c of (f.ai?.calls || []).filter((x) => x?.state === 'error' || x?.category)) notes.push(`AI call ${c.task || '?'}: ${c.state || '?'} ${c.category || ''} ${c.status ?? ''}`.trim());
+  const connections = rows(f.ai?.connections);
+  if (f.ai) notes.push(`AI ${f.ai.on ? 'on' : 'off'}${connections.length ? ` · ${connections.map((c) => `${c.id}${c.key ? '' : ' (no key)'}`).join(', ')}` : ''}`);
+  for (const c of rows(f.ai?.calls).filter((x) => x?.state === 'error' || x?.category)) notes.push(`AI call ${c.task || '?'}: ${c.state || '?'} ${c.category || ''} ${c.status ?? ''}`.trim());
   if (f.google?.drive?.problem) notes.push(`Drive sync problem: ${f.google.drive.problem}`);
   if (f.google?.calendar?.error) notes.push(`Calendar sync error: ${f.google.calendar.error}`);
   if (f.agents?.on) notes.push(`Agent access on · link ${f.agents.link || '?'} · ${f.agents.apps} app(s)`);
-  if (Array.isArray(f.mods) && f.mods.length) notes.push(`Mods: ${f.mods.map((m) => `${m.id}@${m.version}${m.enabled ? '' : ' (off)'} ${m.kind}`).join(', ')}`);
+  if (rows(f.mods).length) notes.push(`Mods: ${rows(f.mods).map((m) => `${m.id}@${m.version}${m.enabled ? '' : ' (off)'} ${m.kind}`).join(', ')}`);
   if (isObj(s.trimmed) && Object.keys(s.trimmed).length) notes.push(`Trimmed to fit: ${JSON.stringify(s.trimmed)}`);
   for (const [name, v] of Object.entries(s)) if (isObj(v) && v.error === 'unread') notes.push(`Section ${name} could not be read`);
   out.push('', 'Features', ...(notes.length ? notes.map((n) => `  ${n}`) : ['  nothing to note']));

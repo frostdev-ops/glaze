@@ -36,3 +36,9 @@ test('the maintainer summary renders terminal controls as inert text', () => {
   const r = { summary: 'hello\u001b[31m \r other', sections: { logs: [{ t: 1, l: 'warn', c: 'page', m: 'm\u009b' }] } };
   assert.doesNotMatch(summary(r), /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
 });
+
+
+test('the reader tolerates invalid dates and malformed optional feature collections', () => {
+  const s = { logs: [{ t: 1e100, l: 'error', m: 'example' }], features: { ai: { connections: [null], calls: { error: 'unread' } }, mods: [null] } };
+  assert.match(summary({ summary: 'still readable', sections: s }), /still readable/);
+});
