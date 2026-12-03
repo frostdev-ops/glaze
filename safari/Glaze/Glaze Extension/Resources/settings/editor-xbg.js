@@ -362,11 +362,15 @@ var GZ_EDITOR_XBG = globalThis.GZ_EDITOR_XBG || (() => {
     document.getElementById('x-media')?.after(mediaKept); // not inside the media builder: reachable whatever Background is
     X.fromPreview((d) => {
       const seen = mediaSays(d);
-      if (seen !== null) { mediaSay.textContent = seen; return; }
+      if (seen !== null) {
+        say(mediaSay, seen, A.s.bg.kind === 'media' && d.gzMediaState.state === 'failed' && 'preview');
+        return;
+      }
       const said = sceneSays(d);
       if (said === null) return;
       const box = A.s.bg.kind === 'layers' ? layersScene : sceneSay;
-      box.textContent = said;
+      const failed = !d.gzSceneStep && d.gzSceneFailed && ['shader', 'layers'].includes(A.s.bg.kind);
+      say(box, said, failed && 'preview');
       if (d.gzSceneFailed?.errors?.length && A.s.bg.kind === 'shader' && ['compile', 'refused'].includes(d.gzSceneFailed.why)) showErrors(d.gzSceneFailed.errors, 'device');
     });
     render();
