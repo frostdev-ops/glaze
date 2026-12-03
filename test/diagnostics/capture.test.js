@@ -572,3 +572,11 @@ test('long tokens retain a redaction marker and email local parts are redacted i
   p.D.log('warn', "mail sam%work@college.edu or o'neil@school.edu");
   assert.deepEqual(plain(p.D.entries().map(e => e.m)), ['[token]', 'mail [email] or [email]']);
 });
+
+test('inaccessible error properties do not throw from global diagnostic listeners', async () => {
+  const p = load();
+  const unavailable = { get stack() { throw Error('stack unavailable'); } };
+  await p.fire('error', { filename: 'https://school.edu/app.js', error: unavailable });
+  await p.fire('unhandledrejection', { reason: unavailable });
+  assert.deepEqual(plain(p.D.entries()), []);
+});

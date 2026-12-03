@@ -72,7 +72,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     const source = file || (typeof stack === 'string' && stack.match(/^(?:\s*at (?:[^\n]*? \()?|[^\s@]*@)([\w+.-]+:[^\s()]+):\d+\)?$/m)?.[1]);
     return ext || (typeof source === 'string' && source.toLowerCase().startsWith(own));
   };
-  const on = (t, f) => globalThis.addEventListener?.(t, e => { if (e.isTrusted !== false) f(e); });
+  const on = (t, f) => globalThis.addEventListener?.(t, e => { try { if (e.isTrusted !== false) f(e); } catch { /* inaccessible error */ } });
   on('error', (e) => { const s = e.error?.stack; if (mine(e.filename, s)) log('error', e.message || text(e.error), s); });
   on('unhandledrejection', (e) => { const r = e.reason, s = r?.stack; if (mine(null, s)) log('error', `Unhandled rejection: ${typeof r?.message === 'string' ? r.message : text(r)}`, s); });
   if (!bg) {
