@@ -16,14 +16,7 @@ const inFrame = () => {
   p.doc.dispatchEvent = p.fire;
   p.doc.defaultView = { addEventListener: p.on };
   const g = glaze(p, {}, (c) => { c.GZ_CTX.tabFrame = '_2_1'; c.CustomEvent = CustomEvent; c.URL = URL; });
-  const ask = () => {
-    let r;
-    const hear = (e) => { r = JSON.parse(e.detail); };
-    p.on('gz-ctab:held', hear);
-    p.fire({ type: 'gz-ctab:ask' });
-    p.off('gz-ctab:held', hear);
-    return r;
-  };
+  const ask = () => JSON.parse(JSON.stringify(p.doc.__gzCourseTabWork()));
   // A field of this page; the student's keys are a beforeinput, the text changing, then an input.
   const field = (localName, more = {}) => ({ localName, type: localName === 'input' ? 'text' : undefined, value: '', defaultValue: '', isConnected: true, ownerDocument: p.doc,
     getAttribute: () => null, closest: () => null, ...more });
@@ -172,9 +165,7 @@ const around = (answers) => {
   p.doc.createElement = (t) => {
     const el = make(t);
     if (el.tagName === 'IFRAME') {
-      const on = new Map();
-      el.contentDocument = { addEventListener: (k, f) => on.set(k, f), removeEventListener: (k) => on.delete(k),
-        dispatchEvent: (e) => { if (e.type === 'gz-ctab:ask') on.get('gz-ctab:held')?.({ detail: JSON.stringify(answers(el.name.slice(8))) }); return true; } };
+      el.contentDocument = { __gzCourseTabWork: () => answers(el.name.slice(8)) };
     }
     return el;
   };
@@ -227,4 +218,13 @@ test('four frames holding typed text still refuse a fifth course, in the same wo
   a.g.api.bar.visit(course(6));
   await settle();
   assert.equal(a.frames().includes(course(6)), true);
+});
+
+test('the document does not publish a student’s held work to page event listeners', () => {
+  const { p, field, key } = inFrame();
+  key(field('textarea'), 'Local draft');
+  const replies = [];
+  p.on('gz-ctab:held', (event) => replies.push(event.detail));
+  p.fire({ type: 'gz-ctab:ask' });
+  assert.deepEqual(replies, []);
 });

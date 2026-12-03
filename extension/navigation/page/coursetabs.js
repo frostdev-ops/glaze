@@ -604,17 +604,10 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     f.edits = [...(f.edits || []).slice(-4), w];
     diag('info', `coursetabs: ${cid} edited (${w.ev} ${w.kind})`);
   };
-  // Whether a frame holds unsaved work now, asked of its own Glaze ('gz-ctab:ask' on its document, answered at once:
-  // frameWork, below): [{ kind, n }, { kind: 'embed', host }…], [] for none, null with no answer. A frame record's `dirty`
-  // is that answer each time it is read (live), never a flag left set.
+  // Read the current document's function in Glaze's isolated world. Page DOM events are public
+  // and cannot establish who answered. A navigation also replaces the document and its function.
   const workIn = (f) => {
-    let d = null; try { d = f.el?.contentDocument; } catch { return null; }
-    if (typeof d?.dispatchEvent !== 'function') return null;
-    let r = null;
-    const hear = (e) => { try { const v = JSON.parse(e.detail); if (Array.isArray(v) && (!r || v.length > r.length)) r = v.slice(0, 20); } catch { /* not Glaze's answer */ } };
-    d.addEventListener('gz-ctab:held', hear);
-    try { d.dispatchEvent(new CustomEvent('gz-ctab:ask')); } catch { /* gone */ } finally { d.removeEventListener('gz-ctab:held', hear); }
-    return r;
+    try { return f.el.contentDocument?.__gzCourseTabWork?.() ?? null; } catch { return null; }
   };
   const live = (f) => Object.defineProperty(f, 'dirty', { get: () => !!workIn(f)?.length, enumerable: true, configurable: true });
   // Every frame record with its course and role.
@@ -2184,7 +2177,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   if (framed && !preview) {
     watchDoc(document);
     frameWork = work;
-    document.addEventListener('gz-ctab:ask', () => document.dispatchEvent(new CustomEvent('gz-ctab:held', { detail: JSON.stringify(work()) })));
+    document.__gzCourseTabWork = work;
     let hidAt = 0; // since when the page around has said this frame is hidden ('drawn' says for how long)
     // What the student does here, said as it happens for a problem report; unsaved work is work(), asked for.
     for (const event of ['input', 'change', 'submit']) document.addEventListener(event, (e) => { if (on && e.isTrusted && !e.target?.closest?.('#gz-cmd')) toTop('edited', { why: { ev: e.type, kind: fieldKind(e) } }); }, true);
