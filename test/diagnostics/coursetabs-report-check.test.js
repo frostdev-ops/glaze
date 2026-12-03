@@ -31,3 +31,15 @@ test('only a visible course-tab status can satisfy the refusal check', async () 
   visible = true;
   assert.equal(await noticeShown(), true);
 });
+
+test('a held browser lock times out without removing another run’s lock', async () => {
+  const start = source.indexOf('  try {', source.indexOf('  let ctx;'));
+  const acquire = source.slice(start + '  try {'.length, source.indexOf('    fs.writeFileSync(path.join(lock', start));
+  let attempts = 0;
+  const ctx = { held: false, lock: '/test-lock', fs: { mkdirSync() {
+    if (++attempts > 300) throw Error('still retrying');
+    throw Object.assign(Error('held'), { code: 'EEXIST' });
+  } }, pause: async () => {}, Date: { now: () => attempts * 60000 } };
+  await assert.rejects(vm.runInNewContext('(async () => {' + acquire + '})()', ctx), /timed out waiting for .*test-lock/);
+  assert.equal(ctx.held, false);
+});

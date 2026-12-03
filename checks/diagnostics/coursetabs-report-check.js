@@ -72,7 +72,15 @@ const states = (r) => r.sections.page?.state?.coursetabs;
 (async () => {
   let ctx;
   try {
-    while (!held) { try { fs.mkdirSync(lock); held = true; } catch (e) { if (e.code !== 'EEXIST') throw e; await pause(1000); } }
+    const deadline = Date.now() + 20 * 60 * 1000;
+    while (!held) {
+      try { fs.mkdirSync(lock); held = true; }
+      catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        if (Date.now() >= deadline) throw Error(`timed out waiting for ${lock}`);
+        await pause(1000);
+      }
+    }
     fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\ncoursetabs-report-check\n`);
     fs.mkdirSync(out, { recursive: true });
     await require('../../tools/dev/wait-for-browser.js')();
