@@ -66,10 +66,13 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     const f = con?.[l];
     if (f) con[l] = function (...a) { log(l, null, null, a); return f.apply(this, a); };
   }
-  const mine = (x) => ext || (typeof x === 'string' && x.toLowerCase().includes(own));
+  const mine = (file, stack) => {
+    const source = file || (typeof stack === 'string' && stack.match(/^(?:\s*at (?:[^\n]*? \()?|[^\s@]*@)([\w+.-]+:[^\s()]+):\d+\)?$/m)?.[1]);
+    return ext || (typeof source === 'string' && source.toLowerCase().startsWith(own));
+  };
   const on = (t, f) => globalThis.addEventListener?.(t, f);
-  on('error', (e) => { const s = e.error?.stack; if (mine(e.filename) || mine(s)) log('error', e.message || text(e.error), s); });
-  on('unhandledrejection', (e) => { const r = e.reason, s = r?.stack; if (mine(s)) log('error', `Unhandled rejection: ${typeof r?.message === 'string' ? r.message : text(r)}`, s); });
+  on('error', (e) => { if (e.isTrusted === false) return; const s = e.error?.stack; if (mine(e.filename, s)) log('error', e.message || text(e.error), s); });
+  on('unhandledrejection', (e) => { if (e.isTrusted === false) return; const r = e.reason, s = r?.stack; if (mine(null, s)) log('error', `Unhandled rejection: ${typeof r?.message === 'string' ? r.message : text(r)}`, s); });
   if (!bg) {
     on('pagehide', write);
     globalThis.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') write(); });

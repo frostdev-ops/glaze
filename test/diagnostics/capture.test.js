@@ -345,3 +345,15 @@ test('console still prints its original arguments if diagnostic formatting fails
   assert.equal(p.printed.find(([level]) => level === 'error')[1], p.run('nested'));
   assert.deepEqual(plain(p.D.entries().map(e => e.m)), ['"outer"']);
 });
+
+test('school-page errors mentioning a Glaze resource are not attributed to the extension', async () => {
+  const p = load();
+  const message = 'Failed to load ' + own('assets/logo.svg');
+  await p.fire('error', { message, filename: 'https://school.edu/app.js',
+    error: { stack: 'Error: ' + message + '\n    at render (https://school.edu/app.js:2:1)' } });
+  await p.fire('unhandledrejection', { reason: { message,
+    stack: 'render@https://school.edu/app.js:2:1\ncallback@' + own('content/content.js:3:7') } });
+  await p.fire('error', { isTrusted: false, filename: own('content/content.js'), message });
+  await p.fire('error', { filename: '', message: 'extension callback', error: { stack: 'Error: callback\n    at paint (' + own('core/page.js:4:1') + ')' } });
+  assert.deepEqual(plain(p.D.entries().map(e => e.m)), ['extension callback']);
+});
