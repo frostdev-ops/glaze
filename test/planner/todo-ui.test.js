@@ -41,12 +41,14 @@ const feature = ({ summary = () => ({ graded: 1, ungraded: 2 }), setOk = true, d
   const store = shared?.store || JSON.parse(JSON.stringify(stored)); // storage.local
   const waiting = shared?.waiting || []; // the student's data writes held back (defer), to answer in order
   const held = []; // planner answers held back (holdPlanner)
+  const diag = { states: {}, logs: [] };
   const native = new E();
   const activation = { isActive: true };
   const runtime = { lastError: undefined };
   const c = {
     console, URL, Intl, Date, Set, Map, JSON, Promise, CSS: { escape: (x) => x }, crypto: { randomUUID: () => '12345678-abcd-ef00' },
     GZ_TODO: T, GZ_SANITIZE: D.GZ_SANITIZE, GZ_I18N: { locale: () => 'en' }, GZ_CANVAS_DUE_WEEK: () => [],
+    GZ_DIAG: { state: (k, f) => { diag.states[k] = f; }, log: (l, m) => diag.logs.push([l, m]) },
     GZ_CTX: {
       t: (k, v) => k.replace(/\{(\w+)\}/g, (_, n) => v?.[n] ?? ''), locale: () => 'en', canvasCourseId: () => '', celebrate() {}, need: async () => {},
       settings: () => ({ enhance: { drafts: true } }),
@@ -111,7 +113,7 @@ const feature = ({ summary = () => ({ graded: 1, ungraded: 2 }), setOk = true, d
   } };`).replace('var GZ_TODO_UI = globalThis.GZ_TODO_UI ||', 'var GZ_TODO_UI =');
   vm.createContext(c);
   vm.runInContext(`${E}\n${src}`, c);
-  return { c, calls, kept, store, waiting, held, activation, p: c.GZ_TODO_UI.probe };
+  return { diag, c, calls, kept, store, waiting, held, activation, p: c.GZ_TODO_UI.probe };
 };
 const planner = (calls) => calls.filter((u) => u.includes('/planner/items')).length;
 const summaries = (calls) => calls.filter((u) => u.includes('submission_summary')).length;
@@ -825,4 +827,22 @@ test('a kept-data refresh updates announcement ages within the same clock minute
   now += 40e3;
   f.p.render(true);
   assert.ok(texts().includes('2 minutes ago'));
+});
+
+// A diagnostic report's look (GZ_DIAG.state 'todo', docs/diagnostics.md): the kept answer's age and counts and the last
+// failure's reason, never a title, course name or the student's id.
+test('diagnostics: the list\'s kept answer by counts, and a refresh that failed with its reason', async () => {
+  const f = feature();
+  f.p.seed({ prefs: O, cache: { key: 'todo:https://canvas.test/3', at: Date.now() - 1000, items: [item()], grading: [], sums: {} } });
+  const s = JSON.parse(JSON.stringify(f.diag.states.todo()));
+  assert.deepEqual({ site: s.site, mounted: s.mounted, dead: s.dead, student: s.student, fetching: s.fetching, items: s.cache.items, tasks: s.tasks, lastFail: s.lastFail },
+    { site: 'canvas', mounted: true, dead: false, student: true, fetching: false, items: 1, tasks: 0, lastFail: null });
+  assert.ok(s.cache.age >= 1000);
+  f.c.GZ_CTX.canvasCourses = async () => { throw new Error('HTTP 500'); };
+  await f.p.refresh(true);
+  await settle();
+  const after = f.diag.states.todo();
+  assert.deepEqual({ why: after.lastFail.why, list: after.lastFail.list }, { why: 'HTTP 500', list: true });
+  const j = JSON.stringify(after);
+  for (const x of ['Essay', 'Biology', 'canvas.test', '"3"']) assert.ok(!j.includes(x), x);
 });

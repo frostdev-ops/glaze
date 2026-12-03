@@ -1,0 +1,47 @@
+// What Writer tells a diagnostic report (GZ_DIAG.state 'writer' and 'writerSubmit', docs/diagnostics.md): each box's
+// kind, mode and frame state, and the last submit's end; never what the student wrote, the page's names or addresses.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const content = require('../helpers/writer-content.cjs');
+const submitPage = require('../helpers/writer-submit-page.cjs');
+
+const snap = (diag, k) => JSON.parse(JSON.stringify(diag.states.get(k)()));
+const clean = (s, words) => { const j = JSON.stringify(s); for (const w of words) assert.ok(!j.includes(w), `${w} stays out`); };
+
+test('writer: each box by kind and mode, its frame ready and what it holds unsent, never the text', async () => {
+  const c = content();
+  await c.start();
+  c.emit({ type: 'change', html: '<p>My seeded essay sentence</p>', text: 'My seeded essay sentence' });
+  const s = snap(c.diag, 'writer');
+  assert.equal(s.on, true);
+  assert.equal(s.site, 'ultra');
+  assert.equal(s.gaveBack, 0);
+  assert.equal(s.boxes.length, c.doc.querySelectorAll('iframe.gz-writer').length);
+  for (const b of s.boxes) {
+    assert.ok(/^[a-z]+$/.test(b.kind) && /^[a-z]+$/.test(b.mode), JSON.stringify(b));
+    assert.deepEqual([b.frame, b.ready, b.reopens], [true, true, 0]);
+  }
+  clean(s, ['seeded essay', '_101_1', '_9_1', 'school.blackboard.com', 'chrome-extension']);
+});
+
+test('writer: a box the worker refused a pass goes back to the site\'s editor, counted and logged with why', async () => {
+  const c = content();
+  c.ctx.chrome.runtime.sendMessage = async () => ({ ok: false });
+  c.ctx.GZ_WRITER.pass(); await new Promise(setImmediate);
+  await c.boot(c.doc.querySelector('iframe.gz-writer'));
+  await new Promise(setImmediate);
+  assert.equal(snap(c.diag, 'writer').gaveBack, 1);
+  const warn = c.diag.logs.find(([l, m]) => l === 'warn' && m.startsWith('Writer:'));
+  assert.ok(warn && warn[1].includes('(refused, reopened 0)'), JSON.stringify(c.diag.logs));
+});
+
+test('writerSubmit: idle at first, then the last run\'s end and its code, logged; no file name or text', async () => {
+  const p = submitPage();
+  assert.deepEqual(snap(p.diag, 'writerSubmit'), { running: false, armed: 1, giving: false, last: null });
+  await p.go({ key: 'another|paper' });
+  const s = snap(p.diag, 'writerSubmit');
+  assert.equal(s.running, false);
+  assert.deepEqual({ ok: s.last.ok, error: s.last.error }, { ok: false, error: 'page' });
+  assert.ok(p.diag.logs.some(([l, m]) => l === 'warn' && m === 'Writer submit: stopped before Submit (page)'));
+  clean(s, ['Rivera', '_900_1']);
+});

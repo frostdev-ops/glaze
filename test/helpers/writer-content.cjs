@@ -5,8 +5,11 @@ const vm = require('node:vm');
 const { El, parser } = require('../stand-in-dom.js');
 const { parse } = require('../fixture-dom.js');
 const U = require('../../extension/writer/writer-ultra.js');
+// GZ_DIAG (diagnostics/capture.js) as a report reads it: each feature's snapshot by name, and the log.
+const diagOf = () => { const d = { states: new Map(), logs: [], state: (k, f) => d.states.set(k, f), log: (l, m) => d.logs.push([l, m]) }; return d; };
 // writer: the student's Writer settings as the page reads them (writer.full: an assignment opens its full view).
 module.exports = ({ fixture = 'discussion', helper = 'ok', insert = false, recovery = false, pathname = null, account = async () => '_900_1', writer = {} } = {}) => {
+  const diag = diagOf();
   const doc = { activeElement: null, listeners: [] }, timers = new Map(), observers = [], ports = [], messages = [], clicks = [], kept = [], offers = [];
   doc.root = new El('html', doc); doc.documentElement = doc.root;
   doc.body = parse(fs.readFileSync(path.join(__dirname, `../fixtures/ultra-writer-${fixture}.html`), 'utf8'), doc);
@@ -38,6 +41,7 @@ module.exports = ({ fixture = 'discussion', helper = 'ok', insert = false, recov
     MessageChannel: class { constructor() { this.port1 = { sent: [], postMessage(m) { this.sent.push(m); }, close() { this.closed = true; } }; this.port2 = { close() { this.closed = true; } }; ports.push(this.port1); } },
     addEventListener: (type, fn) => doc.addEventListener(type, fn),
     removeEventListener: (type, fn) => doc.removeEventListener(type, fn),
+    GZ_DIAG: diag,
   });
   ctx.window = ctx; ctx.top = ctx;
   // Quill as far as these tests need it: each line of the ops' text a paragraph. 'spoof' claims a write it never made.
@@ -63,5 +67,5 @@ module.exports = ({ fixture = 'discussion', helper = 'ok', insert = false, recov
   const emit = (m, index = 0) => ports[index].onmessage({ data: m.type === 'change' && !('delta' in m) ? { ...m, delta: [{ insert: `${m.text}\n` }] } : m });
   const mutate = (ed) => { for (const o of observers) if (o.target === ed) o.fn([]); };
   const tick = (ms) => { for (const [id, t] of [...timers]) if (t.ms === ms) { timers.delete(id); t.f(); } };
-  return { ctx, doc, location, ports, messages, clicks, kept, observers, timers, sets, offers, start, boot, native, emit, mutate, tick, helper: (v) => { mode = v; } };
+  return { diag, ctx, doc, location, ports, messages, clicks, kept, observers, timers, sets, offers, start, boot, native, emit, mutate, tick, helper: (v) => { mode = v; } };
 };

@@ -191,6 +191,7 @@ const site = ({ path = '/ultra/grades', local = {}, last = '_900_1', instant = t
   }
   const toTop = [], around = { postMessage: (m, o) => { assert.equal(o, ORIGIN); toTop.push(structuredClone(m)); } };
   const frames = [], observers = [], idle = [], sent = [], timers = [], events = new Map(), changes = [];
+  const diag = {};
   let answer, fail;
   const who = new Promise((res, rej) => { answer = res; fail = rej; });
   const settings = { enabled, enhance: { ...D.GZ_SANITIZE({}).enhance, instant } };
@@ -214,6 +215,7 @@ const site = ({ path = '/ultra/grades', local = {}, last = '_900_1', instant = t
       onChanged: { addListener: (f) => changes.push(f) } } },
     GZ_CTX: { settings: () => settings, need: async () => {} },
     GZ_ULTRA: { page: { known: async () => (last ? { id: last } : null) } },
+    GZ_DIAG: { state: (k, f) => { diag[k] = f; }, log() {} },
   });
   c.globalThis = c; c.window = c; c.top = frame === false ? c : around; c.name = typeof frame === 'string' ? frame : '';
   vm.runInContext(read('courses/instant.js'), c);
@@ -224,7 +226,7 @@ const site = ({ path = '/ultra/grades', local = {}, last = '_900_1', instant = t
   const mutated = () => { for (const o of observers.filter((x) => x.on)) o.f([]); };
   const frameOnce = () => { for (const f of frames.splice(0)) f(); };
   const copy = () => main.querySelector('#gz-instant');
-  return { c, doc, html, main, base, local, settings, location, sent, idle, timers, answer, fail, fill, frame1, mutated, frameOnce, copy, events, toTop, around,
+  return { diag, c, doc, html, main, base, local, settings, location, sent, idle, timers, answer, fail, fill, frame1, mutated, frameOnce, copy, events, toTop, around,
     changed: (ch, area) => { for (const f of changes) f(ch, area); },
     tell: (data, source = around) => { for (const f of events.get('message') || []) f({ source, origin: ORIGIN, data }); },
     sync: (on = instant, ready = Promise.resolve()) => c.GZ_INSTANT.sync(on, () => who, ready) };
@@ -1261,4 +1263,29 @@ test('a matching capture replaces a stored copy with obsolete record metadata', 
   const { epoch } = await w.send({ type: 'glaze:ultraCopy', op: 'begin' }, sender);
   await w.send({ type: 'glaze:ultraCopy', op: 'put', epoch, record: rec }, sender);
   assert.deepEqual(w.store.local[key], rec);
+});
+
+// A diagnostic report's look (GZ_DIAG.state 'instant', docs/diagnostics.md): this visit's page kind and how far it got,
+// never the student's id, a course id or what the copy shows.
+test('diagnostics: the visit\'s kind, whether a usable copy was found and painted, and whether Ultra\'s view came', async () => {
+  const p = site({ local: stored('_900_1', 'grades', 'ultra-instant-grades.html') });
+  p.sync();
+  p.answer('_900_1');
+  await settle();
+  const s = JSON.parse(JSON.stringify(p.diag.instant()));
+  assert.equal(s.on, true);
+  assert.equal(s.framed, false);
+  assert.deepEqual({ kind: s.visit.kind, student: s.visit.student, found: s.visit.found, painted: s.visit.painted, showing: s.visit.showing, ready: s.visit.ready },
+    { kind: 'grades', student: true, found: 'usable', painted: true, showing: true, ready: false });
+  p.fill('ultra-instant-grades.html');
+  await p.frame1();
+  const after = p.diag.instant();
+  assert.deepEqual([after.visit.painted, after.visit.showing, after.visit.ready], [true, false, true]);
+  const j = JSON.stringify(after);
+  for (const x of ['_900_1', 'Sample Course One', ORIGIN]) assert.ok(!j.includes(x), x);
+  const none = site();
+  none.sync();
+  none.answer('_900_1');
+  await settle();
+  assert.equal(none.diag.instant().visit.found, 'none');
 });

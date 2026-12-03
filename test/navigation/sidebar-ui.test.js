@@ -25,6 +25,7 @@ const page = ({ fixture = 'canvas-course-home.html', where = '/courses/25', widt
   doc.body = parse(read(`../test/fixtures/${fixture}`), doc);
   const store = structuredClone(stored), sent = [], loads = [], storeListeners = [], keyListeners = [], winListeners = [], observers = [], sizes = [];
   const net = { fail: false }, timers = new Map();
+  const diag = { states: {}, logs: [] };
   let timerId = 0;
   let queue = Promise.resolve();
   const fire = (v, old) => { for (const f of [...storeListeners]) f(Object.fromEntries(Object.keys(v).map((k) => [k, { newValue: structuredClone(v[k]), oldValue: old[k] }])), 'local'); };
@@ -43,6 +44,7 @@ const page = ({ fixture = 'canvas-course-home.html', where = '/courses/25', widt
     MutationObserver: class { constructor(f) { this.f = f; observers.push(this); } observe(target) { this.target = target; this.on = true; } disconnect() { this.on = false; } },
     requestAnimationFrame: (f) => { f(); return 1; }, cancelAnimationFrame() {},
     GZ_SANITIZE: D.GZ_SANITIZE, GZ_I18N: { locale: () => 'en' }, GZ_WIDGETS: W, GZ_SIDEBAR: S,
+    GZ_DIAG: { state: (k, f) => { diag.states[k] = f; }, log: (l, m) => diag.logs.push([l, m]) },
     GZ_CTX: {
       site: 'canvas', t: (k, v) => k.replace(/\{(\w+)\}/g, (_, n) => v?.[n]), locale: () => 'en', settings,
       account: async () => '3', profile: async () => ({ id: '3', time_zone: 'UTC' }), canvasCourseId: () => where.match(/^\/courses\/(\d+)/)?.[1] || '',
@@ -82,7 +84,7 @@ const page = ({ fixture = 'canvas-course-home.html', where = '/courses/25', widt
   const mode = () => doc.root.dataset.gzSidebar;
   const host = () => doc.root.all().find((e) => e.dataset?.gzSidebarHost);
   const ours = (e) => { for (let p = e; p && p.tagName; p = p.parentNode) if (/^gz-/.test(p.id) || /(^|\s)gz-/.test(String(p.className))) return true; return false; };
-  return { c, doc, side, ui, store, sent, loads, net, timers, observers, sizes, storeListeners, winListeners, pass, resize, $, mode, host, ours, fire: doc.fire };
+  return { diag, c, doc, side, ui, store, sent, loads, net, timers, observers, sizes, storeListeners, winListeners, pass, resize, $, mode, host, ours, fire: doc.fire };
 };
 const record = (x = {}) => ({ [KEY]: { ...S.clean({ mig: 1, ...x }) } });
 
@@ -1091,4 +1093,29 @@ test('dock reordering keeps focus on the moved tile’s current menu button or d
   assert.ok(p.doc.activeElement === control('notes', '.gz-w-handle'), 'arrow reorder keeps the connected handle focused');
   assert.deepEqual(p.store[KEY].dock.map(x => x.id), ['timer', 'notes']);
   p.side.sync(false); p.ui.sync(false);
+});
+
+// A diagnostic report's look at the sidebar (GZ_DIAG.state 'sidebar', docs/diagnostics.md): on, drawn, its layout and
+// the dock by widget kind; the account only as confirmed or not, never its id, the school's address or a course.
+test('diagnostics: the sidebar\'s state names its mode, account confirmation and dock, and a failed start is logged', async () => {
+  const p = page({ stored: record({ dock: [{ id: 'notes', fold: true }], dest: { notes: 'dock' } }) });
+  await p.pass();
+  const s = JSON.parse(JSON.stringify(p.diag.states.sidebar()));
+  assert.equal(s.on, true);
+  assert.equal(s.active, true);
+  assert.equal(s.failed, false);
+  assert.equal(s.account, 'confirmed');
+  assert.equal(s.family, 'course-home');
+  assert.equal(s.course, true);
+  assert.ok(['expanded', 'collapsed', 'drawer'].includes(s.mode), s.mode);
+  assert.deepEqual(s.record.dock, [{ id: 'notes', fold: true }]);
+  const j = JSON.stringify(s);
+  for (const x of ['board.instructure.com', '"3"', '/25']) assert.ok(!j.includes(x), x);
+  const q = page();
+  q.c.GZ_CTX.account = async () => '';
+  await q.pass();
+  const f = q.diag.states.sidebar();
+  assert.equal(f.failed, true);
+  assert.equal(f.why, 'no account');
+  assert.ok(q.diag.logs.some(([l, m]) => l === 'warn' && m === 'Sidebar: not drawn on this page, tried again in a minute (no account)'), JSON.stringify(q.diag.logs));
 });

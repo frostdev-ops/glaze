@@ -3,10 +3,13 @@ const fs = require('node:fs'), path = require('node:path'), vm = require('node:v
 const { El } = require('../stand-in-dom.js');
 const { parse } = require('../fixture-dom.js');
 const L = require('../../extension/writer/writer-submit.js');
+// GZ_DIAG (diagnostics/capture.js) as a report reads it: each feature's snapshot by name, and the log.
+const diagOf = () => { const d = { states: new Map(), logs: [], state: (k, f) => d.states.set(k, f), log: (l, m) => d.logs.push([l, m]) }; return d; };
 // settings: what the module reads through GZ_CTX (enhance.writerUploads catches Ultra's own file area). full: the paper's
 // view (writer/page/writer.js box.full); false, its compact box. off: Ultra turns its editor off from an upload until
 // settle() (live Ultra while it saves the attempt's files); Quill drops a write meanwhile.
 module.exports = ({ off = false, listed = true, enabled = true, worker, settings = null, full = true, unchanged = () => true, hash = (...args) => crypto.subtle.digest(...args) } = {}) => {
+  const diag = diagOf();
   const doc = { activeElement: null }, sent = [], uploads = [], clicks = [], timers = new Map(), hashes = new Set();
   const digest = (...args) => { const p = hash(...args); hashes.add(p); p.finally(() => hashes.delete(p)); return p; };
   doc.root = new El('html', doc); doc.documentElement = doc.root;
@@ -59,6 +62,7 @@ module.exports = ({ off = false, listed = true, enabled = true, worker, settings
     DragEvent: class { constructor(type, o = {}) { Object.assign(this, o, { type }); } },
     GZ_WRITER_SUBMIT_LIB: L, GZ_WRITER_ULTRA: { kindOf: () => 'assignment', editable: (ed) => ed.getAttribute('contenteditable') === 'true' },
     chrome: { runtime: { sendMessage: worker || (async () => ({ ok: true })) } },
+    GZ_DIAG: diag,
   });
   // Stand-in Event has no target setter. The real DOM supplies it during dispatch.
   const setText = (text) => { editor.replaceChildren(...text.replace(/\n$/, '').split('\n').map((line) => { const p = new El('p', doc); p.textContent = line; return p; })); };
@@ -81,5 +85,5 @@ module.exports = ({ off = false, listed = true, enabled = true, worker, settings
   const flush = async () => { for (let i = 0; i < 15; i++) { await Promise.all([...hashes]); await new Promise(setImmediate); } };
   const tick = async (ms = 1000) => { clock += ms; for (const [n, t] of [...timers]) { timers.delete(n); t.fn(); } await flush(); };
   const go = async (extra = {}) => { hear({ type: 'submit:go', run: 1, key: 'school.blackboard.com|_900_1|_101_1|_7_1', name: 'Rivera_Essay2.docx', bytes: new Uint8Array([1, 2, 3]).buffer, note: '', text: null, until: clock + 80000, ...extra }); await flush(); };
-  return { deletes, saves, uploadedAfter: () => uploads.map(() => saves.length), settle: () => editor.setAttribute('contenteditable', 'true'), doc, ctx, box, sent, uploads, clicks, fire, hear, go, flush, tick, addRow, button, setEnabled, setText, input, timers, own: (v) => { owned = v; }, now: () => clock };
+  return { diag, deletes, saves, uploadedAfter: () => uploads.map(() => saves.length), settle: () => editor.setAttribute('contenteditable', 'true'), doc, ctx, box, sent, uploads, clicks, fire, hear, go, flush, tick, addRow, button, setEnabled, setText, input, timers, own: (v) => { owned = v; }, now: () => clock };
 };
