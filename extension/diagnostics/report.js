@@ -204,12 +204,18 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       }
     }
     const privateKeys = (await keysOf(local)).filter((k) => /^modChannelOwn:[a-z2-7]{16}$/.test(k));
-    const privateLocal = await local.get(['diag:sent', 'google', 'driveSync', 'modAuthor', ...privateKeys]);
+    const privateLocal = await local.get(['diag:sent', 'google', 'driveSync', 'modAuthor', 'mcpInstance', ...privateKeys]);
     const { google, driveSync: drive, modAuthor: author } = privateLocal;
     secret(google?.sub, drive?.token, author?.d, author?.k);
     for (const entry of Array.isArray(privateLocal['diag:sent']) ? privateLocal['diag:sent'] : []) secret(entry?.token);
-    const salt = (await c.storage.session?.get('mcpDocSalt'))?.mcpDocSalt;
-    secret(salt);
+    const session = await c.storage.session?.get(['mcpDocSalt', 'googlePick']);
+    secret(session?.mcpDocSalt, session?.googlePick?.state, session?.googlePick?.sub, privateLocal.mcpInstance);
+    secret(await idb('glaze-mcp-settings', 'settings', 'get', 'mcpInstance'));
+    const apps = await idb('glaze-mcp', 'apps', 'all');
+    for (const app of Array.isArray(apps) ? apps : []) {
+      if (/^[a-z2-7]{16}$/.test(str(app?.id))) secret(app.id);
+      text(app?.exe, app?.name);
+    }
     const sessions = await idb('glaze-sharing', 'sessions', 'all');
     const channelKeys = await idb('glaze-sharing', 'vault', 'all');
     for (const collection of [sessions, channelKeys, privateKeys.map((k) => privateLocal[k])]) {
@@ -285,7 +291,6 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     // Agent access: on or off (both its switch and the consent the worker keeps), its link's state, and how many apps.
     const mcp = await get('mcp');
     const consent = await safe(() => idb('glaze-mcp-settings', 'settings', 'get', 'on'));
-    const apps = await safe(() => idb('glaze-mcp', 'apps', 'all'), []);
     const link = (await safe(() => c.storage.session.get('mcpLink'), {}))?.mcpLink;
     out.agents = { on: mcp?.on === true && consent === true, link: str(link?.state) ? status(link.state) : null,
       apps: (Array.isArray(apps) ? apps : []).filter((a) => isObj(a) && !(isObj(a.declined) && a.declined.pair !== undefined)).length };

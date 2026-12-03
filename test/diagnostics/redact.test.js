@@ -232,3 +232,15 @@ test('successful Calendar sync exports its last time without the source account 
   assert.equal(calendar.last, 91);
   assert.ok(!JSON.stringify(calendar).includes('PrivateNotebook'));
 });
+
+
+test('the report summary redacts Agents pairing IDs and pending Google authorization state', async () => {
+  const session = { googlePick: { state: 'pendingState', sub: 'accountNumber' } };
+  const apps = { a: { id: 'abcdefghijklmnop', name: 'Client', exe: '/app' } };
+  globalThis.indexedDB = fakeIDB({ 'glaze-mcp': { apps }, 'glaze-mcp-settings': { settings: { mcpInstance: 'instanceKey' } } });
+  try {
+    const { chrome } = fakeChrome({ session });
+    const { report } = await REPORT.answer({ op: 'build', summary: 'pendingState accountNumber abcdefghijklmnop instanceKey' }, {}, { chrome });
+    assert.doesNotMatch(report.summary, /pendingState|accountNumber|abcdefghijklmnop|instanceKey/);
+  } finally { delete globalThis.indexedDB; }
+});
