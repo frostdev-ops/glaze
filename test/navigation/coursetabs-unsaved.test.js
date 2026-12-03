@@ -427,3 +427,14 @@ test('disabling course tabs releases the work reader and stops recording edits u
   key(f, 'New edit');
   assert.deepEqual(ask(), [{ kind: 'textarea', n: 1 }]);
 });
+
+test('a tool navigation before the deferred blur read releases the previous document', () => {
+  const { p, ask } = inFrame();
+  const tool = frameEl(p, 'https://tool.school.test/task');
+  p.doc.activeElement = tool;
+  p.fire({ type: 'blur' });
+  p.fire({ type: 'load', target: tool });
+  tool.load();
+  p.clock.tick(1);
+  assert.deepEqual(ask(), []);
+});

@@ -2213,7 +2213,12 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
         if (el?.localName !== 'iframe') return;
         try { if (!watchWriter(el)) watchDoc(el.contentDocument); } catch { /* cross-origin tool */ }
       };
-      d.addEventListener('load', (e) => watchFrame(e.target), capture);
+      d.addEventListener('load', (e) => {
+        const el = e.target;
+        if (el?.localName !== 'iframe') return;
+        watchFrame(el);
+        if (activeTool() === el) focusedTool = el;
+      }, capture);
       for (const el of d.querySelectorAll?.('iframe') || []) watchFrame(el);
       d.addEventListener('beforeinput', (e) => {
         const f = e.isTrusted && fieldOf(e);
