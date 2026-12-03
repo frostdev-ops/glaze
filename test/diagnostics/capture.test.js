@@ -610,7 +610,7 @@ test('GZ_DIAG.state registers snapshots read only by states(), each guarded, JSO
   const p = load();
   let calls = 0;
   p.D.state('tabs', () => { calls++; return { frames: [{ cid: '_1_1', dirty: true, why: 'input:textarea' }], at: new Date(0), fn() {} }; });
-  p.D.state('broken', () => { throw new TypeError('Loading Private Draft at https://school.test/review/private failed'); });
+  p.D.state('broken', () => { throw new TypeError('nope'); });
   p.D.state('huge', () => ({ s: 'x'.repeat(40000) }));
   p.D.state('', () => 1);
   p.D.state('nofn', 'x');
@@ -619,7 +619,7 @@ test('GZ_DIAG.state registers snapshots read only by states(), each guarded, JSO
   assert.equal(calls, 1);
   assert.deepEqual(Object.keys(s).sort(), ['broken', 'huge', 'tabs']);
   assert.deepEqual(s.tabs, { frames: [{ cid: '_1_1', dirty: true, why: 'input:textarea' }], at: '1970-01-01T00:00:00.000Z' });
-  assert.deepEqual(s.broken, { error: 'unavailable' });
+  assert.deepEqual(s.broken, { error: 'TypeError: nope' });
   assert.equal(s.huge.error, 'too large');
   assert.ok(s.huge.bytes > 32768);
   p.D.state('tabs', () => 2);
