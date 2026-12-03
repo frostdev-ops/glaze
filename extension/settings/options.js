@@ -1204,7 +1204,7 @@ GZ_UI.load().then((s) => {
           return hint(t('Connected.'));
         }
         hint(r.why === 'setup' && !native ? t('Google sign-in is not configured for this copy of Glaze.') : r.why === 'scope' ? t('Connect again and allow Google Drive access.') : r.why === 'signin' && !native ? t('Sign in to the browser with your Google account, then connect again.')
-          : r.why === 'cancel' ? '' : t("Google Drive didn't connect. Try again in a moment."), r.why !== 'cancel' && (r.why || true));
+          : r.why === 'cancel' ? '' : t("Google Drive didn't connect. Try again in a moment."), r.why !== 'cancel');
       } finally { gdBusy = false; }
     });
     $('#gdrive-disconnect').addEventListener('click', async (e) => {
