@@ -22,7 +22,7 @@ task, course name or grade.
 | `storage` | per area, the key count and bytes per key group (the key up to its first `:`), bytes in use; IndexedDB database names | quota and corruption |
 | `background` | the worker's kind and uptime, registered content scripts (id, matches), alarms | the worker's state |
 | `page` | only when the report is about a school page: LMS, origin, route (`/courses/:id/assignments/:id`), `frame` (`embedded`: Settings opened as a page of that site; `tab`: the school tab Settings came from), frame count, viewport, scheme, Glaze's marks there (`data-gz-*` attributes, `gz-` parts, Glaze's own frames), and, only when the student ticks **Include the layout of …** (off by default), `outline`: the page's elements as nested `[tag, id, classes, role, children]`, no text | what the page looked like to Glaze |
-| `logs` | Glaze's own errors, warnings and notes from the local log (below), newest last | what failed |
+| `logs` | time, severity, context, recognized error category and extension stack locations from the local log, newest last | what failed |
 | `trimmed` | what was cut to fit 1 MiB: `logs` (the number of oldest entries), `outline` (`depth N` or `dropped`) | |
 
 Which page: Settings framed in a school page reports on that page. Settings in its own tab (from the toolbar popup or a
@@ -39,7 +39,7 @@ URLs lose their query and fragment, 24+ characters of a token with a digit and a
 under a field named like a secret becomes `[secret]`, and every secret and student text the store holds (AI keys, share
 seeds and delete tokens, the mod author key, Drive's page token, course names and nicknames, paper, note and task
 titles, account emails) is replaced wherever it turns up: `[secret]`, or `[text]` outside the summary the student wrote.
-The review dialog shows the report after this pass, exactly as Send posts it.
+The export replaces free-form log messages with their recognized category or \`[text]\` and keeps only extension script locations from stacks. This also protects text absent from local storage. The review dialog shows the result before Send posts it.
 
 ## The local log
 

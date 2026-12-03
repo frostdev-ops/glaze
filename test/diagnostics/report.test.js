@@ -65,8 +65,8 @@ test('build: every open school tab and extension page flushes before the logs ar
   assert.deepEqual(log.tabMessages, [{ id: 5, m: { type: 'glaze:diag-flush' } }], 'school tabs only');
   assert.deepEqual(log.runtimeMessages, [{ type: 'glaze:diag-flush' }], 'and the extension pages');
   assert.deepEqual(r.report.sections.logs, [
-    { t: 5, l: 'warn', c: 'background', m: 'early' }, { t: 20, l: 'error', c: 'settings', m: 'no c here', s: 'at x' },
-    { t: 25, l: 'info', c: 'page:canvas', m: 'flushed' }, { t: 30, l: 'error', c: 'background', m: 'late', n: 3 }]);
+    { t: 5, l: 'warn', c: 'background', m: '[text]' }, { t: 20, l: 'error', c: 'settings', m: '[text]' },
+    { t: 25, l: 'info', c: 'page:canvas', m: '[text]' }, { t: 30, l: 'error', c: 'background', m: '[text]', n: 3 }]);
   assert.ok(!JSON.stringify(r.report).includes('gr_aaaaaaaaaaaa'), 'the sent list is no log');
 });
 
@@ -166,4 +166,16 @@ test('layout consent follows the labelled origin across tab reuse and late navig
     assert.equal(r.report.sections.page?.outline, undefined);
   }
   assert.equal(reads, 0);
+});
+
+
+test('exported logs keep diagnostic categories without arbitrary student text or stack arguments', async () => {
+  const { chrome } = fakeChrome({ local: { 'diag:bg': { entries: [
+    { t: 123, l: 'error', c: 'student-login', m: 'TypeError: My paper earned 87.5 / 100', s: 'unseen assignment body\nat fn (chrome-extension://glazeid/background/background.js:10:5)' },
+  ] } } });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+  const logs = JSON.stringify(report.sections.logs);
+  assert.doesNotMatch(logs, /student-login|My paper|87\.5|assignment body/);
+  assert.match(logs, /TypeError/);
+  assert.match(logs, /10:5/);
 });

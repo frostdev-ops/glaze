@@ -319,6 +319,16 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   };
 
   // ---- logs: every open school tab and extension page writes what it holds now (C's 'glaze:diag-flush'), then the store.
+  const contexts = new Set('background settings popup welcome writer papers reader quick offscreen preview page:canvas page:ultra page:moodle page:other'.split(' '));
+  const messageKind = (m) => str(m).match(/^(?:Uncaught (?:\(in promise\) )?)?(TypeError|RangeError|ReferenceError|SyntaxError|AbortError|QuotaExceededError|NetworkError|Error|Unhandled rejection|Sync to Google Drive)(?=:|$)/)?.[1] || '[text]';
+  const stackLocations = (s, base) => str(s).slice(0, 4000).split('\n').flatMap((line) => {
+    const start = line.indexOf(base);
+    if (start < 0) return [];
+    const frame = line.slice(start + base.length).match(/^([\w./-]+\.js):(\d{1,7}):(\d{1,7})\)?$/);
+    if (!frame) return [];
+    const file = /^(background\/background|settings\/options|writer\/writer-submit|documents\/drive-sync|content\/content)\.js$/.test(frame[1]) ? frame[1] : 'extension script';
+    return [file + ':' + frame[2] + ':' + frame[3]];
+  }).join('\n');
   const logs = async (c, siteOf) => {
     const tabs = await safe(() => c.tabs.query({}), []) || [];
     const waits = [];
@@ -337,9 +347,11 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       if (!isObj(rec) || !Array.isArray(rec.entries)) continue;
       const ctx = k === 'diag:bg' ? 'background' : str(rec.ctx) || 'other';
       for (const e of rec.entries) {
-        if (!isObj(e) || !Number.isFinite(e.t)) continue;
-        out.push({ t: e.t, l: ['error', 'warn', 'info'].includes(e.l) ? e.l : 'info', c: str(e.c) || ctx, m: str(e.m).slice(0, 2000),
-          ...(e.s && { s: str(e.s).slice(0, 4000) }), ...(Number.isInteger(e.n) && e.n > 1 && { n: e.n }) });
+        if (!isObj(e) || !Number.isFinite(e.t) || !Number.isFinite(new Date(e.t).getTime())) continue;
+        const stack = stackLocations(e.s, c.runtime.getURL(''));
+        const context = contexts.has(e.c) ? e.c : contexts.has(ctx) ? ctx : 'other';
+        out.push({ t: e.t, l: ['error', 'warn', 'info'].includes(e.l) ? e.l : 'info', c: context, m: messageKind(e.m),
+          ...(stack && { s: stack }), ...(Number.isInteger(e.n) && e.n > 1 && { n: e.n }) });
       }
     }
     return out.sort((a, b) => a.t - b.t);
