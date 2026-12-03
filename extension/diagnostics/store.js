@@ -18,13 +18,17 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
   const newest = (rec) => Math.max(rec.started || 0, ...rec.entries.map((e) => e.t));
   let turn = Promise.resolve();
   const serial = (f) => (turn = turn.then(f, f));
+  let resetAt;
+  const session = () => globalThis.chrome?.storage?.session;
+  const cutoff = async () => resetAt ??= (await session()?.get('diagResetAt'))?.diagResetAt || 0;
   // add: the background's entries not stored yet, oldest first.
   const commit = (area, add = [], now = Date.now(), quick = false, page) => serial(async () => {
     const mine = (await keysOf(area, quick)).filter((k) => k.startsWith('diag:'));
     const got = mine.length ? await area.get(mine) : {};
-    const fresh = (list) => (Array.isArray(list) ? list.filter((e) => e && typeof e === 'object' && e.t >= now - AGE) : []);
+    const after = await cutoff();
+    const fresh = (list) => (Array.isArray(list) ? list.filter((e) => e && e.t > after && e.t >= now - AGE) : []);
     const bg = fresh(got[BG]?.entries).map((e) => ({ ...e }));
-    for (const e of add) {
+    for (const e of fresh(add)) {
       const p = bg[bg.length - 1];
       if (p && p.l === e.l && p.c === e.c && p.m === e.m) Object.assign(p, { t: e.t, n: (p.n || 1) + (e.n || 1) });
       else bg.push({ ...e });
@@ -48,6 +52,9 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
     if (Object.keys(set).length) await area.set(set);
   });
   const reset = (area) => serial(async () => {
+    const now = Date.now();
+    await session()?.set({ diagResetAt: now });
+    resetAt = now;
     const drop = (await keysOf(area)).filter(ours);
     if (drop.length) await area.remove(drop);
   });

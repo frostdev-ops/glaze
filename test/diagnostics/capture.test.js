@@ -509,3 +509,24 @@ test('school routes retain navigation structure without Canvas titles or Moodle 
     assert.equal(p.local[pageKeys(p.local)[0]].route, expected);
   }
 });
+
+test('reset fences buffered entries from open pages and a restarted worker', async () => {
+  const local = { 'diag:sent': [{ ref: 'keep' }] }, saved = {};
+  const session = { get: async k => ({ [k]: saved[k] }), set: async patch => Object.assign(saved, patch) };
+  const worker = load({ href: null, store: true, local }), page = load({ local });
+  worker.ctx.chrome.storage.session = session;
+  connectPage(page, worker);
+  page.D.log('warn', 'already stored'); await page.D.flush();
+  page.D.log('warn', 'not flushed');
+  worker.D.log('warn', 'pending background');
+  await worker.run('GZ_DIAG_STORE').reset(worker.ctx.chrome.storage.local);
+  await worker.D.flush();
+  assert.deepEqual(Object.keys(local), ['diag:sent']);
+  const restarted = load({ href: null, store: true, local });
+  restarted.ctx.chrome.storage.session = session;
+  connectPage(page, restarted);
+  await page.advance(1000);
+  page.D.log('error', 'after reset'); await page.D.flush();
+  assert.deepEqual(local[pageKeys(local)[0]].entries.map(e => e.m), ['after reset']);
+  assert.deepEqual(local['diag:sent'], [{ ref: 'keep' }]);
+});
