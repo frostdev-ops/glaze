@@ -182,7 +182,7 @@ const fill = async (a) => {
     // What the student did there, as its frame says it.
     const el = a.p.doc.querySelectorAll('iframe').find((e) => e.name === `gz-ctab:${course(i)}`);
     for (const why of [{ ev: 'change', kind: 'select' }, { ev: 'change', kind: 'checkbox' }, { ev: 'input', kind: 'search' }, { ev: 'submit', kind: 'form' }])
-      a.p.fire({ type: 'message', origin, source: el.contentWindow, data: { gzCtab: 'edited', why } });
+      a.p.doc.__gzCourseTabEdited(el.contentDocument, why.ev, why.kind);
   }
 };
 
@@ -227,4 +227,13 @@ test('the document does not publish a student’s held work to page event listen
   p.on('gz-ctab:held', (event) => replies.push(event.detail));
   p.fire({ type: 'gz-ctab:ask' });
   assert.deepEqual(replies, []);
+});
+
+test('page messages cannot add field names to the report or local edit log', async () => {
+  const a = around(() => []);
+  await fill(a);
+  const el = a.p.doc.querySelectorAll('iframe')[0];
+  a.p.fire({ type: 'message', origin, source: el.contentWindow,
+    data: { gzCtab: 'edited', why: { ev: 'input', kind: 'personal-label' } } });
+  assert.doesNotMatch(JSON.stringify([a.state(), a.logs]), /personal-label/);
 });

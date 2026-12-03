@@ -597,8 +597,12 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   const kinds = (w) => (w?.length ? w.map((x) => x.host ? `${x.kind} ${x.host}` : `${x.kind}${x.n > 1 ? ` x${x.n}` : ''}`).join(' ') : 'unknown');
   // A frame's 'edited' (its why checked: event and field kind only), kept as what was done there; unsaved work is asked
   // for when it matters (workIn).
-  const edited = (cid, f, why) => {
-    const w = ['input', 'change', 'submit'].includes(why?.ev) && /^[a-z:-]{1,24}$/.test(why?.kind) ? { ev: why.ev, kind: why.kind } : { ev: 'unknown', kind: 'unknown' };
+  const edited = (doc, ev, kind) => {
+    if (!on) return;
+    const source = allFrames().find(([, f]) => f.el.contentDocument === doc);
+    if (!source) return;
+    const [cid, f] = source;
+    const w = { ev, kind };
     const last = f.edits?.[f.edits.length - 1];
     if (last?.ev === w.ev && last.kind === w.kind) { last.n = (last.n || 1) + 1; return; }
     f.edits = [...(f.edits || []).slice(-4), w];
@@ -1999,9 +2003,8 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     const id = L.validId(cid, ctx.site) ? cid : null;
     // A frame's earlier page, or its next one loading: hidden, so only what it holds and who is signed in there count.
     if (frames.get(from) !== src) {
-      if (op === 'edited') edited(from, src, e.data.why);
       // A hidden or replaced page's sidebar asks nothing.
-      else if (op === 'sidebar') relay(from, src, e.data);
+      if (op === 'sidebar') relay(from, src, e.data);
       else if (op === 'timer') relayTimer(from, src, e.data);
       else if (op === 'loaded') src.el.contentWindow.postMessage({ gzCtab: 'visible', on: false }, location.origin);
       else if (op === 'signout' && ctx.site === 'canvas') { send({ op: 'drop', signout: true }); revoke(); }
@@ -2029,7 +2032,6 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       globalThis.GZ_PET_WORLD?.refresh();
     }
     else if (op === 'signout' && ctx.site === 'canvas') { send({ op: 'drop', signout: true }); revoke(); }
-    else if (op === 'edited') edited(from, src, e.data.why);
     else if (op === 'pin' && id) pinTab(id);
     else if (op === 'move' && id && Number.isInteger(e.data.to)) moveTab(id, e.data.to);
     else if (op === 'place' && e.data.uid === who) {
@@ -2180,7 +2182,9 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     document.__gzCourseTabWork = work;
     let hidAt = 0; // since when the page around has said this frame is hidden ('drawn' says for how long)
     // What the student does here, said as it happens for a problem report; unsaved work is work(), asked for.
-    for (const event of ['input', 'change', 'submit']) document.addEventListener(event, (e) => { if (on && e.isTrusted && !e.target?.closest?.('#gz-cmd')) toTop('edited', { why: { ev: e.type, kind: fieldKind(e) } }); }, true);
+    for (const event of ['input', 'change', 'submit']) document.addEventListener(event, (e) => { if (on && e.isTrusted && !e.target?.closest?.('#gz-cmd')) {
+        try { window.top.document.__gzCourseTabEdited?.(document, event, fieldKind(e)); } catch { /* owner navigated */ }
+      } }, true);
     addEventListener('message', (e) => {
       if (e.origin !== location.origin || e.source !== window.top) return;
       if (e.data?.gzCtab === 'visible' && typeof e.data.on === 'boolean') {
@@ -2693,6 +2697,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       ctx.scene();
       for (const n of ['GZ_SIDEBAR_UI', 'GZ_WIDGETS_UI', 'GZ_DOCREVIEW']) globalThis[n]?.cover?.();
     }
+    if (!framed) document.__gzCourseTabEdited = edited;
     addEventListener(TAKE, letGo);
   }
   // The editor's preview has this file as a <script> after content.js, so its first ask may come before the file is in:

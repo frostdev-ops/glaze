@@ -495,7 +495,7 @@ test('native edits protect a live frame before window load and after a new docum
   const block = source.includes('  if (framed && !preview) {') ? part('  if (framed && !preview) {', '  // Ultra routes without reloading') : '';
   vm.runInNewContext(block, { PAGE: 'page', requestAnimationFrame() {}, nudge() {}, keepPage() {}, spare: new Map(), next: new Map(), popping: false, live: (f) => f,
     framed: '_2_1', preview: false, on: true, document: { addEventListener: (event, fn) => { handlers[event] = fn; } },
-    addEventListener() {}, toTop: (op) => sent.push(op), fieldKind: () => 'other', watchDoc() {}, work: () => [],
+    addEventListener() {}, toTop: (op) => sent.push(op), window: { top: { document: { __gzCourseTabEdited: (_, ev) => sent.push(ev) } } }, fieldKind: () => 'other', watchDoc() {}, work: () => [],
   });
   assert.equal(typeof handlers.input, 'function', 'protection is installed by the content module without waiting for window load');
   handlers.input({ isTrusted: false });
@@ -504,7 +504,7 @@ test('native edits protect a live frame before window load and after a new docum
   handlers.input({ isTrusted: true });
   handlers.change({ isTrusted: true });
   handlers.submit({ isTrusted: true });
-  assert.deepEqual(sent, ['loaded', 'edited', 'edited', 'edited']);
+  assert.deepEqual(sent, ['loaded', 'input', 'change', 'submit']);
 });
 
 test('the strip check in the mutation callback reads no layout until the bar, the strip\'s place or a size changes', () => {

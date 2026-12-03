@@ -16,7 +16,7 @@ test('a page event cannot retire a working copy or discard its edited frame', as
   g.api.bar.visit(course);
   await settle();
   const el = frames(p)[0];
-  p.fire({ type: 'message', origin, source: el.contentWindow, data: { gzCtab: 'edited' } });
+  el.contentDocument = { __gzCourseTabWork: () => [{ kind: 'textarea', n: 1 }] };
   p.fire(new g.c.Event('gz-ctabs-take', { cancelable: true }));
   assert.ok(el.isConnected, 'native work stays in its original frame');
   assert.equal(g.api.showing(), course);
@@ -32,7 +32,7 @@ test('another live copy yields to the working copy and its edited frame', async 
   old.api.bar.visit(course);
   await settle();
   const el = frames(p)[0], strip = p.doc.getElementById('gz-ctabs');
-  p.fire({ type: 'message', origin, source: el.contentWindow, data: { gzCtab: 'edited' } });
+  el.contentDocument = { __gzCourseTabWork: () => [{ kind: 'textarea', n: 1 }] };
   const fresh = glaze(p, local);
   fresh.api.sync(true);
   await settle();
