@@ -247,7 +247,7 @@ if (typeof document !== 'undefined' && globalThis.chrome?.runtime?.id) (globalTh
       if (current() !== KEYED || want !== id) return;
       await write((cur) => G.keyed(cur, id, list, picked === KEYED));
     };
-    const say = (text, why) => { note = text; render(); GZ_I18N.notice(text, why); };
+    const say = (text, why) => { note = text; render(); globalThis.GZ_I18N?.notice?.(text, why); };
     const refusal = (r) => (r.reason === 'request-rejected' && [401, 403].includes(r.status) ? t('Key refused') : X.reason(r.reason || r.error, t));
     // Connect: the key kept for the provider, its host asked for from the click, then checked, then its model chosen.
     const connect = (e, from) => {

@@ -319,7 +319,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // default, which gone() keeps when the toast goes unanswered).
     // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
     const toast = (text, act = null, choices = null, fail = '') => {
-      if (fail) globalThis.GZ_I18N?.notice(text, fail !== true && fail);
+      if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail);
       document.querySelector('.gp-toast')?.remove();
       let answered = false;
       const answer = (run) => () => { answered = true; el.remove(); run(); };
@@ -790,7 +790,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     try { recoveryKey = sessionStorage.getItem(keySlot); } catch { /* storage can be unavailable */ }
     recoveryKey ||= `recovery:${crypto.randomUUID()}`;
     try { sessionStorage.setItem(keySlot, recoveryKey); } catch { /* the durable copy is still in Papers */ }
-    const setState = (k, why) => { state.textContent = k ? t(k) : ''; if (k === 'Not saved') globalThis.GZ_I18N?.notice(state.textContent, why); };
+    const setState = (k, why) => { state.textContent = k ? t(k) : ''; if (k === 'Not saved') globalThis.GZ_I18N?.notice?.(state.textContent, why); };
     // capped: the last save was refused by the cap on documents (writer/writer-papers.js), which asking again won't change.
     // capping(e): whether a failed save's error is that refusal (a save that failed before an import says so only by this); with none, whether the last save was.
     let capped = false;
@@ -1510,7 +1510,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         keep = own;
         if (o.full) setView(true, { save: true });
         setDoc(doc.toJSON());
-        for (const w of r.warnings) globalThis.GZ_I18N?.notice(t(w), 'import');
+        for (const w of r.warnings) globalThis.GZ_I18N?.notice?.(t(w), 'import');
         toast(r.warnings.length ? r.warnings.map((w) => t(w)).join(' ') : f.name, before ? { label: t('Undo'), run: () => restore(before.id) } : null, own ? formatChoices() : null);
       } catch (e) {
         console.error(e);
@@ -1908,7 +1908,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     let saying = '';
     const tell = (kind, text = '') => {
       if (!said) return;
-      if (kind !== saying && (kind === 'error' || kind === 'long')) globalThis.GZ_I18N?.notice(text, kind);
+      if (kind !== saying && (kind === 'error' || kind === 'long')) globalThis.GZ_I18N?.notice?.(text, kind);
       saying = kind;
       said.textContent = said.title = text;
       said.dataset.kind = kind;

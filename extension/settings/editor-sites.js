@@ -24,7 +24,7 @@ var GZ_SETTINGS_SITES = (() => {
           if (!e.isTrusted || remove.disabled) return;
           remove.disabled = true;
           const done = await chrome.runtime.sendMessage({ type: 'glaze:sites', op: 'remove', origin }).catch(() => null);
-          if (!done?.ok) { remove.disabled = false; siteSaid(t('Not saved. Try again in a moment.')); GZ_I18N.notice($('#site-status').textContent, done?.error); return; }
+          if (!done?.ok) { remove.disabled = false; siteSaid(t('Not saved. Try again in a moment.')); globalThis.GZ_I18N?.notice?.($('#site-status').textContent, done?.error); return; }
           // And the browser's grant for it, where the student gave one for exactly this site (core/site.js handBack).
           const site = GZ_SITE.address(origin);
           if (site?.origin === origin) await GZ_SITE.handBack(site);
@@ -45,7 +45,7 @@ var GZ_SETTINGS_SITES = (() => {
     let adding = false;
     const addSaid = (text = '', hosts = [], why) => {
       $('#site-error').textContent = text;
-      GZ_I18N.notice(text, why);
+      globalThis.GZ_I18N?.notice?.(text, why);
       $('#site-picks').replaceChildren(...hosts.map((h) => {
         const b = Object.assign(document.createElement('button'), { type: 'button', textContent: h });
         b.setAttribute('translate', 'no');

@@ -204,7 +204,7 @@ var GZ_GRADES_UI = globalThis.GZ_GRADES_UI || (() => {
     const partial = e?.code === 'incomplete';
     const later = ultra && !st.whole && !partial && AGAIN[n - 1];
     Object.assign(st, { status: 'failed', partial, fails: n, soon: !!later, ripe: !!later });
-    if (!later) globalThis.GZ_I18N?.notice(t(partial ? 'Some scores could not be read. The calculator needs the complete gradebook.' : "Glaze couldn't load this course's scores."), e?.code || e?.name);
+    if (!later) globalThis.GZ_I18N?.notice?.(t(partial ? 'Some scores could not be read. The calculator needs the complete gradebook.' : "Glaze couldn't load this course's scores."), e?.code || e?.name);
     if (ultra) st.book = pageBook(st.cid).key;
     if (later && here(st)) {
       st.ripe = false;
@@ -335,7 +335,7 @@ var GZ_GRADES_UI = globalThis.GZ_GRADES_UI || (() => {
     if (ultra && st.status === 'ready') {
       const b = pageBook(cid);
       if (b.results && b.key !== st.book) {
-        if (b.results.complete === false) { Object.assign(st, { status: 'failed', partial: true, book: b.key, soon: false, v: st.v + 1 }); globalThis.GZ_I18N?.notice(t('Some scores could not be read. The calculator needs the complete gradebook.'), 'incomplete'); }
+        if (b.results.complete === false) { Object.assign(st, { status: 'failed', partial: true, book: b.key, soon: false, v: st.v + 1 }); globalThis.GZ_I18N?.notice?.(t('Some scores could not be read. The calculator needs the complete gradebook.'), 'incomplete'); }
         else rebuild(st, b.results, b.key);
       }
     }
@@ -868,7 +868,7 @@ var GZ_GRADES_UI = globalThis.GZ_GRADES_UI || (() => {
     const savePrefs = (key, f) => {
       D.prefs = C.cleanGpa(D.prefs);
       try {
-        Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:gpa', key, patch: { [f]: D.prefs[key]?.[f] ?? null } })).then((r) => { note.textContent = r?.ok ? '' : r?.error === 'full' ? t('Not saved: too many course settings are stored. Clear a course you no longer need.') : t('Not saved. Try again in a moment.'); if (!r?.ok) globalThis.GZ_I18N?.notice(note.textContent, r?.error); }, () => { globalThis.GZ_I18N?.notice(note.textContent = t('Not saved. Try again in a moment.')); });
+        Promise.resolve(chrome.runtime.sendMessage({ type: 'glaze:gpa', key, patch: { [f]: D.prefs[key]?.[f] ?? null } })).then((r) => { note.textContent = r?.ok ? '' : r?.error === 'full' ? t('Not saved: too many course settings are stored. Clear a course you no longer need.') : t('Not saved. Try again in a moment.'); if (!r?.ok) globalThis.GZ_I18N?.notice?.(note.textContent, r?.error); }, () => { (note.textContent = t('Not saved. Try again in a moment.'), globalThis.GZ_I18N?.notice?.(note.textContent)); });
       } catch { /* reloaded */ }
       figures();
     };
@@ -910,7 +910,7 @@ var GZ_GRADES_UI = globalThis.GZ_GRADES_UI || (() => {
       scale.addEventListener('change', () => {
         const ok = !scale.value.trim() || C.parseScheme(scale.value);
         scale.setAttribute('aria-invalid', String(!ok));
-        if (!ok) { globalThis.GZ_I18N?.notice(note.textContent = t('Write a scale as letters and their lowest percent: A 93, A- 90, B+ 87.'), 'scale'); return; }
+        if (!ok) { (note.textContent = t('Write a scale as letters and their lowest percent: A 93, A- 90, B+ 87.'), globalThis.GZ_I18N?.notice?.(note.textContent, 'scale')); return; }
         if (scale.value.trim()) pref().s = C.schemeText(ok); else delete pref().s;
         scale.value = pref().s || '';
         savePrefs(r.key, 's');
@@ -943,7 +943,7 @@ var GZ_GRADES_UI = globalThis.GZ_GRADES_UI || (() => {
           }
           GZ_GPA_TERMS.draw(histBody, { rows: () => rowsOf().filter((r) => !r.out), past: () => D.past, save: savePast, needFor, schemeFor, schemes: D.schemes, two, pct });
         }
-      }, () => { globalThis.GZ_I18N?.notice(histBody.textContent = t("Glaze couldn't load this. Try again in a moment."), 'terms'); });
+      }, () => { (histBody.textContent = t("Glaze couldn't load this. Try again in a moment."), globalThis.GZ_I18N?.notice?.(histBody.textContent, 'terms')); });
     }
     hist.addEventListener('toggle', () => { D.hist = hist.open; drawHist(); });
     hist.open = !!D.hist;

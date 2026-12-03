@@ -328,7 +328,7 @@ var GZ_LOOKX = globalThis.GZ_LOOKX || (() => {
   // ---- sticker mode: the panel ------------------------------------------------------------------------------------
   let status = null, grid = null, onPage = null;
   // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
-  const say = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice(text, fail !== true && fail); if (status) status.textContent = text; };
+  const say = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail); if (status) status.textContent = text; };
   const showPack = async () => {
     if (!ctx.on()) return;
     const was = panel;

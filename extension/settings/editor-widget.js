@@ -76,7 +76,7 @@ var GZ_WIDGETEDIT = globalThis.GZ_WIDGETEDIT || (() => {
       for (const [k, v] of Object.entries(props)) if (v == null || v === false) continue; else if (k in e && !k.includes('-')) e[k] = v; else e.setAttribute(k, v === true ? '' : v);
       return e;
     };
-    const say = (text, err = false) => { if (err) GZ_I18N.notice(text); const el = $('wb-said'); el.classList.toggle('err', err); el.textContent = ''; requestAnimationFrame(() => { el.textContent = text; }); };
+    const say = (text, err = false) => { if (err) globalThis.GZ_I18N?.notice?.(text); const el = $('wb-said'); el.classList.toggle('err', err); el.textContent = ''; requestAnimationFrame(() => { el.textContent = text; }); };
     const std = (b) => { let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };
     const unstd = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
     const download = (bytes, name) => { const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })); h('a', { href: url, download: name }).click(); setTimeout(() => URL.revokeObjectURL(url), 1000); };

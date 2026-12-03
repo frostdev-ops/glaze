@@ -626,7 +626,7 @@
         if (!big) console.error(e);
         progress.fail(e);
         say(t(big ? SAYS.size : 'Not saved. Try again in a moment.'));
-        globalThis.GZ_I18N?.notice(state.textContent, big ? 'size' : e?.name);
+        globalThis.GZ_I18N?.notice?.(state.textContent, big ? 'size' : e?.name);
         saveB.disabled = false;
       }
     });

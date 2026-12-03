@@ -208,7 +208,7 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
   // ---- drawing ------------------------------------------------------------------------------------------------
   const setBusy = (on) => box?.setAttribute('aria-busy', String(on));
   // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
-  const note = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice(text, fail !== true && fail); if (line) line.textContent = text; };
+  const note = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail); if (line) line.textContent = text; };
   // Typing in the list: a pass that isn't the student's own doing waits, so nothing typed is lost.
   const typing = () => !!box?.contains(document.activeElement) && document.activeElement.matches('input:not([type="checkbox"]), textarea, select');
   const fail = () => {

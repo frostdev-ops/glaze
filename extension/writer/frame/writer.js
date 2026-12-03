@@ -272,7 +272,7 @@
     },
     'post:release': (m) => releasePost(m.request),
     // That send was held: the site's editor didn't take the text, so nothing went.
-    held: () => { if (!note) return; globalThis.GZ_I18N?.notice(note.textContent = t('Not sent: Canvas didn’t take your text. Try again.'), 'held'); note.hidden = false; },
+    held: () => { if (!note) return; (note.textContent = t('Not sent: Canvas didn’t take your text. Try again.'), globalThis.GZ_I18N?.notice?.(note.textContent, 'held')); note.hidden = false; },
     html: (m) => {
       if (!ed || refused || typeof m.html !== 'string') return;
       // What Canvas put in its box (its autosave restored, an undo) gets init's check: what Writer can't keep goes back to

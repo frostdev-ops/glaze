@@ -185,7 +185,7 @@ var GZ_AIEDIT = globalThis.GZ_AIEDIT || (() => {
     };
     // err: true, or why it failed; either way the message is logged for a diagnostic report.
     const say = (text, err = false) => {
-      if (err) GZ_I18N.notice(text, typeof err === 'string' && err);
+      if (err) globalThis.GZ_I18N?.notice?.(text, typeof err === 'string' && err);
       said = { text, err: !!err };
       render();
       if (!document.activeElement || document.activeElement === document.body) $('ai-drawer').querySelector?.('input, button.primary')?.focus?.();

@@ -30,7 +30,7 @@ var GZ_PET_LIBRARY = (() => {
           remove.addEventListener('click', async (e) => {
             if (!e.isTrusted) return;
             try { const r = await send({ op: 'delete', id: pet.id }); if (!r?.ok) throw error(); await render(); }
-            catch { globalThis.GZ_I18N?.notice(status.textContent = t('Couldn’t update your pet library. Existing pets were kept.'), 'delete'); }
+            catch { (status.textContent = t('Couldn’t update your pet library. Existing pets were kept.'), globalThis.GZ_I18N?.notice?.(status.textContent, 'delete')); }
           }); card.append(remove);
         }
       }
@@ -83,7 +83,7 @@ var GZ_PET_LIBRARY = (() => {
       finally { input.disabled = false; input.value = ''; }
     });
     root.append(input, status, list, mods);
-    const load = () => Promise.all([renderMods().catch(() => {}), render()]).catch(() => { globalThis.GZ_I18N?.notice(status.textContent = t('Couldn’t update your pet library. Existing pets were kept.'), 'load'); });
+    const load = () => Promise.all([renderMods().catch(() => {}), render()]).catch(() => { (status.textContent = t('Couldn’t update your pet library. Existing pets were kept.'), globalThis.GZ_I18N?.notice?.(status.textContent, 'load')); });
     const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
       if (!alive || started || !entries.some((e) => e.isIntersecting)) return;
       started = true; observer.disconnect(); load();

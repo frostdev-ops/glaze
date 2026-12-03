@@ -5,7 +5,7 @@ const $ = (sel) => document.querySelector(sel);
 GZ_I18N.page();
 const t = (key, vars) => GZ_I18N.t(key, vars, GZ_I18N.ui());
 // fail: why it failed, when it did (logged for a diagnostic report).
-const hint = (msg, fail) => { $('#hint').textContent = msg || ''; $('#hint').classList.toggle('err', !!msg); if (fail) GZ_I18N.notice(msg, fail); };
+const hint = (msg, fail) => { $('#hint').textContent = msg || ''; $('#hint').classList.toggle('err', !!msg); if (fail) globalThis.GZ_I18N?.notice?.(msg, fail); };
 const LEVELS = ['off', 'subtle', 'expressive'];
 const level = (l) => t(l[0].toUpperCase() + l.slice(1));
 // Auto light and dark, cycled from its tile; the schedule's times are set in the editor.

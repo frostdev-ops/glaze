@@ -148,12 +148,12 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (busy) return;
-      if (!summary.value.trim()) { say(t('Say what went wrong.')); GZ_I18N.notice(status.textContent, 'summary'); summary.focus(); return; }
-      if (contact.value && !contact.checkValidity()) { say(t('That email address doesn’t look right.')); GZ_I18N.notice(status.textContent, 'contact'); contact.focus(); return; }
+      if (!summary.value.trim()) { say(t('Say what went wrong.')); globalThis.GZ_I18N?.notice?.(status.textContent, 'summary'); summary.focus(); return; }
+      if (contact.value && !contact.checkValidity()) { say(t('That email address doesn’t look right.')); globalThis.GZ_I18N?.notice?.(status.textContent, 'contact'); contact.focus(); return; }
       busy = true; say(t('Gathering…'));
       try {
         const r = await ask({ op: 'build', summary: summary.value, contact: contact.value.trim(), outline: !pageRow.hidden && tick.checked, tab: ctx?.tab ?? null, origin: ctx?.page?.origin, env: env() });
-        if (!r?.ok || !isObj(r.report)) { say(t('Glaze couldn’t gather the report.')); GZ_I18N.notice(status.textContent, r?.error); return; }
+        if (!r?.ok || !isObj(r.report)) { say(t('Glaze couldn’t gather the report.')); globalThis.GZ_I18N?.notice?.(status.textContent, r?.error); return; }
         report = r.report;
         body.replaceChildren(...render(report, { t, when }));
         error.textContent = '';
@@ -179,22 +179,22 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
       try {
         if (ownTabAt) {
           if (await ownTabAt('#about/glaze', { kind: 'report', summary: reviewed.summary, contact: reviewed.contact || '' })) dialog.close();
-          else GZ_I18N.notice(error.textContent = t('Glaze couldn’t gather the report.'), 'own tab');
+          else (error.textContent = t('Glaze couldn’t gather the report.'), globalThis.GZ_I18N?.notice?.(error.textContent, 'own tab'));
           return;
         }
         if (firefox) {
           if (typeof chrome.permissions?.request !== 'function') {
-            GZ_I18N.notice(error.textContent = t('Firefox didn’t allow sending it.'), 'no request');
+            (error.textContent = t('Firefox didn’t allow sending it.'), globalThis.GZ_I18N?.notice?.(error.textContent, 'no request'));
             return;
           }
           let yes = false;
           try { yes = await chrome.permissions.request(COLLECT); } catch { /* refused */ }
-          if (!yes) { GZ_I18N.notice(error.textContent = t('Firefox didn’t allow sending it.'), 'refused'); return; }
+          if (!yes) { (error.textContent = t('Firefox didn’t allow sending it.'), globalThis.GZ_I18N?.notice?.(error.textContent, 'refused')); return; }
         }
         if (!dialog.open || report !== reviewed) return;
         error.textContent = t('Sending…');
         const r = await submit(reviewed, { fetch: (u, i) => fetch(u, i) });
-        if (!r.ok) { GZ_I18N.notice(error.textContent = r.network ? t('Couldn’t reach frostdev.io.') : r.error, r.network ? 'network' : String(r.error).slice(0, 200)); return; }
+        if (!r.ok) { (error.textContent = r.network ? t('Couldn’t reach frostdev.io.') : r.error, globalThis.GZ_I18N?.notice?.(error.textContent, r.network ? 'network' : String(r.error).slice(0, 200))); return; }
         const receipt = { ref: r.ref, token: r.token, sent: Date.now() };
         try { await changeSent((entries) => record(entries, receipt)); }
         catch { unsaved.set(r.ref, receipt); }
@@ -237,7 +237,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
           del.disabled = true;
           try {
             const r = await remove(x.ref, x.token, { fetch: (u, i) => fetch(u, i) });
-            if (!r.ok) { say(r.network ? t('Couldn’t reach frostdev.io.') : r.error); GZ_I18N.notice(status.textContent, r.network ? 'network' : String(r.error).slice(0, 200)); return; }
+            if (!r.ok) { say(r.network ? t('Couldn’t reach frostdev.io.') : r.error); globalThis.GZ_I18N?.notice?.(status.textContent, r.network ? 'network' : String(r.error).slice(0, 200)); return; }
             unsaved.delete(x.ref);
             try { await changeSent((entries) => entries.filter((y) => y.ref !== x.ref)); }
             catch { removed.add(x.ref); }

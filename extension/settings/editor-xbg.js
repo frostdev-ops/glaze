@@ -228,7 +228,7 @@ var GZ_EDITOR_XBG = globalThis.GZ_EDITOR_XBG || (() => {
     return btoa(out);
   };
   // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
-  const say = (box, text, fail) => { if (fail) GZ_I18N.notice(text, fail !== true && fail); box.textContent = text; };
+  const say = (box, text, fail) => { if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail); box.textContent = text; };
   const linkNote = () => {
     const m = mediaOf();
     if (!m) return '';

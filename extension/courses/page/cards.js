@@ -240,7 +240,7 @@ var GZ_CARD_UI = globalThis.GZ_CARD_UI || (() => {
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const field = (label, input, ...more) => make('label', { className: 'gz-ce-field' }, make('span', { textContent: label }), input, ...more);
   // Every message but '' is a refusal or failure, logged with why for a diagnostic report.
-  const say = (text, why) => { globalThis.GZ_I18N?.notice(text, why); if (ed) { ed.note.textContent = text; ed.note.hidden = !text; } };
+  const say = (text, why) => { globalThis.GZ_I18N?.notice?.(text, why); if (ed) { ed.note.textContent = text; ed.note.hidden = !text; } };
 
   let saveTimer = 0;
   const save = (soon = true) => {
@@ -670,7 +670,7 @@ var GZ_CARD_UI = globalThis.GZ_CARD_UI || (() => {
   const told = (r) => {
     if (r.ok) return '';
     const m = t(r.error === 'link' ? 'Use an https:// link to an image.' : r.error === 'file' ? "That file isn't a picture Glaze can read." : SAID[r.error] || SAID.write);
-    globalThis.GZ_I18N?.notice(m, r.error);
+    globalThis.GZ_I18N?.notice?.(m, r.error);
     return m;
   };
 

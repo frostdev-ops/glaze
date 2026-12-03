@@ -229,7 +229,7 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
       // A draft stays until the worker confirms that draft (a confirmation of an older one confirms only that); a failed
       // save is tried again on blur, on leaving the page and when the tile goes, three times per draft at most. One save
       // at a time: a draft typed while one is on its way goes as soon as it's answered.
-      const fail = () => { if (alive && shown(body)) globalThis.GZ_I18N?.notice(status.textContent = t("Couldn't save your notes. They're still here; try again in a moment.")); };
+      const fail = () => { if (alive && shown(body)) (status.textContent = t("Couldn't save your notes. They're still here; try again in a moment."), globalThis.GZ_I18N?.notice?.(status.textContent)); };
       const save = () => {
         clearTimeout(wait);
         if (!draft || busy || tries >= 3) return;
@@ -378,7 +378,7 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
         return reply.then((r) => {
           if (!alive) return r;
           if (r?.ok && r.timer) { if (n === asked && at === heard) { s = W.cleanTimer(r.timer); run(); } if (shown(body)) say.textContent = ''; return r; }
-          if (op !== 'advance' && shown(body)) globalThis.GZ_I18N?.notice(say.textContent = t("Couldn't change the timer. Nothing changed; try again in a moment."), r?.error);
+          if (op !== 'advance' && shown(body)) (say.textContent = t("Couldn't change the timer. Nothing changed; try again in a moment."), globalThis.GZ_I18N?.notice?.(say.textContent, r?.error));
           return r;
         });
       };
@@ -501,7 +501,7 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const v = input.value.trim();
-        if (v && !W.music(v)) { globalThis.GZ_I18N?.notice(err.textContent = t("That link isn't a song, album, playlist or video Glaze can play.")); input.setAttribute('aria-invalid', 'true'); return; }
+        if (v && !W.music(v)) { (err.textContent = t("That link isn't a song, album, playlist or video Glaze can play."), globalThis.GZ_I18N?.notice?.(err.textContent)); input.setAttribute('aria-invalid', 'true'); return; }
         err.textContent = '';
         input.removeAttribute('aria-invalid');
         change({ ops: [], music: v });

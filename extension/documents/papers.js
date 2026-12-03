@@ -234,10 +234,10 @@
     // The heading and the New band share one panel of glass; the toolbar is another, the cards each their own.
     main.append(h('div', { class: 'gd-top' }, $('heading'), band), bar, docs, count);
     // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
-    const say = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice(text, fail !== true && fail); return motion().say(said, text || ''); };
+    const say = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail); return motion().say(said, text || ''); };
     // A save the worker refuses past the cap on documents (writer/writer-papers.js) says so, not "try again": FULL_N fills its number.
     const FULL = 'Documents is full ({n}). Delete or export some to save a new one.', FULL_N = { n: PA.CAP.rows };
-    const notSaved = (e) => { const cap = e?.message === 'too many documents', m = cap ? t(FULL, FULL_N) : t('Not saved. Try again in a moment.'); globalThis.GZ_I18N?.notice(m, cap && 'cap'); return m; };
+    const notSaved = (e) => { const cap = e?.message === 'too many documents', m = cap ? t(FULL, FULL_N) : t('Not saved. Try again in a moment.'); globalThis.GZ_I18N?.notice?.(m, cap && 'cap'); return m; };
 
     // ---- state
     // Text is bounded by characters, thumbnails by count (including those held in a detached card). Search retains each
@@ -758,8 +758,8 @@
       const mine = take.map(({ file: f, kind: id }) => job(f, id));
       if (mine.length) { incoming.unshift(...mine); render(); }
       for (const j of mine) { const r = await importJob(j); why ||= r.failed || r.notice || ''; }
-      if (why) globalThis.GZ_I18N?.notice(t(why, FULL_N), 'import');
-      if (limitText) globalThis.GZ_I18N?.notice(limitText, 'count');
+      if (why) globalThis.GZ_I18N?.notice?.(t(why, FULL_N), 'import');
+      if (limitText) globalThis.GZ_I18N?.notice?.(limitText, 'count');
       say([why && t(why, FULL_N), limitText].filter(Boolean).join(' '));
     };
     importB.addEventListener('click', () => file.click());

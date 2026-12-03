@@ -261,7 +261,7 @@ var GZ_PDF_KIND = globalThis.GZ_PDF_KIND || (() => {
     if (tools) findB.after(h('span', { class: 'gp-sepv' }), pagesB, tools.el);
     l10n.translate(scroll);
     const refuse = (e) => {
-      said.textContent = t(e instanceof FileError ? e.message : UNREAD); said.hidden = false; globalThis.GZ_I18N?.notice(said.textContent, e?.name); for (const b of [zoomOut, zoomB, zoomIn, findB, pageIn, saveB]) if (b) b.disabled = true;
+      said.textContent = t(e instanceof FileError ? e.message : UNREAD); said.hidden = false; globalThis.GZ_I18N?.notice?.(said.textContent, e?.name); for (const b of [zoomOut, zoomB, zoomIn, findB, pageIn, saveB]) if (b) b.disabled = true;
       if (tools) tools.el.hidden = true;
       // A file the store no longer has: Delete (to Trash, as Documents' own) or Import… it again, where this is a document of its own.
       if (e?.why === 'missing' && own) said.append(' ', btn({ class: 'gp-box', 'data-act': 'delete', onclick: () => { st.trash(key).then(() => location[window.top === window ? 'assign' : 'replace']('papers.html'), () => say(t('Not saved. Try again in a moment.'))); } }, t('Delete')),

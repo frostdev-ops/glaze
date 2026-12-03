@@ -73,7 +73,7 @@ var GZ_COURSE_MENU = globalThis.GZ_COURSE_MENU || (() => {
     return saveEdits();
   };
   // A short line in the open menu, read out when it changes; '' clears it. Only ever a failure, logged for a diagnostic report.
-  const menuNote = (text) => { globalThis.GZ_I18N?.notice(text); if (menu) { menu.note.textContent = text; menu.note.hidden = !text; } };
+  const menuNote = (text) => { globalThis.GZ_I18N?.notice?.(text); if (menu) { menu.note.textContent = text; menu.note.hidden = !text; } };
   addEventListener('pagehide', saveEdits);
 
   // -- Canvas: its own nickname and color, in this one menu with the tint and look --

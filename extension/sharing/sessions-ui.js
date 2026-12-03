@@ -7,7 +7,7 @@
   const human = (e) => e.isTrusted && (navigator.userActivation?.isActive ?? true);
   let state, busy = false, dead = false, port = null;
   // err: true, or why it failed; either way the message is logged for a diagnostic report.
-  const say = (k, err = false) => { $('#ss-status').textContent = t(k); $('#ss-status').classList.toggle('error', !!err); if (err) GZ_I18N.notice($('#ss-status').textContent, typeof err === 'string' && err); };
+  const say = (k, err = false) => { $('#ss-status').textContent = t(k); $('#ss-status').classList.toggle('error', !!err); if (err) globalThis.GZ_I18N?.notice?.($('#ss-status').textContent, typeof err === 'string' && err); };
   const send = async (op, rest = {}) => {
     const r = await chrome.runtime.sendMessage({ type: 'glaze:sessions', op, ...rest });
     if (!r?.ok) throw new Error(r?.error || 'storage');

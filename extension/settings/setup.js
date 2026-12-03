@@ -76,7 +76,7 @@ if (typeof document !== 'undefined' && globalThis.chrome?.runtime?.id) (() => {
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { toastEl.hidden = true; }, 4000);
   };
-  const failed = (why) => { toast(t('Not saved. Try again in a moment.')); GZ_I18N.notice(toastEl.textContent, typeof why === 'string' && why); };
+  const failed = (why) => { toast(t('Not saved. Try again in a moment.')); globalThis.GZ_I18N?.notice?.(toastEl.textContent, typeof why === 'string' && why); };
   const send = (m) => chrome.runtime.sendMessage(m).then((r) => { if (!r?.ok) failed(r?.error); }, () => failed());
   const edits = new Map();
   // One setting (group.key) shown changed at once and kept so through reloads until its message is answered; m: the

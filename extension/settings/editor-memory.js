@@ -24,7 +24,7 @@ var GZ_MEMORYEDIT = globalThis.GZ_MEMORYEDIT || (() => {
     const opened = new Set();
     const records = { memory: [], course: [] }, loaded = { memory: false, course: false }, versions = { memory: 0, course: 0 };
     // Every message but '' is a refusal or failure, logged with why for a diagnostic report.
-    const say = (text = '', why) => { $('memory-said').textContent = text; $('memory-said').hidden = !text; GZ_I18N.notice(text, why); };
+    const say = (text = '', why) => { $('memory-said').textContent = text; $('memory-said').hidden = !text; globalThis.GZ_I18N?.notice?.(text, why); };
     const refocus = (id, fallback = 'memory-refresh', start, end) => {
       const target = [$(id), $(fallback), $('memory-refresh')].find((e) => e && !e.disabled);
       target?.focus(); if (Number.isInteger(start)) target?.setSelectionRange?.(start, end);

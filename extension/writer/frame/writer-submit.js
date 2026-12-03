@@ -291,8 +291,8 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
       a.ui.sizeEl.textContent = t('{n} KB', { n: nf(L().kb(a.size)) });
       a.ui.x.setAttribute('aria-label', t('Remove {name}', { name: a.name }));
     };
-    const refuse = (a, why) => { drop(a, false); err.textContent = why; globalThis.GZ_I18N?.notice(why); };
-    const room = () => { if (list.length < L().MAX_ATTACH) return true; err.textContent = t('Attach up to {n} documents.', { n: L().MAX_ATTACH }); globalThis.GZ_I18N?.notice(err.textContent); return false; };
+    const refuse = (a, why) => { drop(a, false); err.textContent = why; globalThis.GZ_I18N?.notice?.(why); };
+    const room = () => { if (list.length < L().MAX_ATTACH) return true; err.textContent = t('Attach up to {n} documents.', { n: L().MAX_ATTACH }); globalThis.GZ_I18N?.notice?.(err.textContent); return false; };
     // A document picked from Documents, exported here.
     mine.addDoc = (doc) => {
       if (mine.busy || sheet !== mine || !doc?.key || !room()) return;
@@ -331,7 +331,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     mine.add = (f) => {
       if (mine.busy || making || sheet !== mine || !room()) return false;
       const why = L().handInError(f);
-      if (why) { err.textContent = why === 'large' ? t('{name} is larger than 50 MB.', { name: String(f?.name || '') }) : t(SAYS.file); globalThis.GZ_I18N?.notice(err.textContent, why); return false; }
+      if (why) { err.textContent = why === 'large' ? t('{name} is larger than 50 MB.', { name: String(f?.name || '') }) : t(SAYS.file); globalThis.GZ_I18N?.notice?.(err.textContent, why); return false; }
       const a = { title: String(f.name).replace(/\.[^.]+$/, '') };
       a.ui = row(f.name, L().tag(f.name), L().tag(f.name).toLowerCase());
       a.ui.x.addEventListener('click', () => drop(a, true));
@@ -353,7 +353,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     const driveWhy = (why) => (why === 'cancel' ? '' : why === 'missing' || why === 'denied' ? t("Glaze can't reach this file in Google Drive.")
       : why === 'busy' ? t('Google Drive is busy. Try again in a moment.') : why === 'export' ? t('That file is too large.') : why === 'type' || why === 'bad' ? t('That file could not be read.')
       : SIGN_IN.includes(why) ? t('Connect Google Drive again in Settings.') : t("Couldn't reach Google Drive. Try again in a moment."));
-    const tell = (why) => { if (why) { err.textContent = err.textContent ? `${err.textContent} ${why}` : why; globalThis.GZ_I18N?.notice(why); } };
+    const tell = (why) => { if (why) { err.textContent = err.textContent ? `${err.textContent} ${why}` : why; globalThis.GZ_I18N?.notice?.(why); } };
     const fromDrive = (f) => {
       const name = String(f.name), a = { title: name.replace(/\.[^.]+$/, '') };
       a.ui = row(name, L().tag(name), L().tag(name).toLowerCase());
@@ -551,7 +551,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
         conflict = detail?.error === 'exists' && typeof detail.file === 'string' ? detail.file : null;
         replaceB.hidden = !conflict;
         err.textContent = [detail?.file ? t('File: {name}.', { name: detail.file }) : '', t(SAYS[detail?.error || code] || SAYS.page), detail?.retained?.length ? t('Use Blackboard editor to review or remove these uploads: {names}.', { names: detail.retained.join(', ') }) : ''].filter(Boolean).join(' ');
-        globalThis.GZ_I18N?.notice(t(SAYS[detail?.error || code] || SAYS.page), detail?.error || (typeof code === 'string' ? code : 'page'));
+        globalThis.GZ_I18N?.notice?.(t(SAYS[detail?.error || code] || SAYS.page), detail?.error || (typeof code === 'string' ? code : 'page'));
         for (const a of list) if (a.name === detail?.file) { a.ui.el.setAttribute('data-error', ''); a.ui.sizeEl.textContent = t('Not attached'); }
         ask();
       }

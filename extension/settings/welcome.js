@@ -70,7 +70,7 @@ if (typeof document !== 'undefined' && globalThis.chrome?.runtime?.id) (() => {
   // What went wrong, under the bar, and the course sites to pick instead (each one goes the same way as typing it).
   const tell = (text, hosts = [], why) => {
     error.textContent = text;
-    GZ_I18N.notice(text, why);
+    globalThis.GZ_I18N?.notice?.(text, why);
     picks.replaceChildren(...hosts.map((h) => {
       const b = Object.assign(document.createElement('button'), { type: 'button', className: 'pick' });
       b.setAttribute('translate', 'no');

@@ -406,7 +406,7 @@ var GZ_REMIND_UI = globalThis.GZ_REMIND_UI || (() => {
     if (e.type === 'click' && el.dataset.act === 'mute') send({ op: 'mute', item: el.dataset.item }).then(done);
     else if (e.type === 'click' && el.dataset.act === 'unmute') send({ op: 'unmute', item: el.dataset.item }).then(done);
     else if (e.type === 'click' && el.dataset.act === 'restore') {
-      send({ op: 'restore', month: T.dayKey(T.dayOf(Date.now(), who.tz)).slice(0, 7) }).then((r) => { done(r); say(r?.ok ? t('Streak restored.') : t('No restores left this month.')); if (!r?.ok) globalThis.GZ_I18N?.notice(t('No restores left this month.'), r?.error); });
+      send({ op: 'restore', month: T.dayKey(T.dayOf(Date.now(), who.tz)).slice(0, 7) }).then((r) => { done(r); say(r?.ok ? t('Streak restored.') : t('No restores left this month.')); if (!r?.ok) globalThis.GZ_I18N?.notice?.(t('No restores left this month.'), r?.error); });
     } else if (e.type === 'change' && el.dataset.key) {
       const [g, k] = el.dataset.key.split('.');
       const v = el.type === 'checkbox' ? el.checked : el.value;

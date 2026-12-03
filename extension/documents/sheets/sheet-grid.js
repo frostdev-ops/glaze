@@ -352,7 +352,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
     const css = getComputedStyle(gridEl), font = `${css.fontSize} ${css.fontFamily}`;
     let sayTimer = 0;
     // fail: says something was refused or failed, and why (true when the code has no reason); logged for a diagnostic report.
-    const say = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice(text, fail !== true && fail); said.textContent = text || ''; clearTimeout(sayTimer); if (text) sayTimer = setTimeout(() => { said.textContent = ''; }, 6000); };
+    const say = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail); said.textContent = text || ''; clearTimeout(sayTimer); if (text) sayTimer = setTimeout(() => { said.textContent = ''; }, 6000); };
     // The one gate for changes. A workbook from memory is read-only (Save to Documents makes the copy to edit): every path to
     // the workbook asks here first (apply, undo and redo, a cell's commit, Replace), and so do the editor, a tab's rename, a
     // paste and a number format before they open or build cells.

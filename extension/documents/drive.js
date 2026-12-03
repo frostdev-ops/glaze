@@ -618,7 +618,7 @@ var GZ_DRIVE = globalThis.GZ_DRIVE || (() => {
           say('');
           if (got.length) await bring(got);
           const left = [why && t(why), all.length > files.length && t('Choose up to 20 files at a time.')].filter(Boolean).join(' ');
-          if (why) globalThis.GZ_I18N?.notice(t(why), 'drive');
+          if (why) globalThis.GZ_I18N?.notice?.(t(why), 'drive');
           if (left) say(left);
         } catch (e) { const f = fail(e), w = says(f); if (w) say(t(w), f); } finally { busy = false; }
       };

@@ -28,7 +28,7 @@ const hint = (msg, err = false, undo = null) => {
   const h = $('#hint');
   h.textContent = msg;
   h.classList.toggle('err', !!err);
-  if (err) GZ_I18N.notice(msg, typeof err === 'string' && err);
+  if (err) globalThis.GZ_I18N?.notice?.(msg, typeof err === 'string' && err);
   undoHeld = !!undo;
   if (undo) {
     const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t('Undo') });
@@ -198,7 +198,7 @@ GZ_UI.load().then((s) => {
     if (e.origin === location.origin && e.source === backdrop.contentWindow && e.data?.gzPreviewReady) paintBackdrop();
     if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
     if (e.data?.gzPreviewReady) preview();
-    if (e.data?.gzPreviewFailed) { Object.assign($('#preview-note'), { textContent: t('Preview could not load. Try reloading settings.'), hidden: false }); GZ_I18N.notice($('#preview-note').textContent, 'preview'); }
+    if (e.data?.gzPreviewFailed) { Object.assign($('#preview-note'), { textContent: t('Preview could not load. Try reloading settings.'), hidden: false }); globalThis.GZ_I18N?.notice?.($('#preview-note').textContent, 'preview'); }
   });
   // Sticky things sit under the header; a section scrolled to sits under the header and, in one column, the categories' row too.
   const geometry = new ResizeObserver(() => {
