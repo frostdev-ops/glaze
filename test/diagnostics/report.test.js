@@ -179,3 +179,22 @@ test('exported logs keep diagnostic categories without arbitrary student text or
   assert.match(logs, /TypeError/);
   assert.match(logs, /10:5/);
 });
+
+
+test('storage inventory groups unknown keys and database names without revealing them', async () => {
+  const { fakeIDB } = require('../helpers/diag-env.cjs');
+  globalThis.indexedDB = fakeIDB({ 'glaze-ai': { vault: {} }, 'PrivateNotebook': {} });
+  try {
+    const { chrome } = fakeChrome({ local: { 'PrivateNotebook': 1, constructor: 2, 'todo:example': 3 } });
+    const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+    assert.equal(report.sections.storage.local?.keys, 3);
+    assert.equal(report.sections.storage.local.groups.other.count, 2);
+    assert.doesNotMatch(JSON.stringify(report), /PrivateNotebook/);
+  } finally { delete globalThis.indexedDB; }
+});
+
+
+test('storage groups retain s in their names and split keys on whitespace', () => {
+  assert.equal(REPORT.prefixOf('canvas'), 'canvas');
+  assert.equal(REPORT.prefixOf('courses example'), 'courses');
+});

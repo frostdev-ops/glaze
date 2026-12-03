@@ -82,7 +82,12 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   // ---- the store, read once: every area's keys, and the values the sections count from.
   const keysOf = async (area) => (typeof area?.getKeys === 'function' ? area.getKeys() : Object.keys(await area.get(null)));
   // Key → its group: up to the first ':', '|' or space (what follows is an origin, a user or a course).
-  const prefixOf = (k) => k.split(/[:|\s]/)[0] || k;
+  const groups = new Set('ai aiCalls aiModelUpdates canvas moodle ultra diag draft todo notes notesIdx classes writerPaper writerPapers writerVersions writerSheet writerPresets rimeMemory rimeMaterial mcp mcpCalls mcpLink mcpDocSalt google driveSync gcal mods mod modAuthor shareOn shareRelay seenCourses seenGrades gradescope gpaTerms remind syllabus settingsAction landed courseLooks courses looks enabled preset presets colors look bg nav motion'.split(' '));
+  const databases = new Set('glaze-docs glaze-media glaze-notes glaze-backup-staging glaze-ai glaze-sharing glaze-mcp glaze-mcp-settings'.split(' '));
+  const prefixOf = (k) => {
+    const p = k.split(/[:|\s]/, 1)[0];
+    return groups.has(p) ? p : 'other';
+  };
   const storage = async (c) => {
     const out = {};
     for (const name of ['local', 'sync', 'session']) {
@@ -99,7 +104,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
           size = 0;
           for (let i = 0; i < list.length; i += 25) {
             const got = await safe(() => area.get(list.slice(i, i + 25)), {});
-            for (const [k, v] of Object.entries(got || {})) size += k.length + (JSON.stringify(v)?.length || 0);
+            for (const [k, v] of Object.entries(got || {})) size += new TextEncoder().encode(k).byteLength + bytes(v);
           }
         }
         sized[p] = { count: list.length, bytes: size };
@@ -108,7 +113,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       out[name] = { keys: keys.length, ...(Number.isFinite(inUse) && { bytes: inUse }), groups: sized };
     }
     const dbs = await safe(() => within(globalThis.indexedDB?.databases?.(), 1000));
-    if (Array.isArray(dbs)) out.indexedDB = dbs.map((d) => str(d?.name)).filter(Boolean).sort();
+    if (Array.isArray(dbs)) out.indexedDB = dbs.map((d) => str(d?.name)).filter((name) => databases.has(name)).sort();
     return out;
   };
 
