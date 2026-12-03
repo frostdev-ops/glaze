@@ -54,3 +54,10 @@ test('outline cut reports depth truncation and counts only exported nodes', () =
   assert.equal(P.outline(body).cut, true);
   assert.equal(P.outline(node('BODY', { kids: [node('SCRIPT'), node('P')] })).nodes, 2);
 });
+
+
+test('a form control named id cannot interrupt layout collection', () => {
+  const root = node('HTML', { kids: [node('FORM', { id: node('INPUT') })] });
+  assert.deepEqual(P.glaze({ documentElement: root, querySelectorAll: () => all(root) }).parts, {});
+  assert.equal(P.outline(root).tree[4][0][0], 'form');
+});

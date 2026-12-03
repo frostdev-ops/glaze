@@ -13,16 +13,19 @@ var GZ_DIAG_PAGE = globalThis.GZ_DIAG_PAGE || (() => {
   const CLASSES = words('card ic-app active disabled hidden selected');
   const MARKS = words('data-gz-dark data-gz-navbar data-gz-writer data-gz-theme data-gz-look data-gz-ready data-gz-page data-gz-sidebar data-gz-tabs data-glaze');
   const FRAMES = words('writer.html options.html papers.html popup.html reader.html quick.html');
-  const part = (s) => { const prefix = s.split('-').slice(0, 2).join('-'); return PARTS.has(prefix) ? prefix : ''; };
+  const part = (s) => {
+    if (typeof s !== 'string' || !s.startsWith('gz-')) return '';
+    const prefix = s.split('-', 2).join('-');
+    return PARTS.has(prefix) ? prefix : '';
+  };
   // Glaze's marks on the page, by name: how many elements carry each.
   const glaze = (doc) => {
     const marks = {}, parts = {}, frames = {};
-    const count = (o, k) => { if (Object.keys(o).length < 200 || o[k]) o[k] = (o[k] || 0) + 1; };
+    const count = (o, k) => { if (k) o[k] = (o[k] || 0) + 1; };
     for (const el of doc.querySelectorAll('*')) {
       for (const a of el.getAttributeNames()) if (MARKS.has(a)) count(marks, a);
-      const id = el.id || '';
-      if (part(id)) count(parts, part(id));
-      for (const c of el.classList || []) if (part(c)) count(parts, part(c));
+      count(parts, part(el.id));
+      for (const c of el.classList || []) count(parts, part(c));
       if (el.tagName === 'IFRAME') {
         try {
           const u = new URL(el.src, location.href);
