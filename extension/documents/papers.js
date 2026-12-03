@@ -753,12 +753,12 @@
       say('');
       const { take, refused } = DH.route(list, DK.opens, DK.KINDS, 20);
       const first = refused.find((x) => x.why !== 'count');
-      const limitText = refused.some((x) => x.why === 'count') ? t('Choose up to 20 files at a time.') : '';
       let why = first ? (first.why === 'size' ? saysOf(DK.forFile(first.file?.name)).size : unread) : '';
       const mine = take.map(({ file: f, kind: id }) => job(f, id));
       if (mine.length) { incoming.unshift(...mine); render(); }
       for (const j of mine) { const r = await importJob(j); why ||= r.failed || r.notice || ''; }
       if (why) globalThis.GZ_I18N?.notice?.(t(why, FULL_N), 'import');
+      const limitText = refused.some((x) => x.why === 'count') ? t('Choose up to 20 files at a time.') : '';
       if (limitText) globalThis.GZ_I18N?.notice?.(limitText, 'count');
       say([why && t(why, FULL_N), limitText].filter(Boolean).join(' '));
     };
