@@ -3292,6 +3292,7 @@
   "{n} s": "{n} s",
   "{n} ms": "{n} ms",
   "Key refused": "Schlüssel abgelehnt",
+  "Key refused · HTTP {status}": "Schlüssel abgelehnt · HTTP {status}",
   "Agents": "Agenten",
   "Agent access": "Agentenzugriff",
   "Apps": "Apps",

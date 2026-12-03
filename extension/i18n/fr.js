@@ -3292,6 +3292,7 @@
   "{n} s": "{n} s",
   "{n} ms": "{n} ms",
   "Key refused": "Clé refusée",
+  "Key refused · HTTP {status}": "Clé refusée · HTTP {status}",
   "Agents": "Agents",
   "Agent access": "Accès des agents",
   "Apps": "Apps",

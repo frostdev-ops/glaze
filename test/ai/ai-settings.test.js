@@ -33,7 +33,7 @@ const kept = (id, more = {}) => ({ provider: 'openai', base: AS.PRESETS[id].base
 //   conns: the worker's kept connections; device(m, gesture): the device provider's worker side; server(url, init): the
 //   providers' servers.
 const page = ({ ai, calls, conns, unheld = false, granted = true, device, local: own, providers, features, embedded = false, save = true, shared, locks, server = SERVERS, ladder, gpu, deviceMemory } = {}) => {
-  const ids = new Map(), sent = [], asked = [], reads = [], onChanged = shared?.listeners || [], onMessage = [], held = new Set(), vault = new Map(), fetched = [], docOn = {};
+  const ids = new Map(), sent = [], asked = [], reads = [], logs = [], onChanged = shared?.listeners || [], onMessage = [], held = new Set(), vault = new Map(), fetched = [], docOn = {};
   if (conns) vault.set('connections', structuredClone(conns));
   const data = shared?.data || { ...(ai && { ai: structuredClone(ai) }), ...(calls && { aiCalls: structuredClone(calls) }) };
   let gesture = false;
@@ -95,15 +95,18 @@ const page = ({ ai, calls, conns, unheld = false, granted = true, device, local:
   const ctx = vm.createContext({ chrome, window, navigator: { locks, ...(gpu && { gpu }), ...(deviceMemory && { deviceMemory }) }, ...(ladder && { GZ_AI_LADDER: ladder }), document: doc, URL, Promise, Date, Number, Array, Object, Math, Map, Set, structuredClone, setTimeout, clearTimeout,
     GZ_AI_FAILURE: require('../../extension/ai/failure.js'), GZ_AI_SETTINGS: settings, GZ_AI_ENDPOINT: require('../../extension/ai/endpoint.js') });
   vm.runInContext(read('core/site.js'), ctx);
+  vm.runInContext(read('i18n/de.js'), ctx);
+  vm.runInContext(read('core/i18n.js'), ctx);
+  ctx.GZ_DIAG = { log: (level, message) => logs.push([level, message]) };
   vm.runInContext(read('settings/editor-ai.js'), ctx);
-  ctx.GZ_AIEDIT.mount({ t: (k, v) => I.t(k, v, 'en'), when: (at) => `@${at}`, pct: (x) => `${Math.round(x * 100)}%` });
+  ctx.GZ_AIEDIT.mount({ t: (k, v) => ctx.GZ_I18N.t(k, v, 'en'), when: (at) => `@${at}`, pct: (x) => `${Math.round(x * 100)}%` });
   const $ = (id) => doc.getElementById(id);
   const target = (x) => (typeof x === 'string' ? $(x) : x);
   const fire = (x, type, more = {}) => { const e = target(x); gesture = true; try { return Promise.all((e.on[type] || []).map((f) => f({ isTrusted: true, target: e, currentTarget: e, preventDefault() {}, ...more }))); } finally { gesture = false; } };
   // Every word and value on the page, to look for what must never be there.
   const all = (e = null) => (e ? [e.textContent, e.value, ...e.children.flatMap((k) => all(k))] : [...ids.values()].flatMap((x) => all(x)));
   const p = {
-    $, data, sent, asked, reads, held, vault, fetched, doc, all, local, fire, walk,
+    $, data, sent, asked, reads, logs, held, vault, fetched, doc, all, local, fire, walk,
     ops: () => sent.filter((m) => m.type === 'glaze:ai-config').map((m) => m.op),
     click: async (x) => { await fire(x, 'click'); await settle(); },
     change: async (x, checked) => { target(x).checked = checked; fire(x, 'change'); await settle(); },
@@ -293,6 +296,7 @@ test('a refused key is said on the drawer, its card and every model on it, never
   p.$('ai-key').value = KEY;
   await p.click(p.button('Connect', p.$('ai-drawer')));
   assert.equal(p.walk(p.$('ai-drawer')).find((x) => x.className === 'err-t').textContent, 'Key refused · HTTP 401');
+  assert.deepEqual(p.logs, [['warn', 'notice: Key refused · HTTP {status} (request-rejected 401)']]);
   assert.ok(p.$('ai-key').classList.contains('bad'));
   assert.deepEqual([p.card('OpenAI').children[2].className, p.card('OpenAI').children[2].textContent], ['st bad', 'Key refused']);
   const dot = p.walk(p.$('ai-pick-model')).find((x) => x.className === 'dot');

@@ -3292,6 +3292,7 @@
   "{n} s": "{n} s",
   "{n} ms": "{n} ms",
   "Key refused": "Sleutel geweigerd",
+  "Key refused · HTTP {status}": "Sleutel geweigerd · HTTP {status}",
   "Agents": "Agents",
   "Agent access": "Toegang voor agents",
   "Apps": "Apps",

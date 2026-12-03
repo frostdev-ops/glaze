@@ -355,7 +355,7 @@ var GZ_AIEDIT = globalThis.GZ_AIEDIT || (() => {
       base.setAttribute('aria-label', t('Address'));
       return [grid, foot];
     };
-    const refusedText = (r) => (r.reason === 'request-rejected' && [401, 403].includes(r.status) ? `${t('Key refused')} · HTTP ${r.status}` : reason(r.reason || r.error, t));
+    const refusedText = (r) => (r.reason === 'request-rejected' && [401, 403].includes(r.status) ? t('Key refused · HTTP {status}', { status: String(r.status) }) : reason(r.reason || r.error, t));
     // Connect: the key kept for the provider, its host asked for from the click, then checked (Test).
     const connect = (e, id, input, from) => {
       if (!e?.isTrusted || busy) return;
