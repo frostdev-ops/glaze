@@ -285,6 +285,11 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
       const memo = ultra ? null : new Map(); // Canvas days the shared copy doesn't cover; Ultra shares page.planned's memo.
       const title = make('h4', { className: 'gz-w-day' });
       const list = make('ul', { className: 'gz-w-agenda' });
+      const failed = () => {
+        const message = t("Couldn't load this day. Try again in a moment.");
+        list.replaceChildren(make('li', { className: 'gz-w-faint', textContent: message }));
+        globalThis.GZ_I18N?.notice?.(message);
+      };
       const today = () => L.dayOf(Date.now(), me.tz);
       const go = (d) => { day = d; paint(); };
       const back = button('‹', () => go(day - 1), { className: 'gz-w-icon' });
@@ -317,8 +322,8 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
         let rows;
         try { rows = W.agenda(L, { items: await items(day), data, day, tz: me.tz, extra: classRows(day), o: todo, sync: !ultra && !!todo.sync }); } catch { rows = null; }
         if (n !== asked || !alive || !shown(body)) return;
-        list.replaceChildren(...(rows === null ? [make('li', { className: 'gz-w-faint', textContent: t("Couldn't load this day. Try again in a moment.") })]
-          : rows.length ? rows.map((r) => {
+        if (rows === null) return failed();
+        list.replaceChildren(...(rows.length ? rows.map((r) => {
             const clock = new Intl.DateTimeFormat(lang(), { timeZone: me.tz, hour: 'numeric', minute: '2-digit' });
             const when = r.kind === 'session' ? t('Focus · {min} min', { min: r.min }) : r.kind === 'plan' ? t('Planned') : r.at === null ? t('All day')
               : r.kind === 'class' ? clock.formatRange(r.at, r.end) : clock.format(r.at);
@@ -341,6 +346,12 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
       };
       const schedule = button(t('Class schedule'), () => ctx.need('planner/page/classes.js', () => globalThis.GZ_CLASSES_UI).then(() => GZ_CLASSES_UI.open()).catch(() => {}), { className: 'gz-w-small gz-w-classes' });
       body.append(make('div', { className: 'gz-w-row' }, back, title, next, home), list, schedule);
+      let loadFailed = false;
+      const wake = () => {
+        if (!alive || !shown(body)) return;
+        if (loadFailed) { loadFailed = false; failed(); }
+        else if (L && day !== null) paint();
+      };
       Promise.all([ctx.need('planner/todo.js', () => globalThis.GZ_TODO), who()]).then(async () => {
         if (!alive) return;
         L = globalThis.GZ_TODO;
@@ -355,8 +366,8 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
         day = today();
         try { chrome.storage.onChanged.addListener(onStore); } catch { /* reloaded */ }
         paint();
-      }, () => list.replaceChildren(make('li', { className: 'gz-w-faint', textContent: t("Couldn't load this day. Try again in a moment.") })));
-      return { wake: () => { if (L && day !== null) paint(); }, stop: () => { alive = false; try { chrome.storage.onChanged.removeListener(onStore); } catch { /* reloaded */ } } };
+      }, () => { loadFailed = true; wake(); });
+      return { wake, stop: () => { alive = false; try { chrome.storage.onChanged.removeListener(onStore); } catch { /* reloaded */ } } };
     },
 
     timer(body) {

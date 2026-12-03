@@ -1120,3 +1120,38 @@ test('when what opened the tour is gone, the tour hands focus to the Dashboard b
   assert.doesNotThrow(() => press(bubble(), 'End tour'));
   assert.equal(bubble(), null);
 });
+
+test('the agenda reports the day read that is still displayed', async () => {
+  const reads = [], notices = [], p = page({ capi: () => new Promise((resolve, reject) => reads.push({ resolve, reject })) });
+  p.c.GZ_I18N.notice = (text) => notices.push(text);
+  const { body, tile } = await loadAgenda(p);
+  find(body, (e) => e.attrs?.['aria-label'] === 'Next day').fire('click');
+  reads[0].reject(new Error('old day'));
+  await settle();
+  assert.deepEqual(notices, []);
+  reads[1].reject(new Error('current day'));
+  await settle();
+  const message = "Couldn't load this day. Try again in a moment.";
+  assert.match(agendaText(body), /Couldn't load this day/);
+  assert.deepEqual(notices, [message]);
+  tile.stop();
+});
+
+test('the agenda reports a loader failure when its tile is shown and stays quiet after removal', async () => {
+  for (const removed of [false, true]) {
+    let reject;
+    const p = page(), notices = [], body = new E();
+    p.c.GZ_I18N.notice = (text) => notices.push(text);
+    p.c.GZ_CTX.need = () => new Promise((_, no) => { reject = no; });
+    const tile = p.ui.probe.WIDGETS.agenda(body);
+    p.c.document.visibilityState = 'hidden';
+    if (removed) tile.stop();
+    reject(new Error('load'));
+    await settle();
+    assert.deepEqual(notices, []);
+    p.c.document.visibilityState = 'visible';
+    tile.wake(); tile.wake();
+    assert.deepEqual(notices, removed ? [] : ["Couldn't load this day. Try again in a moment."]);
+    if (!removed) assert.match(agendaText(body), /Couldn't load this day/);
+  }
+});
