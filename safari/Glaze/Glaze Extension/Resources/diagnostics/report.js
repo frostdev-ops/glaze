@@ -448,6 +448,8 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       for (const e of rec.entries) {
         if (!isObj(e) || !Number.isFinite(e.t) || !Number.isFinite(new Date(e.t).getTime())) continue;
         const base = c.runtime.getURL(''), message = local(e.m, base, 2000);
+        // Older Writer clients tagged these successful operations as failures.
+        if (message === 'notice: Reading…' || message === 'notice: The picture was made smaller to fit the paper.') continue;
         const notice = message.startsWith('notice: '), stack = !notice && local(e.s, base, 4000);
         const context = contexts.has(e.c) ? e.c : contexts.has(ctx) ? ctx : 'other';
         out.push({ t: e.t, l: ['error', 'warn', 'info'].includes(e.l) ? e.l : 'info', c: context, m: notice ? storedNotice(message) : message,

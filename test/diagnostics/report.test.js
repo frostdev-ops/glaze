@@ -211,3 +211,11 @@ test('state: the page\'s features (top frame, then framed pages that have any) a
     assert.deepEqual(r.report.sections.background.state, { drive: { syncing: false } });
   } finally { delete globalThis.GZ_DIAG; }
 });
+
+test('older Writer progress and successful resize notices do not appear in a report', async () => {
+  const messages = ['Reading…', 'The picture was made smaller to fit the paper.', 'That picture could not be read.'];
+  const entries = messages.map((text, i) => ({ t: i + 1, l: 'warn', c: 'writer', m: 'notice: ' + text }));
+  const { chrome } = fakeChrome({ local: { 'diag:p:aaaaaaaaaaaa': { v: 1, ctx: 'writer', entries } } });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+  assert.deepEqual(report.sections.logs.map(e => e.m), ['notice: That picture could not be read.']);
+});
