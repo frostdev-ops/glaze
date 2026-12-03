@@ -1573,10 +1573,12 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
   };
   // To Do's scope here: the account's choice, else the settings' (navigation/sidebar.js shown).
   const scope = () => (rec && S ? S.shown(rec, cfg()).todoScope : 'follow');
+  // Mod widget IDs are chosen by their authors. Only bundled widget kinds belong in a report.
+  const diagnosticWidget = (id) => id === 'ask' || globalThis.GZ_WIDGETS?.TILES.includes(id) ? id : 'custom';
   globalThis.GZ_DIAG?.state('sidebar', () => ({ on, enabled: enabled(), active, failed, ...(failed && { why: failedWhy }), asleep, mode, drawer, forced, family,
     course: !!course, account: !key ? 'none' : S?.parse(key)?.uid && S.parse(key).uid === confirmedAccount ? 'confirmed' : 'unconfirmed', host: host ? (host.own ? 'glaze' : 'native') : null,
     drawn: drawnCount, flying, lost, absorbed: absorbed.length, record: rec ? { mig: !!rec.mig, open: rec.open !== false, width: Number.isFinite(rec.width) ? rec.width : null,
-      dock: (Array.isArray(rec.dock) ? rec.dock : []).slice(0, 40).map((x) => ({ id: String(x?.id).split(':')[0].slice(0, 40), ...(x?.gone && { gone: true }), ...(x?.fold && { fold: true }) })) } : null }));
+      dock: (Array.isArray(rec.dock) ? rec.dock : []).slice(0, 40).map((x) => ({ id: diagnosticWidget(x?.id), ...(x?.gone && { gone: true }), ...(x?.fold && { fold: true }) })) } : null }));
   return { enabled, scope, sync, ready, cover, asleep: () => asleep, active: () => active, failed: () => failed, rec: () => rec, op, host: hostOf, context, on: on_, say, status, drawn, menu, add: () => { if (mode === 'none' || (mode === 'drawer' && !drawer)) { forced = mode === 'none'; openDrawer(document.activeElement); } openAdd(true); } };
 })();
 

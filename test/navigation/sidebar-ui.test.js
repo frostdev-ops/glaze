@@ -1131,3 +1131,12 @@ test('sidebar startup reports a fixed reason when its loader rejects with privat
   assert.ok(!JSON.stringify([snapshot, p.diag.logs]).includes(privateText));
   assert.ok([...p.timers.values()].some(({ ms }) => ms === 60000));
 });
+
+test('sidebar diagnostics keep built-in dock kinds and group custom widget IDs', async () => {
+  const dock = [{ id: 'ask' }, { id: 'adastudent', fold: true }, { id: 'privatetoken', gone: true }];
+  const p = page({ stored: record({ dock }) });
+  await p.pass();
+  const snapshot = JSON.parse(JSON.stringify(p.diag.states.sidebar()));
+  assert.deepEqual(snapshot.record.dock, [{ id: 'ask' }, { id: 'custom', fold: true }, { id: 'custom', gone: true }]);
+  assert.deepEqual(p.side.rec().dock, dock);
+});
