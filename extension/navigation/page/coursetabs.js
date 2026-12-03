@@ -2171,6 +2171,10 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     };
     const watchWriter = (frame) => {
       if (!frame.matches('[data-gz-writer-frame]')) return false;
+      try {
+        const src = new URL(frame.src, location.href), writer = new URL(chrome.runtime.getURL('writer.html'));
+        if (src.protocol !== writer.protocol || src.host.toLowerCase() !== writer.host.toLowerCase() || src.pathname !== writer.pathname) return false;
+      } catch { return false; }
       const root = (frame.closest('dialog.gz-writer-window') || frame).nextElementSibling;
       if (root?.matches('[data-gz-writer]')) {
         const ed = root.querySelector('.ql-editor') || root.querySelector('iframe')?.contentDocument?.body || root.querySelector('textarea');
@@ -2192,7 +2196,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
         let inner = null; try { inner = a.contentDocument; } catch { /* another site */ }
         if (watchWriter(a)) return;
         if (inner) { watchDoc(inner); d = inner; continue; }
-        let own = false; try { own = a.src.startsWith(chrome.runtime.getURL('')); } catch { /* reloaded */ }
+        let own = false; try { own = a.src.toLowerCase().startsWith(chrome.runtime.getURL('').toLowerCase()); } catch { /* reloaded */ }
         return !own && !PLAYER.test(a.src) ? a : null;
       }
     };

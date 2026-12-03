@@ -438,3 +438,9 @@ test('a tool navigation before the deferred blur read releases the previous docu
   p.clock.tick(1);
   assert.deepEqual(ask(), []);
 });
+
+test('a site iframe with a Writer marker still protects its own tool document', () => {
+  const { p, ask } = inFrame();
+  p.doc.activeElement = frameEl(p, 'https://tool.school.test/writer.html', { matches: () => true });
+  assert.deepEqual(ask(), [{ kind: 'embed', n: 1 }]);
+});
