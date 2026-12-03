@@ -4873,7 +4873,7 @@ const diagStarted = Date.now();
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:diag-report') return;
   settingsFramesLoaded.then(async () => {
-    if (!fromEditor(s) || !trustedFrame(s, 'settings')) return { ok: false, error: 'sender' };
+    if (!fromEditor(s) || !extensionOrigin(s) || !Number.isInteger(s.tab?.id) || !trustedFrame(s, 'settings')) return { ok: false, error: 'sender' };
     if (typeof GZ_DIAG_REPORT === 'undefined') importScripts('../diagnostics/redact.js', '../diagnostics/report.js');
     return GZ_DIAG_REPORT.answer(m, s, { chrome, siteOf: (tab) => seenSite({ id: chrome.runtime.id, tab, frameId: 0, url: tab.url }),
       started: diagStarted, kind: EVENT_PAGE ? 'event-page' : 'worker' });

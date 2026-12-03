@@ -500,3 +500,12 @@ test('event page: the Allow tab closed, sent elsewhere or reloaded without an an
   assert.deepEqual(await r, { ok: true });
   assert.equal(w.listening(), 0);
 });
+
+
+test('diagnostic messages require an extension-origin Settings document and its tab', async () => {
+  const w = worker();
+  for (const patch of [{ origin: 'null' }, { tab: undefined }]) {
+    const sender = { ...settingsFrame(), frameId: 0, ...patch };
+    assert.deepEqual(await w.send({ type: 'glaze:diag-report', op: 'context' }, sender), { ok: false, error: 'sender' });
+  }
+});
