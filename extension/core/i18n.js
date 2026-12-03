@@ -121,10 +121,12 @@ var GZ_I18N = (() => {
   };
   // A message shown about something Glaze couldn't do, for a diagnostic report (diagnostics/capture.js).
   const notice = (text, why) => {
-    if (typeof text !== 'string' || !text || !globalThis.GZ_DIAG) return;
-    const key = said.get(text) ?? text;
-    const template = knownKey(key) ? key : `[text, ${text.length} chars]`;
-    globalThis.GZ_DIAG.log('warn', `notice: ${template}${noticeReason(why)}`);
+    try {
+      if (typeof text !== 'string' || !text || typeof globalThis.GZ_DIAG?.log !== 'function') return;
+      const key = said.get(text) ?? text;
+      const template = knownKey(key) ? key : `[text, ${text.length} chars]`;
+      globalThis.GZ_DIAG.log('warn', `notice: ${template}${noticeReason(why)}`);
+    } catch { /* A disposed extension context must still display its message. */ }
   };
 
   // The browser's own language, for the editor and the popup.

@@ -126,3 +126,17 @@ test('no notice call sets anything in its arguments', () => {
   }
   assert.deepEqual(bad, []);
 });
+
+test('a failure still reaches the student when the extension context or diagnostic sink is unavailable', () => {
+  for (const dependencies of [
+    { GZ_DIAG: {}, chrome: {} },
+    { GZ_DIAG: { log() { throw Error('sink unavailable'); } }, chrome: {} },
+    { GZ_DIAG: { log() {} }, chrome: { i18n: { getMessage() { throw Error('Extension context invalidated'); } } } },
+    { GZ_DIAG: undefined },
+  ]) {
+    const note = el();
+    run('settings/page/consent.js', 'const say = (text) =>',
+      `say(t('Click this button directly to continue.'));`, { note, ...dependencies });
+    assert.equal(note.textContent, 'Click this button directly to continue.');
+  }
+});
