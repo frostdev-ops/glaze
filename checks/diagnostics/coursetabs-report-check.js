@@ -117,7 +117,11 @@ const states = (r) => r.sections.page?.state?.coursetabs;
     };
     const OWNER = ['a filter picked', 'a box ticked', 'a search typed', 'a form sent'];
     const owner = await open4(async (f, i) => {
-      if (i === 0) await f.locator('#probe-filter option[value="w1"]').click();
+      if (i === 0) {
+        const select = f.locator('#probe-filter');
+        await select.press('ArrowDown');
+        ok(await select.inputValue() === 'w1', 'the student changed the filter');
+      }
       else if (i === 1) await f.locator('#probe-tick').click();
       else if (i === 2) { await f.locator('#probe-search').click(); await page.keyboard.type('week 3'); }
       else { await f.locator('#probe-name').click(); await page.keyboard.type('Draft title'); await Promise.all([
@@ -141,7 +145,9 @@ const states = (r) => r.sections.page?.state?.coursetabs;
     ok(!owner.refused || notices(a).length > 0, 'a refusal shown is a refusal logged');
     if (!owner.refused) {
       ok(notices(a).length === 0, 'no refusal in the report\'s log');
-      ok((st?.frames || []).every((f) => f.dirty === false), 'no frame counts as unsaved work');
+      const live = (st?.frames || []).filter((f) => f.role === 'live');
+      ok(live.length === 4 && cids.slice(2).every((cid) => live.some((f) => f.cid === cid && f.dirty === false)),
+        'the four expected clean frames remain, including the fifth course that opened');
       // The least recently shown (the filter's) gave way; the others' edits stay, as kinds.
       const kinds = (cid) => (st?.frames || []).find((f) => f.cid === cid)?.edits?.map((w) => w.kind) || [];
       ok(!kinds(cids[1]).length && kinds(cids[2]).includes('checkbox') && kinds(cids[3]).includes('search') && kinds(cids[4]).includes('form'),
@@ -156,7 +162,7 @@ const states = (r) => r.sections.page?.state?.coursetabs;
     ok(typed.refused && typed.on !== `gz-ctab:${cids[5]}`, 'with unsent text in four tabs a fifth course is refused');
     const tb = states(b);
     const hold = (tb?.frames || []).filter((f) => f.role === 'live' && f.dirty === true);
-    ok(hold.length === 4 && hold.every((f) => (f.held || []).some((h) => h.kind === 'textarea')), `the report names the four frames holding text (${JSON.stringify(hold.map((f) => [f.cid, f.held || f.why]))})`);
+    ok(hold.length === 4 && cids.slice(1, 5).every((cid) => hold.some((f) => f.cid === cid && f.held?.some((h) => h.kind === 'textarea'))), `the report names the four frames holding text (${JSON.stringify(hold.map((f) => [f.cid, f.held || f.why]))})`);
     ok(notices(b, since).some((e) => /\(room: 4 of LIVE 4 frames/.test(e.m) && cids.slice(1, 5).every((cid) => e.m.includes(cid))), 'the logged refusal lists the frames holding work');
     const text = JSON.stringify([a, b]);
     ok(!/My answer|Draft title|week 3|Synthetic course/.test(text), 'neither report holds the typed text or a course name');
