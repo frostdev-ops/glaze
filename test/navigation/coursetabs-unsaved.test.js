@@ -314,3 +314,19 @@ test('an embedded editor tracks the first key after load, before any deferred fo
   events.get('input')?.({ isTrusted: true, target: area });
   assert.deepEqual(ask(), [{ kind: 'textarea', n: 1 }]);
 });
+
+test('moving straight into a second tool protects it even without a second outer blur', () => {
+  const { p, ask } = inFrame();
+  const first = frameEl(p, 'https://tool.school.test/one');
+  const second = frameEl(p, 'https://tool.school.test/two');
+  p.doc.activeElement = first;
+  p.fire({ type: 'blur' }); p.clock.tick(1);
+  p.doc.activeElement = second;
+  assert.deepEqual(ask(), [{ kind: 'embed', n: 2 }]);
+  first.load(); second.load();
+  assert.deepEqual(ask(), [], 'a still-focused tool has left the document that held work');
+  p.doc.activeElement = null;
+  ask();
+  p.doc.activeElement = second;
+  assert.deepEqual(ask(), [{ kind: 'embed', n: 1 }]);
+});

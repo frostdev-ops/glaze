@@ -2140,12 +2140,11 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     }
     return true;
   };
-  // Where the focus is, or went when a document here lost it (blur): into an embedded document (watched too), Writer, or
-  // a tool. Focus going from one embed straight into another blurs no document here: asked too, the focus as it is now
-  // counts for documents and Writer, a tool only from a blur (one that navigated since stays let go of).
-  const went = (blur) => {
+  // Focus can move between sibling embeds without blurring the outer window again.
+  let focusedTool;
+  const activeTool = () => {
     let d = document;
-    for (let i = 0; i < 5; i++) {
+    for (;;) {
       let a = d.activeElement;
       while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
       if (a?.localName !== 'iframe') return;
@@ -2160,9 +2159,16 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       }
       if (inner) { watchDoc(inner); d = inner; continue; }
       let own = false; try { own = a.src.startsWith(chrome.runtime.getURL('')); } catch { /* reloaded */ }
-      if (blur && !own && !PLAYER.test(a.src) && !into.has(a)) { into.add(a); a.addEventListener('load', () => into.delete(a), { once: true }); }
-      return;
+      return !own && !PLAYER.test(a.src) ? a : null;
     }
+  };
+  const went = () => {
+    const a = activeTool();
+    if (a && a !== focusedTool && !into.has(a)) {
+      into.add(a);
+      a.addEventListener('load', () => into.delete(a), { once: true });
+    }
+    focusedTool = a;
   };
   const watchDoc = (d) => {
     if (!d || watched.has(d)) return;
@@ -2179,10 +2185,13 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     // No beforeinput first (an older engine): what the page wrote in it.
     d.addEventListener('input', (e) => { const f = e.isTrusted && fieldOf(e); if (f && !typed.has(f)) typed.set(f, f.isContentEditable ? '' : f.defaultValue ?? ''); }, true);
     d.addEventListener('submit', (e) => { if (e.isTrusted) for (const f of typed.keys()) if (f.form === e.target || e.target.contains?.(f)) typed.set(f, textOf(f)); }, true);
-    d.defaultView?.addEventListener('blur', () => setTimeout(() => went(true)), true);
+    d.defaultView?.addEventListener('blur', () => {
+      focusedTool = null;
+      setTimeout(went);
+    });
   };
   const work = () => {
-    went(false);
+    went();
     const n = new Map(), out = [];
     for (const [f, was] of typed) {
       if (!alive(f)) { typed.delete(f); continue; }
