@@ -355,8 +355,12 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   let sayTimer = 0;
   // With the tabs in Glaze's bar alone, or the strip hidden in a short window, it goes over the page instead (aside). A frame
   // on screen says it in its own document.
-  const say = (msg) => {
+  const say = (msg, rule, values) => {
     if (!note) return;
+    if (rule) {
+      diag('warn', `notice: ${msg} (${rule})`);
+      msg = t(msg, values);
+    }
     // A loading frame may still be blank or not have its listener. Only a ready frame owns the word.
     if (!framed && showing && frames.get(showing)?.ready) {
       note.textContent = ''; aside.textContent = '';
@@ -378,7 +382,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     const r = L.open(tabs, { cid, at: Date.now(), ...(name && { name: name.slice(0, 200) }), ...(c?.code && { code: c.code }) }, framed ? L.MAX : P().cap,
       (id) => frames.get(id)?.dirty || (spare.get(id) || []).some((f) => f.dirty) || next.get(id)?.dirty);
     tabs = r.tabs;
-    if (r.full) say(t('Close or unpin a tab to open another course tab.'));
+    if (r.full) say('Close or unpin a tab to open another course tab.', 'visitTab');
     if (r.gone.length) {
       const g = r.gone[0];
       const c = ctx.courseList()[g.cid] || {};
@@ -882,7 +886,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       // A frame not on screen shows once its new page is drawn: never first the page it had.
       if (awaitDrawn(cid, r)) { x.path = url; x.top = 0; save(); return; }
     }
-    else if (f?.dirty) say(t('{name} has unsaved work, so it stays where it was.', { name: labelFor(cid, x.name || t('Course'), x.code) }));
+    else if (f?.dirty) say('{name} has unsaved work, so it stays where it was.', 'openAt', { name: labelFor(cid, x.name || t('Course'), x.code) });
     else if (f) { stamp(cid, url); if (!load(cid, f, url)) return; }
     else {
       hostIn();
@@ -904,7 +908,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       return reveal(PAGE);
     }
     if (ctx.site === 'canvas' && f?.ready && !f.away) { const r = turnTo(PAGE, url); if (r === false || awaitDrawn(PAGE, r)) return; }
-    else if (f?.dirty) say(t('This page has unsaved work, so it stays where it was.'));
+    else if (f?.dirty) say('This page has unsaved work, so it stays where it was.', 'openPage');
     else if (f) { stamp(PAGE, url); if (!load(PAGE, f, url)) return; }
     else {
       hostIn();
@@ -1017,7 +1021,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       if (!d) {
         if (!g.loaded && late < 8000) { g.tick = setTimeout(step, 30); return; }
         const go = g.go; dropNext(cid);
-        if (go) { if (g.key ? entry() === g.key : turnHere() === g.turn) restamp(cid, pathOf(frames.get(cid))); say(t("That page can't open inside a course tab, so the course is back. Open its link with Ctrl or Cmd to see it in a new tab.")); }
+        if (go) { if (g.key ? entry() === g.key : turnHere() === g.turn) restamp(cid, pathOf(frames.get(cid))); say("That page can't open inside a course tab, so the course is back. Open its link with Ctrl or Cmd to see it in a new tab.", 'redirect'); }
         return;
       }
       if (pathOf(g) && d.readyState !== 'loading' && canvasContent(d) && !d.documentElement.matches('[data-gz-placing]')
@@ -1320,7 +1324,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       // it goes.
       if (cid === PAGE || f.bounced) drop(cid);
       else { f.bounced = true; el.src = location.origin + (x ? L.target(x, false) : f.url); }
-      if (active) say(t("That page can't open inside a course tab, so the course is back. Open its link with Ctrl or Cmd to see it in a new tab."));
+      if (active) say("That page can't open inside a course tab, so the course is back. Open its link with Ctrl or Cmd to see it in a new tab.", 'redirect');
     });
   };
   const frameEl = (cid, url, title) => {
@@ -2484,7 +2488,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       tabs = L.order(tabs);
       if (kept.length) {
         const x = kept[0], c = ctx.courseList()[x.cid] || {};
-        say(t('{name} has unsaved work, so its tab stays open.', { name: labelFor(x.cid, c.name || x.name || c.code || x.code || t('Course'), c.code || x.code) }));
+        say('{name} has unsaved work, so its tab stays open.', 'remoteClose', { name: labelFor(x.cid, c.name || x.name || c.code || x.code || t('Course'), c.code || x.code) });
         save();
       }
       if (ctx.site === 'canvas' && closedCourse && !showing && !waiting && !tabs.length) { route('/courses'); return; }
@@ -2644,7 +2648,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       else {
         // Said once it shows, in the frame: this page's strip is under it then.
         const x = tabs.find((y) => y.cid === cid);
-        show(cid).then(() => { if (showing === cid) say(t('{name} has unsaved work, so it stays where it was.', { name: labelFor(cid, x?.name || t('Course'), x?.code) })); });
+        show(cid).then(() => { if (showing === cid) say('{name} has unsaved work, so it stays where it was.', 'nativeRoute', { name: labelFor(cid, x?.name || t('Course'), x?.code) }); });
       }
     }
     if (cid && !preview && loaded && !showing) {

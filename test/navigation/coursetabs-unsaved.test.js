@@ -404,3 +404,11 @@ test('an unsent file selection keeps its frame without disclosing the filename',
   p.fire({ type: 'submit', isTrusted: true, target: form });
   assert.deepEqual(ask(), []);
 });
+
+test('refusing an explicit destination in a dirty course logs the rule without its course label', async () => {
+  const a = around(() => [{ kind: 'textarea', n: 1 }]);
+  a.g.c.URL = URL;
+  await fill(a);
+  assert.ok(a.g.api.bar.open('/ultra/courses/_5_1/grades', { native: true }));
+  assert.ok(a.logs.some(([level, msg]) => level === 'warn' && msg === 'notice: {name} has unsaved work, so it stays where it was. (openAt)'));
+});

@@ -21,7 +21,7 @@ const stored = () => {
     key: () => 'ctabs:https://bb.test:_42_1', frames, items: new Map(), spare: new Map(), next: new Map(), PAGE: 'page', requestAnimationFrame() {}, nudge() {}, closedCourse: '', showing: '_7_1', waiting: '',
     tabs: [{ cid: '_1_1', at: 1 }, { cid: '_6_1', at: 2 }, { cid: '_7_1', name: 'Biology', code: 'BIO101', pin: false, at: 3, path: '/ultra/courses/_7_1/grades', top: 40 }, { cid: '_8_1', at: 4 }],
     drawerFrom: null, drawerOff() {}, showTurn: 0, wait() {}, show: (x) => { c.showing = x; }, dropNext() {}, readPrefs: () => Promise.resolve(), pass() {}, route() {},
-    save: () => saves++, say: (m) => notes.push(m), t: fill, labelFor: (cid, name) => name, Date, JSON,
+    save: () => saves++, say: (m, _, vars) => notes.push(fill(m, vars)), t: fill, labelFor: (cid, name) => name, Date, JSON,
   });
   vm.runInContext(part('  const drop = ', '  const dropNext = ') + part('  const onStore = ', '  // Where the page frame is') + '\nthis.onStore = onStore;', c);
   const list = [{ cid: '_1_1', path: '/ultra/courses/_1_1/outline' }, { cid: '_8_1', path: '/ultra/courses/_8_1/outline' }, { cid: '_9_1', path: '/ultra/courses/_9_1/outline' }];
@@ -80,7 +80,7 @@ const passing = (dirty) => {
   const c = vm.createContext({ on: true, framed: '', preview: false, ctx: { site: 'ultra' }, PAGE: 'page', requestAnimationFrame() {}, nudge() {}, location, showing: '', shownFrom: '', waiting: '',
     frames: new Map([['_7_1', { dirty, ready: true }]]), spare: new Map(), next: new Map(), tabs: [{ cid: '_7_1', name: 'Biology', code: 'BIO101' }],
     loaded: true, last: '_7_1', lastPath: '', restored: true, here: () => '_7_1', observeView() {}, notePlace() {}, flag() {}, place() {}, draw() {}, lay() {}, later() {}, moved() {},
-    visitTab: () => calls.push(['tab']), drop: (cid) => calls.push(['drop', cid]), say: (m) => calls.push(['say', m]), t: fill, labelFor: (cid, name) => name,
+    visitTab: () => calls.push(['tab']), drop: (cid) => calls.push(['drop', cid]), say: (m, _, vars) => calls.push(['say', fill(m, vars)]), t: fill, labelFor: (cid, name) => name,
     show: async (cid) => { calls.push(['show', cid]); c.showing = cid; c.shownFrom = location.pathname + location.search; },
   });
   const pass = vm.runInContext(part('  const pass = ', '  const sync = ') + '\npass;', c);
