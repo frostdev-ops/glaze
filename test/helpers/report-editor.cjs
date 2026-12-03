@@ -14,6 +14,7 @@ const element = () => ({
 const editor = async ({ request, collect = false, firefox = true, ownTabAt = null, fetch, storage, locks = { request: (_, fn) => fn() }, message } = {}) => {
   const nodes = new Map();
   const get = (id) => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); };
+  get('report-link').href = 'https://github.com/frostdev-ops/glaze/issues/new';
   const document = { getElementById: get, createElement: element, createTextNode: (textContent) => ({ textContent }) };
   const chrome = {
     runtime: { sendMessage: async (m) => {

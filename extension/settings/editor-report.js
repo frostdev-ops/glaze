@@ -109,6 +109,8 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     const status = $('report-status'), dialog = $('report-dialog'), body = $('report-body'), error = $('report-error'), send = $('report-send');
     const list = $('report-sent'), link = $('report-link');
     if (!form || !dialog) return;
+    const baseIssue = link.href;
+    const unsaved = new Map(), removed = new Set();
     const firefox = location.protocol === 'moz-extension:';
     let ctx = null, report = null, busy = false;
     const say = (text) => { status.textContent = text; };
@@ -192,13 +194,15 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
         error.textContent = t('Sending…');
         const r = await submit(reviewed, { fetch: (u, i) => fetch(u, i) });
         if (!r.ok) { error.textContent = r.network ? t('Couldn’t reach frostdev.io.') : r.error; return; }
-        await changeSent((entries) => record(entries, { ref: r.ref, token: r.token, sent: Date.now() }));
+        const receipt = { ref: r.ref, token: r.token, sent: Date.now() };
+        try { await changeSent((entries) => record(entries, receipt)); }
+        catch { unsaved.set(r.ref, receipt); }
         dialog.close();
         report = null; summary.value = ''; tick.checked = false;
         $('report-ref').textContent = r.ref;
         $('report-ref-row').hidden = false;
         link.href = issue(link.href, r.ref);
-        say(t('Sent.'));
+        say(t(unsaved.has(r.ref) ? 'Sent. Keep this tab open to delete the report.' : 'Sent.'));
         draw();
       } finally { busy = false; send.disabled = false; }
     });
@@ -211,7 +215,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     const day = (ms) => when(ms);
     const draw = async () => {
       const { [SENT]: raw } = await chrome.storage.local.get(SENT).catch(() => ({}));
-      const sent = sentList(raw);
+      const sent = [...unsaved.values(), ...sentList(raw).filter((x) => !unsaved.has(x.ref) && !removed.has(x.ref))];
       $('report-sent-title').hidden = !sent.length;
       list.replaceChildren(...sent.map((x) => {
         const li = document.createElement('li');
@@ -225,8 +229,14 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
           try {
             const r = await remove(x.ref, x.token, { fetch: (u, i) => fetch(u, i) });
             if (!r.ok) { say(r.network ? t('Couldn’t reach frostdev.io.') : r.error); return; }
-            await changeSent((entries) => entries.filter((y) => y.ref !== x.ref));
-            if ($('report-ref').textContent === x.ref) $('report-ref-row').hidden = true;
+            unsaved.delete(x.ref);
+            try { await changeSent((entries) => entries.filter((y) => y.ref !== x.ref)); }
+            catch { removed.add(x.ref); }
+            if ($('report-ref').textContent === x.ref) {
+              $('report-ref-row').hidden = true;
+              $('report-ref').textContent = '';
+              link.href = baseIssue;
+            }
             say(t('Deleted.'));
             draw();
           } finally { del.disabled = false; }

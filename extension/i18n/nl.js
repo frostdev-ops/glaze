@@ -3208,6 +3208,7 @@
   "Firefox didn’t allow sending it.": "Firefox stond versturen niet toe.",
   "Sending…": "Versturen…",
   "Couldn’t reach frostdev.io.": "frostdev.io was niet bereikbaar.",
+  "Sent. Keep this tab open to delete the report.": "Verstuurd. Houd dit tabblad open om het rapport te kunnen verwijderen.",
   "Sent.": "Verstuurd.",
   "Site navigation colors": "Kleuren van de sitenavigatie",
   "Glaze stops syncing on this device.": "Glaze stopt met synchroniseren op dit apparaat.",

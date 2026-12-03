@@ -99,3 +99,22 @@ test('two Settings tabs retain both deletion receipts when sends finish together
   await Promise.all(tabs.map((get) => get('report-send').fire('click')));
   assert.deepEqual(local.data[E.SENT].map((r) => r.ref).sort(), refs);
 });
+
+
+test('a storage failure after submission leaves the report deletable without sending it again', async () => {
+  const { editor } = require('../helpers/report-editor.cjs');
+  const requests = [];
+  const saved = await editor({ firefox: false, fetch: async (url, init) => {
+    requests.push([url, JSON.parse(init.body)]);
+    return { status: url.endsWith('/submit') ? 201 : 200, json: async () => ({ ok: true, ref: REF, token: TOKEN }) };
+  }, storage: { local: { get: async () => ({}), set: async () => { throw new Error('quota'); } } } });
+  await saved('report-send').fire('click');
+  await saved('report-send').fire('click');
+  await new Promise(setImmediate);
+  assert.equal(requests.length, 1);
+  assert.equal(saved('report-ref').textContent, REF);
+  const button = saved('report-sent').children[0].children[1];
+  await button.fire('click');
+  assert.deepEqual(requests[1][1], { ref: REF, token: TOKEN });
+  assert.equal(saved('report-link').href.includes(REF), false);
+});
