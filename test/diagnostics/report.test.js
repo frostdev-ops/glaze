@@ -247,3 +247,10 @@ test('a frame result cannot attach a layout when the named site has no layout co
   assert.equal(report.sections.page.outline, undefined);
   assert.equal(report.sections.page.outlineNodes, undefined);
 });
+
+
+test('Settings without a window cannot silently choose a school tab from another window', async () => {
+  const { chrome } = fakeChrome({ tabs: [{ id: 6, windowId: 2, url: SCHOOL + '/courses/1' }] });
+  const result = await REPORT.answer({ op: 'context' }, { ...own, tab: { id: 1 } }, { chrome, siteOf, navigator: nav });
+  assert.equal(result.page, null);
+});

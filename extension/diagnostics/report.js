@@ -368,7 +368,8 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   const contextTab = async (s, c, siteOf) => {
     const school = async (tab) => (tab && typeof tab.url === 'string' ? await safe(() => siteOf(tab)) : null);
     if (s.frameId > 0) return s.tab && (await school(s.tab)) ? s.tab : null;
-    const tabs = await safe(() => c.tabs.query(Number.isInteger(s.tab?.windowId) ? { windowId: s.tab.windowId } : {}), []) || [];
+    if (!Number.isInteger(s.tab?.windowId) || s.tab.windowId < 0) return null;
+    const tabs = await safe(() => c.tabs.query({ windowId: s.tab.windowId }), []) || [];
     const found = [];
     for (const t of tabs) if (t.id !== s.tab?.id && await school(t)) found.push(t);
     return found.find((t) => t.id === s.tab?.openerTabId)
