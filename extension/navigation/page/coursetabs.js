@@ -2131,7 +2131,10 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   const writers = new WeakSet(); // the site's editors under a Writer box
   const watched = new WeakSet();
   let frameWork = null;
-  const textOf = (el) => (el.isContentEditable ? el.textContent : el.value) ?? '';
+  const textOf = (el) => {
+    if (el.localName === 'input' && el.type === 'file') return el.files?.length ? 'selected' : '';
+    return (el.isContentEditable ? el.textContent : el.value) ?? '';
+  };
   const fieldOf = (e) => {
     const el = e.composedPath?.()[0] || e.target;
     if (!el || el.closest?.('#gz-cmd')) return null;
@@ -2210,6 +2213,13 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       before.delete(f);
       if (textOf(f) === was && !writers.has(f)) typed.delete(f);
       else typed.set(f, was);
+    }, true);
+    d.addEventListener('change', (e) => {
+      const f = e.composedPath?.()[0] || e.target;
+      if (!e.isTrusted || f?.localName !== 'input' || f.type !== 'file') return;
+      finishSubmit(f);
+      if (f.files?.length) typed.set(f, '');
+      else typed.delete(f);
     }, true);
     d.addEventListener('submit', (e) => {
       if (!e.isTrusted || (e.submitter?.getAttribute('formmethod') || e.target.method)?.toLowerCase() === 'dialog') return;

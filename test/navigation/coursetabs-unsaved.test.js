@@ -391,3 +391,16 @@ test('Writer work that has not reached the native Canvas editor still protects t
   assert.equal(writer.box().editor.value, 'Unsent');
   assert.deepEqual(ask(), [], 'the private write failure has cleared');
 });
+
+test('an unsent file selection keeps its frame without disclosing the filename', () => {
+  const { p, ask, field } = inFrame();
+  const form = {}, f = field('input', { type: 'file', form, name: 'attachment', files: [{ name: 'Private essay.pdf' }] });
+  p.fire({ type: 'change', isTrusted: true, target: f });
+  assert.deepEqual(ask(), [{ kind: 'input:file', n: 1 }]);
+  f.files = [];
+  assert.deepEqual(ask(), []);
+  f.files = [{ name: 'Replacement.pdf' }];
+  p.fire({ type: 'change', isTrusted: true, target: f });
+  p.fire({ type: 'submit', isTrusted: true, target: form });
+  assert.deepEqual(ask(), []);
+});
