@@ -12,8 +12,33 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
     'index.php view.php profile.php login logout.php').split(' '));
   const route = path => path.split('/').map((part, i, parts) =>
     !part || paths.has(part) && parts[i - 1] !== 'pages' ? part : ':id').join('/').slice(0, 300);
-  // quick: without getKeys, diag:bg alone rather than reading all of storage.
-  const keysOf = async (area, quick) => (typeof area.getKeys === 'function' ? area.getKeys() : quick ? [BG] : Object.keys(await area.get(null)));
+  // Browsers without storage.getKeys keep just the key names in extension-origin IndexedDB.
+  // Discover pre-index records once. Publish new names before local.set so a stopped worker cannot orphan a page.
+  const directory = async (value) => {
+    if (!globalThis.indexedDB) return;
+    const db = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('glaze-diagnostic-directory', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('index');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const tx = db.transaction('index', value ? 'readwrite' : 'readonly');
+        const store = tx.objectStore('index'), request = value ? store.put(value, 'keys') : store.get('keys');
+        tx.oncomplete = () => resolve(request.result);
+        tx.onabort = tx.onerror = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  };
+  const snapshot = async (area, discover) => {
+    let keys, indexed;
+    if (area.getKeys) keys = await area.getKeys();
+    else if (!discover) indexed = await directory().catch(() => undefined);
+    if (indexed) keys = [BG, 'diag:sent', ...indexed];
+    const all = keys ? await area.get(keys.filter(k => k.startsWith('diag:'))) : await area.get(null);
+    return { got: Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith('diag:'))), indexed };
+  };
   const bytes = (k, v) => new TextEncoder().encode(JSON.stringify({ [k]: v })).length;
   const newest = (rec) => Math.max(rec.started || 0, ...rec.entries.map((e) => e.t));
   let turn = Promise.resolve();
@@ -22,9 +47,8 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
   const session = () => globalThis.chrome?.storage?.session;
   const cutoff = async () => resetAt ??= (await session()?.get('diagResetAt'))?.diagResetAt || 0;
   // add: the background's entries not stored yet, oldest first.
-  const commit = (area, add = [], now = Date.now(), quick = false, page) => serial(async () => {
-    const mine = (await keysOf(area, quick)).filter((k) => k.startsWith('diag:'));
-    const got = mine.length ? await area.get(mine) : {};
+  const commit = (area, add = [], now = Date.now(), discover = false, page) => serial(async () => {
+    const { got, indexed } = await snapshot(area, discover), mine = Object.keys(got);
     const after = await cutoff();
     const fresh = (list) => (Array.isArray(list) ? list.filter((e) => e && e.t > after && e.t >= now - AGE) : []);
     const bg = fresh(got[BG]?.entries).map((e) => ({ ...e }));
@@ -66,16 +90,21 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
     }
     const drop = mine.filter(k => ours(k) && !kept.has(k));
     if (drop.length) await area.remove(drop);
+    if (!area.getKeys && globalThis.indexedDB) {
+      const next = [...mine.filter(k => !ours(k) && k !== 'diag:sent'), ...[...kept].filter(k => k !== BG)].sort();
+      if (JSON.stringify(next) !== JSON.stringify(indexed)) await directory(next);
+    }
     if (Object.keys(set).length) await area.set(set);
   });
   const reset = (area) => serial(async () => {
     const now = Date.now();
     await session()?.set({ diagResetAt: now });
     resetAt = now;
-    const drop = (await keysOf(area)).filter(ours);
+    const keys = Object.keys((await snapshot(area, true)).got), drop = keys.filter(ours);
     if (drop.length) await area.remove(drop);
+    if (!area.getKeys) await directory(keys.filter(k => !ours(k) && k !== 'diag:sent').sort());
   });
-  // The browser's starts and installs (where keys can be listed cheaply), and a page's first write.
+  // Share the writer's queue with worker startup, browser startup and installation.
   const watch = (C) => {
     C.runtime.onMessage?.addListener((m, sender, reply) => {
       if (m?.type !== 'glaze:diag-page') return;
@@ -102,9 +131,13 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
       return true;
     });
     let pruning;
-    const prune = () => pruning ||= commit(C.storage.local, [], Date.now(), true).catch(() => {}).finally(() => { pruning = null; });
+    const prune = () => pruning ||= commit(C.storage.local).catch(() => {}).finally(() => { pruning = null; });
     C.runtime.onStartup.addListener(prune);
     C.runtime.onInstalled.addListener(prune);
+    if (!C.storage.local.getKeys) C.storage.onChanged?.addListener((changes, area) => {
+      if (area === 'local' && Object.keys(changes).some(k => k.startsWith('diag:') && !ours(k) && k !== 'diag:sent' &&
+        changes[k].newValue !== undefined && changes[k].oldValue === undefined)) commit(C.storage.local, [], Date.now(), true).catch(() => {});
+    });
     prune();
   };
   const saveBackground = async (area, queue) => {

@@ -327,18 +327,13 @@ test('each Glaze page loads capture as its first script; the mod sandbox never d
   assert.ok(!read('pearson-math.html').includes('capture.js'));
 });
 
-test('without getKeys, the startup prune reads diag:bg alone, never all of storage', async () => {
-  const S = require('../../extension/diagnostics/store.js');
-  const now = Date.now(), local = { 'diag:bg': { v: 1, entries: [{ t: now - 8 * DAY, l: 'warn', c: 'background', m: 'old' }] }, big: 'x' }, reads = [];
-  const area = { get: async (k) => { reads.push(k); return Object.fromEntries([k].flat().filter((x) => x in local).map((x) => [x, local[x]])); },
-    set: async (o) => Object.assign(local, o), remove: async (k) => { for (const x of [k].flat()) delete local[x]; } };
-  const on = {};
-  const ev = (n) => ({ addListener: (f) => { on[n] = f; } });
-  S.watch({ runtime: { onStartup: ev('startup'), onInstalled: ev('installed') }, storage: { local: area, onChanged: ev('changed') } });
-  on.startup();
-  await S.commit(area, [], now, true);
-  assert.ok(!reads.includes(null) && !reads.includes(undefined), JSON.stringify(reads));
-  assert.equal(local['diag:bg'], undefined, 'the old entries go');
+test('legacy startup discovers pre-index records and prunes only diagnostics', async () => {
+  const old = { entries: [{ t: 1, l: 'warn', c: 'background', m: 'old' }] };
+  const p = load({ href: null, store: true, local: { 'diag:bg': old, 'diag:p:legacy': old, unrelated: true } });
+  delete p.ctx.chrome.storage.local.getKeys;
+  p.run('GZ_DIAG_STORE').watch(p.ctx.chrome);
+  await p.settle();
+  assert.deepEqual(p.local, { unrelated: true });
 });
 
 test('console still prints its original arguments if diagnostic formatting fails or logs recursively', () => {
@@ -549,4 +544,24 @@ test('starting a worker prunes old page records even before a browser startup ev
   worker.run('GZ_DIAG_STORE').watch(worker.ctx.chrome);
   await worker.settle();
   assert.deepEqual(worker.local, { 'diag:sent': ['keep'] });
+});
+
+test('legacy storage can prune its random page keys on later starts without re-reading unrelated values', async () => {
+  const idb = require('../helpers/fake-idb.cjs').fakeIDB();
+  const local = { unrelated: 'untouched' };
+  const boot = () => {
+    const w = load({ href: null, store: true, local, globals: idb });
+    delete w.ctx.chrome.storage.local.getKeys;
+    return w;
+  };
+  const first = boot(), p = load({ local });
+  connectPage(p, first);
+  p.D.log('warn', 'old'); await p.D.flush();
+  assert.equal(pageKeys(local).length, 1);
+  const next = boot();
+  next.clock.now += 8 * DAY;
+  next.run('GZ_DIAG_STORE').watch(next.ctx.chrome);
+  await next.settle();
+  assert.deepEqual(local, { unrelated: 'untouched' });
+  assert.ok(!next.reads.includes(null));
 });
