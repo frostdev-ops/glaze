@@ -198,3 +198,14 @@ test('an existing credential vault remains readable without database enumeration
     assert.ok(!failed.ok && !failed.report);
   } finally { delete globalThis.indexedDB; }
 });
+
+
+test('redaction does not let replacements or partial credentials escape the summary limit', async () => {
+  const key = 'hiddenword';
+  const { chrome } = fakeChrome({ sync: { apiKey: key, token: 'xy' } });
+  const build = async (summary) => (await REPORT.answer({ op: 'build', summary }, {}, { chrome })).report;
+  const clipped = await build('a '.repeat(1998) + key);
+  assert.ok(!clipped.summary.includes('hidd'));
+  const expanded = await build('xy '.repeat(1300));
+  assert.ok(expanded.summary.length <= 4000);
+});

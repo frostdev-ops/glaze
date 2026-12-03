@@ -448,7 +448,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     return r;
   };
 
-  const clip = (v, max) => str(v).replace(/\r\n?/g, '\n').trim().slice(0, max);
+  const input = (v) => str(v).replace(/\r\n?/g, '\n').trim();
   const isFirefox = (c) => new URL(c.runtime.getURL('')).protocol === 'moz-extension:';
   // Settings' two asks. m: { op: 'context' } → { ok, tab, page: { lms, origin } | null, collect }; { op: 'build', summary,
   // contact, outline, tab, env } → { ok, report }. s: the sender (Settings: its own tab, or the frame that claimed its ticket).
@@ -462,7 +462,8 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       return { ok: true, tab: site ? tab.id : null, page: site ? { lms: site.kind, origin: site.origin } : null, collect };
     }
     if (m?.op !== 'build') return { ok: false, error: 'op' };
-    const summary = clip(m.summary, SUMMARY), contact = clip(m.contact, CONTACT);
+    const summary = input(m.summary), contact = input(m.contact);
+    if (summary.length > 2 * SUMMARY || contact.length > CONTACT) return { ok: false, error: 'length' };
     if (!summary) return { ok: false, error: 'summary' };
     // The tab Settings named, only when it is the one context gives now.
     let tab = null;
@@ -489,7 +490,9 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     if (tab && site && (!m.origin || site.origin === m.origin)) await run('page', () => page(c, tab, site, { outline: m.outline === true && m.origin === site.origin, framed: s.frameId > 0 }));
     await run('logs', () => logs(c, siteOf));
     const report = { schema: 1, summary, contact, created: new Date(env.now?.() ?? Date.now()).toISOString(), glaze: await glaze(c, nav), sections };
-    return { ok: true, report: fit(R.report(report, known, { schemaKeys: true })) };
+    const clean = R.report(report, known, { schemaKeys: true });
+    clean.summary = clean.summary.slice(0, SUMMARY);
+    return { ok: true, report: fit(clean) };
   };
 
   return { LIMIT, COLLECT, answer, fit, bytes, contextTab, prefixOf, browserOf, engineOf };
