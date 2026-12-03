@@ -30,3 +30,9 @@ test('a report with nothing but its header still prints', () => {
   assert.match(text, /Page\n {2}none/);
   assert.match(text, /Features\n {2}nothing to note/);
 });
+
+
+test('the maintainer summary renders terminal controls as inert text', () => {
+  const r = { summary: 'hello\u001b[31m \r other', sections: { logs: [{ t: 1, l: 'warn', c: 'page', m: 'm\u009b' }] } };
+  assert.doesNotMatch(summary(r), /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
+});

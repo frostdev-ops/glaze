@@ -51,7 +51,7 @@ const summary = (r) => {
   if (isObj(s.trimmed) && Object.keys(s.trimmed).length) notes.push(`Trimmed to fit: ${JSON.stringify(s.trimmed)}`);
   for (const [name, v] of Object.entries(s)) if (isObj(v) && v.error === 'unread') notes.push(`Section ${name} could not be read`);
   out.push('', 'Features', ...(notes.length ? notes.map((n) => `  ${n}`) : ['  nothing to note']));
-  return out.join('\n');
+  return out.join('\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 };
 
 if (require.main === module) {
