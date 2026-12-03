@@ -543,7 +543,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   // Canvas: its pages outside a course (the Dashboard, the calendar, the Inbox) open in one more frame, kept like a tab's
   // but not one and not counted: the page around, and every tab's frame, keep running.
   const PAGE = 'page';
-  const frames = new Map(); // cid (or PAGE) → { el, at (last shown), ready, dirty }
+  const frames = new Map(); // cid (or PAGE) → { el, at (last shown), ready, dirty (live) }
   // Canvas: a frame's earlier pages stay live too, hidden, as Ultra's do while it routes in place: Back, or a link to one of
   // them, shows it at once (then loads it afresh under it). A link starts loading as it is pressed, and its page shows once
   // drawn, the one before staying on screen until then. At most KEEP earlier pages a frame, KEPT in all; never one with
@@ -594,19 +594,33 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     return el?.isContentEditable ? 'contenteditable' : 'other';
   };
   const diag = (l, m) => { try { globalThis.GZ_DIAG?.log(l, m); } catch { /* never in the way */ } };
-  const whyOf = (w) => !w ? 'unknown' : w.rule ? `${w.rule} ${w.n}${w.hosts?.length ? ` ${w.hosts.join(' ')}` : ''}` : `${w.ev} ${w.kind}`;
-  // A frame's 'edited' (its why checked: event and field kind only).
+  const kinds = (w) => (w?.length ? w.map((x) => x.host ? `${x.kind} ${x.host}` : `${x.kind}${x.n > 1 ? ` x${x.n}` : ''}`).join(' ') : 'unknown');
+  // A frame's 'edited' (its why checked: event and field kind only), kept as what was done there; unsaved work is asked
+  // for when it matters (workIn).
   const edited = (cid, f, why) => {
     const w = ['input', 'change', 'submit'].includes(why?.ev) && /^[a-z:-]{1,24}$/.test(why?.kind) ? { ev: why.ev, kind: why.kind } : { ev: 'unknown', kind: 'unknown' };
+    const last = f.edits?.[f.edits.length - 1];
+    if (last?.ev === w.ev && last.kind === w.kind) { last.n = (last.n || 1) + 1; return; }
     f.edits = [...(f.edits || []).slice(-4), w];
-    if (f.dirty) return;
-    f.dirty = true; f.why = w;
-    diag('info', `coursetabs: ${cid} unsaved (${whyOf(w)})`);
+    diag('info', `coursetabs: ${cid} edited (${w.ev} ${w.kind})`);
   };
+  // Whether a frame holds unsaved work now, asked of its own Glaze ('gz-ctab:ask' on its document, answered at once:
+  // frameWork, below): [{ kind, n }, { kind: 'embed', host }…], [] for none, null with no answer. A frame record's `dirty`
+  // is that answer each time it is read (live), never a flag left set.
+  const workIn = (f) => {
+    let d = null; try { d = f.el?.contentDocument; } catch { return null; }
+    if (typeof d?.dispatchEvent !== 'function') return null;
+    let r = null;
+    const hear = (e) => { try { const v = JSON.parse(e.detail); if (Array.isArray(v) && (!r || v.length > r.length)) r = v.slice(0, 20); } catch { /* not Glaze's answer */ } };
+    d.addEventListener('gz-ctab:held', hear);
+    try { d.dispatchEvent(new CustomEvent('gz-ctab:ask')); } catch { /* gone */ } finally { d.removeEventListener('gz-ctab:held', hear); }
+    return r;
+  };
+  const live = (f) => Object.defineProperty(f, 'dirty', { get: () => !!workIn(f)?.length, enumerable: true, configurable: true });
   // Every frame record with its course and role.
   const allFrames = () => [...[...frames].map(([k, f]) => [k, f, f.item ? 'item' : 'live']), ...[...spare].flatMap(([k, a]) => a.map((f) => [k, f, 'spare'])), ...[...next].map(([k, f]) => [k, f, 'next'])];
   const refused = (rule, counts) => {
-    const held = allFrames().filter(([, f]) => f.dirty).map(([k, f, role]) => `${k} ${role} ${whyOf(f.why)}`);
+    const held = allFrames().filter(([, f]) => f.dirty).map(([k, f, role]) => `${k} ${role} ${kinds(workIn(f))}`);
     diag('warn', `notice: Close a course tab before opening another to keep your unsaved work. (${rule}: ${counts}; unsaved: ${held.join(', ') || 'none'})`);
   };
   // The command palette asked for on this page (content.js's Ctrl+K, open: Glaze's bar's Search) while a tab's frame is
@@ -985,7 +999,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   // Drawn: its content laid out, Glaze's look on it (content.js, at document start), any scroll it puts back done. A fresh
   // copy of a page on screen waits for it to finish loading, to come in unnoticed.
   const pend = (cid, url, extra = {}) => {
-    const g = { el: frameEl(cid, url, frames.get(cid).el.title), at: Date.now(), ready: false, url, dirty: false, ...extra };
+    const g = live({ el: frameEl(cid, url, frames.get(cid).el.title), at: Date.now(), ready: false, url, ...extra });
     guardFrame(cid, g);
     next.set(cid, g);
     host.prepend(g.el);
@@ -1274,7 +1288,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     const kept = cid !== PAGE && adopt(cid, url, x);
     if (kept) return kept;
     const el = frameEl(cid, url, cid === PAGE ? t('Canvas') : x.name || t('Course'));
-    const f = { el, at: Date.now(), ready: false, url, dirty: false };
+    const f = live({ el, at: Date.now(), ready: false, url });
     frames.set(cid, f);
     guardFrame(cid, f);
     host.prepend(el);
@@ -1406,8 +1420,8 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     el.title = x?.name || t('Course');
     el.removeAttribute('data-ready');
     // What its own page already drew (before) never counts as the course routed.
-    const f = { el, at: Date.now(), ready: false, url, dirty: false, uid: s.uid, accountDoc: doc,
-      adopting: { doc, at: performance.now(), ok: false, failed: false, before: [...doc.querySelectorAll('.bb-course-navigation, .routed-page')] } };
+    const f = live({ el, at: Date.now(), ready: false, url, uid: s.uid, accountDoc: doc,
+      adopting: { doc, at: performance.now(), ok: false, failed: false, before: [...doc.querySelectorAll('.bb-course-navigation, .routed-page')] } });
     standbyLater();
     return f;
   };
@@ -1642,14 +1656,6 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   const closeItem = (cid, how) => {
     const s = items.get(cid), it = frames.get(cid);
     if (!s?.open || it?.item !== cid) return;
-    // Embedded editors do not bubble input to the item's document; retain their live state as unsaved work.
-    try {
-      const embeds = [...(it.el.contentDocument?.querySelectorAll('iframe') || [])];
-      if (embeds.length && !it.dirty) {
-        it.dirty = true; it.why = { rule: 'iframes', n: embeds.length, hosts: [...new Set(embeds.map((e) => { try { return new URL(e.src).hostname || 'blank'; } catch { return 'blank'; } }))].slice(0, 5) };
-        diag('info', `coursetabs: ${cid} unsaved (${whyOf(it.why)})`);
-      }
-    } catch { if (!it.dirty) { it.dirty = true; it.why = { rule: 'unreadable', n: 0 }; } }
     s.open = false;
     if (waiting === cid) { ++showTurn; wait(''); }
     post(it, { gzCtab: 'item', on: false });
@@ -1801,7 +1807,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     const cold = !g;
     if (!g) {
       if ([...spare.values()].flat().length >= KEPT) return;
-      g = { el: frameEl(cid, url, f?.el.title || t('Course')), at: Date.now(), url, dirty: false, ready: false, cold: true, epoch: frameEpoch };
+      g = live({ el: frameEl(cid, url, f?.el.title || t('Course')), at: Date.now(), url, ready: false, cold: true, epoch: frameEpoch });
       g.coldTimer = setTimeout(() => { if (g.cold && !g.fresh && (spare.get(cid) || []).includes(g)) dropFresh(cid, g); }, 20000);
       g.el.addEventListener('load', () => {
         clearTimeout(g.coldTimer);
@@ -2098,10 +2104,89 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     if (own) toTop('away', { url: u.pathname + u.search + u.hash });
     else window.open(u.href, '_blank', 'noopener');
   }, true);
+  // ---- unsaved work (in a tab's frame) -----------------------------------------------------------------------------
+  // Text the student typed that is still in a field: a textarea, a text-like input (not a search box) or a contenteditable,
+  // in this page or a same-origin document embedded in it, holding other text than before their first key there (a form
+  // sent holds what it sent). Another site's embed (a tool) counts once the student has gone into it, until it navigates;
+  // a Writer box (Glaze's own frame) by the site's editor under it, which Writer keeps in step until it is sent. Answered
+  // whenever the page around asks (workIn), so a filter picked, a box ticked or a search typed never counts.
+  const TEXT = new Set(['text', 'email', 'url', 'tel', 'password', 'number']);
+  const typed = new Map(); // field → its text before the student's first key
+  const into = new Set(); // another site's embeds the student went into
+  const writers = new WeakSet(); // the site's editors under a Writer box
+  const watched = new WeakSet();
+  let frameWork = null;
+  const textOf = (el) => (el.isContentEditable ? el.textContent : el.value) ?? '';
+  const fieldOf = (e) => {
+    const el = e.composedPath?.()[0] || e.target;
+    if (el?.localName === 'textarea') return el;
+    if (el?.localName === 'input') return TEXT.has(el.type) && !searchBox(el) ? el : null;
+    if (!el?.isContentEditable) return null;
+    let host = el;
+    while (host.parentElement?.isContentEditable) host = host.parentElement;
+    return host;
+  };
+  // In this page still: connected, in documents whose frames are connected, up to this one.
+  const alive = (n) => {
+    for (let d = n.ownerDocument, i = 0; d && d !== document; d = d.defaultView?.frameElement?.ownerDocument, i++) if (i > 4 || !d.defaultView?.frameElement?.isConnected) return false;
+    return !!n.isConnected;
+  };
+  // Where the focus is, or went when a document here lost it (blur): into an embedded document (watched too), Writer, or
+  // a tool. Focus going from one embed straight into another blurs no document here: asked too, the focus as it is now
+  // counts for documents and Writer, a tool only from a blur (one that navigated since stays let go of).
+  const went = (blur) => {
+    let d = document;
+    for (let i = 0; i < 5; i++) {
+      let a = d.activeElement;
+      while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+      if (a?.localName !== 'iframe') return;
+      let inner = null; try { inner = a.contentDocument; } catch { /* another site */ }
+      if (a.matches('[data-gz-writer-frame]')) {
+        const root = (a.closest('dialog.gz-writer-window') || a).nextElementSibling;
+        // Ultra's editor; Canvas's (its editor's own document), or its Inbox's textarea.
+        let ed = null;
+        if (root?.matches('[data-gz-writer]')) { try { ed = root.querySelector('.ql-editor') || root.querySelector('iframe')?.contentDocument?.body || root.querySelector('textarea'); } catch { /* gone */ } }
+        if (ed && !typed.has(ed)) { typed.set(ed, textOf(ed)); writers.add(ed); }
+        return;
+      }
+      if (inner) { watchDoc(inner); d = inner; continue; }
+      let own = false; try { own = a.src.startsWith(chrome.runtime.getURL('')); } catch { /* reloaded */ }
+      if (blur && !own && !PLAYER.test(a.src) && !into.has(a)) { into.add(a); a.addEventListener('load', () => into.delete(a), { once: true }); }
+      return;
+    }
+  };
+  const watchDoc = (d) => {
+    if (!d || watched.has(d)) return;
+    watched.add(d);
+    d.addEventListener('beforeinput', (e) => { const f = e.isTrusted && fieldOf(e); if (f && !typed.has(f)) typed.set(f, textOf(f)); }, true);
+    // No beforeinput first (an older engine): what the page wrote in it.
+    d.addEventListener('input', (e) => { const f = e.isTrusted && fieldOf(e); if (f && !typed.has(f)) typed.set(f, f.isContentEditable ? '' : f.defaultValue ?? ''); }, true);
+    d.addEventListener('submit', (e) => { if (e.isTrusted) for (const f of typed.keys()) if (f.form === e.target || e.target.contains?.(f)) typed.set(f, textOf(f)); }, true);
+    d.defaultView?.addEventListener('blur', () => setTimeout(() => went(true)), true);
+  };
+  const work = () => {
+    went(false);
+    const n = new Map(), out = [];
+    for (const [f, was] of typed) {
+      if (!alive(f)) { typed.delete(f); continue; }
+      if (textOf(f) === was) continue;
+      const k = writers.has(f) ? 'writer' : f.isContentEditable ? 'contenteditable' : f.localName === 'textarea' ? 'textarea' : `input:${f.type}`;
+      n.set(k, (n.get(k) || 0) + 1);
+    }
+    for (const [kind, c] of n) out.push({ kind, n: c });
+    for (const a of into) {
+      if (!a.isConnected) { into.delete(a); continue; }
+      let host = 'blank'; try { host = new URL(a.src).hostname || host; } catch { /* no address */ }
+      out.push({ kind: 'embed', host });
+    }
+    return out;
+  };
   if (framed && !preview) {
+    watchDoc(document);
+    frameWork = work;
+    document.addEventListener('gz-ctab:ask', () => document.dispatchEvent(new CustomEvent('gz-ctab:held', { detail: JSON.stringify(work()) })));
     let hidAt = 0; // since when the page around has said this frame is hidden ('drawn' says for how long)
-    // Track before load: slow native resources must not leave usable editors unprotected.
-    // shortcut: native work without edit/submit events is unknown; use an LMS save-state API when available.
+    // What the student does here, said as it happens for a problem report; unsaved work is work(), asked for.
     for (const event of ['input', 'change', 'submit']) document.addEventListener(event, (e) => { if (on && e.isTrusted && !e.target?.closest?.('#gz-cmd')) toTop('edited', { why: { ev: e.type, kind: fieldKind(e) } }); }, true);
     addEventListener('message', (e) => {
       if (e.origin !== location.origin || e.source !== window.top) return;
@@ -2698,12 +2783,13 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   // For a problem report: the caps, and each frame's course, role, readiness, how long since it was shown, what part of
   // its course it is on (the word after the course's id), and whether and why it counts as unsaved work. No text or names.
   globalThis.GZ_DIAG?.state?.('coursetabs', () => {
-    if (framed || preview) return null;
+    if (preview) return null;
+    if (framed) return frameWork && { held: frameWork() };
     const now = Date.now();
     const area = (f) => { const p = pathOf(f).split(/[?#]/)[0].split('/'), i = p.indexOf('courses'); const w = i >= 0 ? p[i + 2] || '' : p[1] || ''; return /^[a-z_-]{1,24}$/.test(w) ? w : w ? 'other' : ''; };
     return { site: ctx.site, on, caps: { LIVE, KEEP, KEPT }, course: ctx.courseId() || '', showing, waiting, standby: !!standby,
       frames: allFrames().map(([cid, f, role]) => ({ cid, role, ready: !!f.ready, shown: showing === cid && frames.get(cid) === f, age: now - f.at,
-        area: area(f), dirty: !!f.dirty, ...(f.why && { why: f.why }), ...(f.edits && { edits: f.edits }) })) };
+        area: area(f), dirty: !!f.dirty, ...(workIn(f)?.length && { held: workIn(f) }), ...(f.edits && { edits: f.edits }) })) };
   });
   // Only the frames this page still holds for this course. Where the runtime can't name a frame,
   // content.js's document id is readable on the same-origin window in Glaze's isolated world.
