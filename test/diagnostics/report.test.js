@@ -178,6 +178,25 @@ test('exported logs keep the message and stack, scrubbed, and an unknown context
   assert.deepEqual(report.sections.logs, [{ t: 123, l: 'error', c: 'background', m: 'TypeError: Cannot read properties of null (reading \'click\') for [email]', s: 'at fn (/background/background.js:10:5)' }]);
 });
 
+test('building a report rechecks stored notices from before the template and reason checks', async () => {
+  const raw = 'Jane Smith could not open Essay.docx';
+  const messages = [
+    `notice: ${raw} (read)`,
+    'notice: Not saved (Quota refused /Users/Jane/Essay.docx)',
+    'notice: Not saved: {error} (write)',
+    'notice: [text, 44 chars] (HTTP 503)',
+    'notice: {title} (conflict copy)',
+    'storage write timed out',
+  ];
+  const { chrome } = fakeChrome({ local: { 'diag:p:aaaaaaaaaaaa': { v: 1, ctx: 'writer', entries:
+    messages.map((m, i) => ({ t: i + 1, l: 'warn', m, ...(i === 0 && { s: raw }) })) } } });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+  assert.deepEqual(report.sections.logs.map(e => e.m), [
+    `notice: [text, ${raw.length} chars] (read)`, 'notice: Not saved', ...messages.slice(2),
+  ]);
+  assert.equal(report.sections.logs[0].s, undefined);
+});
+
 // contract §4: what features registered with GZ_DIAG.state, read as the report is built.
 test('state: the page\'s features (top frame, then framed pages that have any) and the worker\'s', async () => {
   const a = { id: 5, windowId: 1, url: `${SCHOOL}/courses/123/assignments/9` };

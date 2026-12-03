@@ -153,7 +153,7 @@ var GZ_I18N = (() => {
     delete d.documentElement.dataset.i18nPending;
   };
 
-  return { EN, CODES, file, t, notice, locale, num, pct, ui, page };
+  return { EN, CODES, file, t, notice, knownKey, noticeReason, locale, num, pct, ui, page };
 })();
 
 if (typeof module !== 'undefined') {
