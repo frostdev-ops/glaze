@@ -790,7 +790,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     try { recoveryKey = sessionStorage.getItem(keySlot); } catch { /* storage can be unavailable */ }
     recoveryKey ||= `recovery:${crypto.randomUUID()}`;
     try { sessionStorage.setItem(keySlot, recoveryKey); } catch { /* the durable copy is still in Papers */ }
-    const setState = (k, why) => { state.textContent = k ? t(k) : ''; if (k === 'Not saved') globalThis.GZ_I18N?.notice?.(state.textContent, why); };
+    const setState = (k, why, report = true) => { state.textContent = k ? t(k) : ''; if (report && k === 'Not saved') globalThis.GZ_I18N?.notice?.(state.textContent, why); };
     // capped: the last save was refused by the cap on documents (writer/writer-papers.js), which asking again won't change.
     // capping(e): whether a failed save's error is that refusal (a save that failed before an import says so only by this); with none, whether the last save was.
     let capped = false;
@@ -894,9 +894,10 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (at === edits) { dirty = false; setState('Saved'); try { sessionStorage.removeItem(slotOf(k)); } catch {} }
         return r;
       } catch (e) {
-        dirty = true; console.error(e); setState('Not saved', e?.message);
+        dirty = true; console.error(e);
         const was = capped;
         capped = e?.message === 'too many documents';
+        setState('Not saved', e?.message, !failing || was !== capped || reason !== 'auto');
         if (capped && !was) toast(notSaved(), null, null, 'cap');
         failing++;
         if (reason === 'auto') saveTimer = setTimeout(save, Math.min(60e3, 1e3 * 2 ** failing));

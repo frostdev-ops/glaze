@@ -67,7 +67,7 @@ const cases = [
   ['Writer: toast', 'writer/frame/writer-paper.js', 'const toast = (text, act = null, choices = null, fail = \'\') => {',
     `toast(t('Version restored')); toast(t('Documents is full ({n}). Delete or export some to save a new one.', { n: 500 }), null, null, 'cap'); toast(t('The .docx could not be made.'), null, null, true);`,
     { h: el, btn: el, preamble: 'let toastTimer = 0;' }, ['warn notice: Documents is full ({n}). Delete or export some to save a new one. (cap)', 'warn notice: The .docx could not be made.']],
-  ['Writer: the save state', 'writer/frame/writer-paper.js', 'const setState = (k, why) =>', `setState('Saving…'); setState('Saved'); setState('Not saved', 'quota');`,
+  ['Writer: the save state', 'writer/frame/writer-paper.js', 'const setState = ', `setState('Saving…'); setState('Saved'); setState('Not saved', 'quota');`,
     { state: el() }, ['warn notice: Not saved (quota)']],
   ['Writer: the box line', 'writer/frame/writer-paper.js', 'const tell = (kind, text = \'\') => {',
     `tell('saved', 'x'); tell('long', t('Too long for Ultra’s text box. Use Full writer.')); tell('long', t('Too long for Ultra’s text box. Use Full writer.'));`,
