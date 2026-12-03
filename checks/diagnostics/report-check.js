@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert/strict');
 const env = require('../../tools/dev/check-env.js');
 const root = fs.realpathSync(process.env.EXT || path.join(__dirname, '../../extension'));
-const lock = env.lockPath();
+const lock = require('../../tools/dev/check-env.js').lockPath();
 const shots = process.argv[2] ? path.resolve(process.argv[2]) : '';
 const SCHOOL = 'https://glaze-check.instructure.com';
 const API = 'https://frostdev.io/glaze/reports/api/';
@@ -40,7 +40,7 @@ const until = async (what, f, timeout = 15000) => {
     const ext = env.staged(root, [], scratch);
     await require('../../tools/dev/wait-for-browser.js')();
     context = await chromium.launchPersistentContext(path.join(scratch, 'profile'), {
-      ...env.chromeLaunch(), headless: true, viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2, reducedMotion: 'reduce', acceptDownloads: true,
+      ...require('../../tools/dev/check-env.js').chromeLaunch(), headless: true, viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2, reducedMotion: 'reduce', acceptDownloads: true,
       args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--disable-background-networking',
         '--proxy-server=http://127.0.0.1:0', '--proxy-bypass-list=<-loopback>', '--host-resolver-rules=MAP * ~NOTFOUND', '--disable-quic'],
     });

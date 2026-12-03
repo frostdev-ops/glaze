@@ -138,7 +138,7 @@ test('popup.html and options.html hold no catalogue tag: the head starts the lan
     assert.equal(tags.at(-1), `<script src="core/i18n-boot.js" data-then="${then}">`, page);
     assert.equal(tags.filter((t) => t === '<script src="core/i18n.js">').length, 1, `${page}: core/i18n.js once`);
     const inHead = [...head.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
-    assert.deepEqual(inHead, ['<script src="core/i18n.js">', '<script src="core/i18n-boot.js">'], `${page}: the head's scripts: the library, then the boot that starts the language before the body is parsed`);
+    assert.deepEqual(inHead, ['<script src="diagnostics/capture.js">', '<script src="core/i18n.js">', '<script src="core/i18n-boot.js">'], `${page}: the head's scripts: Glaze's error log first, the library, then the boot that starts the language before the body is parsed`);
     for (const file of then.split(' ')) assert.ok(!html.includes(`<script src="${file}"></script>`), `${page}: ${file} comes from the boot`);
     assert.ok(fs.existsSync(path.join(__dirname, '../../extension', 'core/i18n-boot.js')));
   }
