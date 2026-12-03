@@ -152,7 +152,15 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const ai = await get('ai');
     const vault = await safe(() => idb('glaze-ai', 'vault', 'get', 'connections'));
     const conns = isObj(vault) ? Object.entries(vault) : [];
-    for (const [, v] of conns) if (isObj(v)) secret(v.key, v.apiKey, v.token, v.base && connId(v.provider) === 'custom' ? v.base : '');
+    for (const [id, v] of conns) if (isObj(v)) {
+      secret(v.key, v.apiKey, v.token);
+      if (v.base && connId(id) === 'custom') {
+        secret(v.base);
+        try { secret(new URL(v.base).host); } catch { /* malformed endpoint */ }
+      }
+    }
+    const sent = await get('diag:sent');
+    for (const entry of Array.isArray(sent) ? sent : []) secret(entry?.token);
     const use = (m) => (isObj(m) ? { use: connId(str(m.use)), model: model(m.model), ...(m.effort !== undefined && { effort: R.value(m.effort) }) } : undefined);
     const calls = await get('aiCalls');
     out.ai = {
@@ -160,7 +168,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       model: use(ai?.model), models: isObj(ai?.models) ? Object.fromEntries(Object.entries(ai.models).map(([k, m]) => [k, use(m)])) : {},
       memory: ai?.memory === true, updates: ai?.updates !== false,
       connections: conns.map(([id, v]) => ({ id: connId(id), provider: R.value(str(v?.provider)), key: !!(v?.key || v?.apiKey),
-        ...(v?.base && { endpoint: /^https?:\/\/(localhost|127\.|\[::1\])/.test(v.base) ? 'this computer' : 'remote' }),
+        ...(v?.base && { endpoint: /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(v.base) ? 'this computer' : 'remote' }),
         ...(v?.model && { model: model(v.model) }), ...(v?.tier !== undefined && { tier: R.value(v.tier) }) })),
       calls: (Array.isArray(calls) ? calls : []).slice(-10).map((r) => ({ ...pick(r, ['task', 'feature', 'state', 'category', 'status', 'startedAt', 'ms', 'steps']),
         provider: connId(str(r?.provider)), model: model(r?.model) })).map((r) => R.value(r)),

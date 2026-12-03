@@ -138,3 +138,17 @@ test('credential redaction covers short values, nested credentials, contact and 
   assert.equal(R.report({ contact: 'private note' }).contact, '');
 });
 
+
+
+test('a custom OpenAI-compatible connection and the local delete receipt stay private in the summary', async () => {
+  const s = seeded();
+  const token = 'a'.repeat(43);
+  s.local['diag:sent'] = [{ ref: 'gr_aaaaaaaaaaaa', token, sent: 1 }];
+  globalThis.indexedDB = fakeIDB(s.idb);
+  try {
+    const { chrome } = fakeChrome(s);
+    const r = await REPORT.answer({ op: 'build', summary: 'failed for ' + SECRETS.customBase + ' with ' + token }, {}, { chrome });
+    assert.ok(!r.report.summary.includes(SECRETS.customBase));
+    assert.ok(!r.report.summary.includes(token));
+  } finally { delete globalThis.indexedDB; }
+});
