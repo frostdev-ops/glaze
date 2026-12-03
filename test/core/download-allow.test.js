@@ -27,7 +27,7 @@ class El {
 }
 
 // A Modules page with one module of one file, and a port whose worker the test plays.
-const page = () => {
+const page = ({ size = 3 } = {}) => {
   const header = new El('div'), module = { dataset: { moduleId: '73' }, isConnected: true, classList: { contains: () => false },
     getBoundingClientRect: () => ({ top: 0 }), querySelector: (sel) => (sel === '.ig-header' ? header : sel === '.context_module_item' || sel === '.context_module_item.attachment' ? {} : sel === '.name' ? { textContent: 'Week 1' } : null) };
   const ids = () => Object.fromEntries(header.kids.filter((k) => k.id).map((k) => [k.id, k]));
@@ -40,7 +40,7 @@ const page = () => {
   const document = { querySelectorAll: (sel) => (sel.startsWith('.context_module') ? [module] : sel === '.gz-dl' ? header.kids.filter((k) => k.className === 'gz-dl') : []),
     getElementById: (id) => ids()[id] || null,
     createElement: (tag) => { const e = new El(tag); if (tag === 'a') e.click = () => saved.push(e.download); if (tag === 'iframe') e.contentWindow = { frame: true, postMessage(m, origin, ports) { channels.set(e.contentWindow, ports[0]); } }; return e; } };
-  const capi = async (p) => (p === '/files/9' ? { id: 9, display_name: 'notes.pdf', size: 3 } : p === '/files/9/public_url' ? { public_url: `https://${CDN}/files/9/notes.pdf?token=a` } : null);
+  const capi = async (p) => (p === '/files/9' ? { id: 9, display_name: 'notes.pdf', size } : p === '/files/9/public_url' ? { public_url: `https://${CDN}/files/9/notes.pdf?token=a` } : null);
   const ctx = { site: 'canvas', t: (s, v = {}) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k])), locale: () => 'en', capi, canvasCourseId: () => '25', courseId: () => null,
     settings: () => ({ enhance: { download: true } }), on: () => true, moduleItems: async () => [{ type: 'File', content_id: '9' }] };
   const g = { MessageChannel, GZ_CTX: ctx, document, location: { pathname: '/courses/25/modules', origin: ORIGIN }, innerHeight: 900, console, Promise, URL, Map, Set, WeakMap, Uint8Array, Uint16Array, Uint32Array, DataView, ArrayBuffer, TextEncoder, Blob, Error, Object, Array, String, Number, Math, JSON, Intl, atob, btoa, DOMException, AbortController,
@@ -51,12 +51,16 @@ const page = () => {
   g.globalThis = g;
   vm.createContext(g);
   ctx.need = (file, ready) => { if (!ready()) vm.runInContext(read(file), g); return Promise.resolve(); };
+  const notices = [];
+  g.GZ_DIAG = { log: (level, message) => notices.push([level, message]) };
+  vm.runInContext(read('core/i18n.js'), g);
+  ctx.t = (key, vars) => g.GZ_I18N.t(key, vars, 'en');
   vm.runInContext(read('courses/page/download.js'), g);
   g.GZ_DOWNLOAD.sync();
   const button = () => ids()['gz-dl-73'];
   const say = (m) => worker(m);
   const answer = (source, data, origin = EXT) => { if (channels.has(source)) channels.get(source).postMessage(data); for (const f of [...listeners.message]) f({ source, data, origin }); };
-  return { header, button, posted, say, answer, saved, listeners, channels, answerPort: (f, data) => { assert.ok(channels.has(f.contentWindow), 'a private port connects this frame'); channels.get(f.contentWindow).postMessage(data); } };
+  return { header, button, posted, say, answer, saved, notices, listeners, channels, answerPort: (f, data) => { assert.ok(channels.has(f.contentWindow), 'a private port connects this frame'); channels.get(f.contentWindow).postMessage(data); } };
 };
 const files = (p) => p.posted.filter((m) => m.type === 'file').map((m) => m.url);
 const URL9 = `https://${CDN}/files/9/notes.pdf?token=a`;
@@ -86,7 +90,8 @@ test('Download all: the worker\'s ask shows Glaze\'s Allow frame for that host; 
   p.say({ type: 'done' });
   await settle();
   assert.deepEqual(p.saved, ['Week 1.zip']);
-  assert.match(p.button().textContent, /^Saved 1 files/);
+  assert.equal(p.button().textContent, 'Saved 1 file');
+  assert.deepEqual(p.notices, []);
 });
 
 test('Download all: refused at the frame, the download stops with its usual error and nothing more is asked for', async () => {
@@ -102,6 +107,16 @@ test('Download all: refused at the frame, the download stops with its usual erro
   assert.deepEqual(files(p), [URL9]);
   assert.equal(p.button().textContent, 'Download failed');
   assert.deepEqual(p.saved, []);
+  assert.deepEqual(p.notices, [['warn', 'notice: Download failed (refused)']]);
+});
+
+test('Download all reports the ZIP size limit before reading any bytes', async () => {
+  const p = page({ size: 251 * 2 ** 20 });
+  p.button().click();
+  await settle();
+  assert.deepEqual(files(p), []);
+  assert.match(p.button().textContent, /Too big: 251.*over 250/);
+  assert.deepEqual(p.notices, [['warn', 'notice: Too big: {size}, over {max} (limit)']]);
 });
 
 test('Download all: asked again for a host just allowed (the grant didn\'t hold), the file counts as failed instead of asking forever', async () => {
@@ -129,6 +144,7 @@ test('Download all: Cancel while the frame waits takes the frame away', async ()
   await settle();
   assert.equal(frame.isConnected, false);
   assert.equal(p.button().textContent, 'Cancelled');
+  assert.deepEqual(p.notices, []);
   assert.equal(p.listeners.message.length, 0, 'its listener goes too');
 });
 
@@ -200,4 +216,5 @@ test('review: a redirected file gives an actionable panel error instead of a gen
   await settle();
   assert.equal(p.button().textContent, 'Redirected file: download it from Canvas');
   assert.deepEqual(p.saved, []);
+  assert.deepEqual(p.notices, [['warn', 'notice: Redirected file: download it from Canvas (redirect)']]);
 });
