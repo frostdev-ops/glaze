@@ -147,12 +147,16 @@
       const r = await send({ type: 'glaze:gradescope', op: 'map', acct: d.acct.id, list: chosen });
       if (!r?.ok) { save.disabled = false; (say.textContent = t("Couldn't save that on this device, so nothing changed."), globalThis.GZ_I18N?.notice?.(say.textContent, r?.error)); return; }
       const got = await sync(G.clean(r.data), new Set(chosen.filter((x) => x.to).map((x) => x.gid)));
+      if (shown !== host) return;
       const done = make('button', { type: 'button', textContent: t('Close') });
       done.addEventListener('click', close);
       form.replaceWith(make('div', { className: 'row' }, done));
-      say.textContent = [t("Saved. You can change this in Glaze's settings."),
-        got.failed ? t("Gradescope didn't answer for every course. Glaze tries again on your next visit.") : '',
-        got.bad ? t('Unreadable rows: {n}', { n: got.bad }) : ''].filter(Boolean).join(' ');
+      const warnings = [
+        got.failed && t("Gradescope didn't answer for every course. Glaze tries again on your next visit."),
+        got.bad && t('Unreadable rows: {n}', { n: got.bad }),
+      ].filter(Boolean);
+      say.textContent = [t("Saved. You can change this in Glaze's settings."), ...warnings].join(' ');
+      for (const warning of warnings) globalThis.GZ_I18N?.notice?.(warning);
       done.focus();
     });
     // Escape: away for this page only.
