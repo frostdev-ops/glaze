@@ -5,14 +5,15 @@
 var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
   const BG = 'diag:bg', PAGE = 'diag:p:', AGE = 7 * 864e5, PAGES = 60, BYTES = 512 << 10, MAX = 200;
   const ours = (k) => k === BG || k.startsWith(PAGE);
-  const keysOf = async (area) => (typeof area.getKeys === 'function' ? area.getKeys() : Object.keys(await area.get(null)));
+  // quick: without getKeys, diag:bg alone rather than reading all of storage.
+  const keysOf = async (area, quick) => (typeof area.getKeys === 'function' ? area.getKeys() : quick ? [BG] : Object.keys(await area.get(null)));
   const bytes = (k, v) => new TextEncoder().encode(JSON.stringify({ [k]: v })).length;
   const newest = (rec) => Math.max(rec.started || 0, ...rec.entries.map((e) => e.t));
   let turn = Promise.resolve();
   const serial = (f) => (turn = turn.then(f, f));
   // add: the background's entries not stored yet, oldest first.
-  const commit = (area, add = [], now = Date.now()) => serial(async () => {
-    const mine = (await keysOf(area)).filter((k) => k.startsWith('diag:'));
+  const commit = (area, add = [], now = Date.now(), quick = false) => serial(async () => {
+    const mine = (await keysOf(area, quick)).filter((k) => k.startsWith('diag:'));
     const got = mine.length ? await area.get(mine) : {};
     const fresh = (list) => (Array.isArray(list) ? list.filter((e) => e && typeof e === 'object' && e.t >= now - AGE) : []);
     const bg = fresh(got[BG]?.entries).map((e) => ({ ...e }));
@@ -41,13 +42,13 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
     const drop = (await keysOf(area)).filter(ours);
     if (drop.length) await area.remove(drop);
   });
-  // The browser's starts and installs, and a page's first write.
+  // The browser's starts and installs (where keys can be listed cheaply), and a page's first write.
   const watch = (C) => {
-    const prune = () => { commit(C.storage.local).catch(() => {}); };
-    C.runtime.onStartup.addListener(prune);
-    C.runtime.onInstalled.addListener(prune);
+    const prune = (quick) => { commit(C.storage.local, [], Date.now(), quick).catch(() => {}); };
+    C.runtime.onStartup.addListener(() => prune(true));
+    C.runtime.onInstalled.addListener(() => prune(true));
     C.storage.onChanged.addListener((c, area) => {
-      if (area === 'local' && Object.keys(c).some((k) => k.startsWith(PAGE) && c[k].newValue && !c[k].oldValue)) prune();
+      if (area === 'local' && Object.keys(c).some((k) => k.startsWith(PAGE) && c[k].newValue && !c[k].oldValue)) prune(false);
     });
   };
   return { commit, reset, watch };

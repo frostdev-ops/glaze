@@ -319,3 +319,17 @@ test('each Glaze page loads capture as its first script; the mod sandbox never d
   assert.ok(!read('mods/host.html').includes('capture.js'));
   assert.ok(!read('pearson-math.html').includes('capture.js'));
 });
+
+test('without getKeys, the startup prune reads diag:bg alone, never all of storage', async () => {
+  const S = require('../../extension/diagnostics/store.js');
+  const now = Date.now(), local = { 'diag:bg': { v: 1, entries: [{ t: now - 8 * DAY, l: 'warn', c: 'background', m: 'old' }] }, big: 'x' }, reads = [];
+  const area = { get: async (k) => { reads.push(k); return Object.fromEntries([k].flat().filter((x) => x in local).map((x) => [x, local[x]])); },
+    set: async (o) => Object.assign(local, o), remove: async (k) => { for (const x of [k].flat()) delete local[x]; } };
+  const on = {};
+  const ev = (n) => ({ addListener: (f) => { on[n] = f; } });
+  S.watch({ runtime: { onStartup: ev('startup'), onInstalled: ev('installed') }, storage: { local: area, onChanged: ev('changed') } });
+  on.startup();
+  await S.commit(area, [], now, true);
+  assert.ok(!reads.includes(null) && !reads.includes(undefined), JSON.stringify(reads));
+  assert.equal(local['diag:bg'], undefined, 'the old entries go');
+});
