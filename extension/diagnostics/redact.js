@@ -17,10 +17,9 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
   const bare = (u) => u.split(/[?#]/, 1)[0].replace(/(:\/\/)[^/]*@/, '$1');
   // One string, scrubbed. o: { secrets: RegExp|null, texts: RegExp|null, email: keep emails }.
   const scrub = (s, o = {}) => {
-    let out = String(s);
+    let out = String(s).replace(URL_RE, bare).replace(/\b(Bearer|Basic)\s+\S+/gi, '$1 [secret]');
     if (o.secrets) out = out.replace(o.secrets, '[secret]');
     if (o.texts) out = out.replace(o.texts, '[text]');
-    out = out.replace(URL_RE, bare).replace(/\b(Bearer|Basic)\s+\S+/gi, '$1 [secret]');
     if (!o.email) out = out.replace(EMAIL, '[email]');
     return out.replace(TOKEN, '[token]');
   };

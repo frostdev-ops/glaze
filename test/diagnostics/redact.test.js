@@ -209,3 +209,9 @@ test('redaction does not let replacements or partial credentials escape the summ
   const expanded = await build('xy '.repeat(1300));
   assert.ok(expanded.summary.length <= 4000);
 });
+
+
+test('known text resembling a URL scheme cannot disable query redaction, including fragment-only links', () => {
+  const r = R.report({ summary: 'https://school.example/p?q=private-answer#secret', sections: { text: 'https://school.example/p#private-answer' } }, { texts: ['https'], secrets: ['school'] });
+  assert.ok(!JSON.stringify(r).includes('private-answer'));
+});
