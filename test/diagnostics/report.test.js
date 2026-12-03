@@ -194,6 +194,13 @@ test('storage inventory groups unknown keys and database names without revealing
 });
 
 
+test('Writer counts saved drafts under the key prefix used by the draft store', async () => {
+  const { chrome } = fakeChrome({ local: { 'draft:canvas-rce:example': {}, draftsSetting: true, draftsExtra: false } });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+  assert.equal(report.sections.features.writer.drafts, 1);
+});
+
+
 test('storage groups retain s in their names and split keys on whitespace', () => {
   assert.equal(REPORT.prefixOf('canvas'), 'canvas');
   assert.equal(REPORT.prefixOf('courses example'), 'courses');

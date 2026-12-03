@@ -280,7 +280,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       if (k.startsWith('notesIdx:')) for (const n of Object.values(isObj(v?.notes) ? v.notes : {})) { notes++; text(n?.title, n?.folder, n?.course); }
       if (k.startsWith('classes:')) for (const cl of Array.isArray(v?.courses) ? v.courses : []) { classes++; text(cl?.name, cl?.code); }
     }
-    out.writer = { papers: count('writerPaper:'), versions: count('writerVersions:'), sheets: count('writerSheet:'), drafts: count('drafts') };
+    out.writer = { papers: count('writerPaper:'), versions: count('writerVersions:'), sheets: count('writerSheet:'), drafts: count('draft:') - count('draft:pending:') };
     out.planner = { tasks, notes, classes, dashNotes: count('notes:'), gpaTerms: count('gpaTerms:'), reminders: count('remind:'), syllabi: count('syllabus:') };
     out.memory = { records: count('rimeMemory:'), material: count('rimeMaterial:') };
     // Course names Glaze has seen and the student's nicknames: only as text to look for.
