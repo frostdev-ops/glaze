@@ -5,6 +5,13 @@
 var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
   const BG = 'diag:bg', PAGE = 'diag:p:', AGE = 7 * 864e5, PAGES = 60, BYTES = 512 << 10, MAX = 200;
   const ours = (k) => k === BG || k.startsWith(PAGE);
+  // Only structural LMS segments belong in a report. Page slugs and filenames can be student-authored.
+  const paths = new Set(('ultra courses course outline file files content assignments assignment assessments attempt grades gradebook discussions ' +
+    'discussion_topics announcements modules items pages wiki users self groups quizzes syllabus calendar dashboard stream messages ' +
+    'settings edit preview download submissions rubric rubrics my mod user grade report resource mod_resource pluginfile.php ' +
+    'index.php view.php profile.php login logout.php').split(' '));
+  const route = path => path.split('/').map((part, i, parts) =>
+    !part || paths.has(part) && parts[i - 1] !== 'pages' ? part : ':id').join('/').slice(0, 300);
   // quick: without getKeys, diag:bg alone rather than reading all of storage.
   const keysOf = async (area, quick) => (typeof area.getKeys === 'function' ? area.getKeys() : quick ? [BG] : Object.keys(await area.get(null)));
   const bytes = (k, v) => new TextEncoder().encode(JSON.stringify({ [k]: v })).length;
@@ -64,8 +71,7 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
       const record = { v: 1, ctx, started, entries };
       if (school) {
         record.origin = url.origin;
-        record.route = url.pathname.replace(/\/(?:_?\d+(?:_\d+)*|[\w-]{20,}|[^/]*\d[^/]*\d[^/]*\d[^/]*)(?=\/|$)/g, '/:id')
-          .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]').slice(0, 300);
+        record.route = route(url.pathname);
       }
       commit(C.storage.local, [], Date.now(), false, { key, record })
         .then(() => reply({ ok: true }), () => reply({ ok: false }));

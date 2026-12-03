@@ -494,3 +494,18 @@ test('growth of existing page records respects the total diagnostic byte limit',
   assert.ok(Buffer.byteLength(JSON.stringify(local)) <= 512 * 1024);
   assert.ok(pageKeys(local).length);
 });
+
+test('school routes retain navigation structure without Canvas titles or Moodle filenames', async () => {
+  for (const [path, expected] of [
+    ['/courses/8/pages/my-rough-draft/edit', '/courses/:id/pages/:id/edit'],
+    ['/courses/8/pages/grades', '/courses/:id/pages/:id'],
+    ['/pluginfile.php/42/mod_resource/content/1/Essay.pdf', '/pluginfile.php/:id/mod_resource/content/:id/:id'],
+    ['/users/sam%40campus.edu/files', '/users/:id/files'],
+    ['/course/view.php?id=22', '/course/view.php'],
+  ]) {
+    const p = load({ href: 'https://school.edu' + path });
+    p.D.log('warn', 'x');
+    await p.D.flush();
+    assert.equal(p.local[pageKeys(p.local)[0]].route, expected);
+  }
+});
