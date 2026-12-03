@@ -46,6 +46,14 @@ test('a filter picked, a box ticked, a radio chosen or a search typed is no unsa
   assert.deepEqual(ask(), []);
 });
 
+test('a field only named like a search box (research, a researcher\'s name) is a field: its typed text counts', () => {
+  const { ask, field, key } = inFrame();
+  key(field('input', { name: 'research' }), 'Topic');
+  key(field('input', { id: 'researcherName', placeholder: 'Researched by' }), 'Me');
+  key(field('input', { id: 'courseSearch' }), 'week 3');
+  assert.deepEqual(ask(), [{ kind: 'input:text', n: 2 }]);
+});
+
 test('typed text still in a textarea, a text input or a contenteditable is unsaved work; cleared or removed, it is not', () => {
   const { ask, field, key } = inFrame();
   const area = field('textarea'), line = field('input', { type: 'email' });
