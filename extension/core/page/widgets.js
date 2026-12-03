@@ -229,7 +229,7 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
       // A draft stays until the worker confirms that draft (a confirmation of an older one confirms only that); a failed
       // save is tried again on blur, on leaving the page and when the tile goes, three times per draft at most. One save
       // at a time: a draft typed while one is on its way goes as soon as it's answered.
-      const fail = () => { if (alive && shown(body)) status.textContent = t("Couldn't save your notes. They're still here; try again in a moment."); };
+      const fail = () => { if (alive && shown(body)) (status.textContent = t("Couldn't save your notes. They're still here; try again in a moment."), globalThis.GZ_I18N?.notice?.(status.textContent)); };
       const save = () => {
         clearTimeout(wait);
         if (!draft || busy || tries >= 3) return;
@@ -285,6 +285,11 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
       const memo = ultra ? null : new Map(); // Canvas days the shared copy doesn't cover; Ultra shares page.planned's memo.
       const title = make('h4', { className: 'gz-w-day' });
       const list = make('ul', { className: 'gz-w-agenda' });
+      const failed = () => {
+        const message = t("Couldn't load this day. Try again in a moment.");
+        list.replaceChildren(make('li', { className: 'gz-w-faint', textContent: message }));
+        globalThis.GZ_I18N?.notice?.(message);
+      };
       const today = () => L.dayOf(Date.now(), me.tz);
       const go = (d) => { day = d; paint(); };
       const back = button('‹', () => go(day - 1), { className: 'gz-w-icon' });
@@ -317,8 +322,8 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
         let rows;
         try { rows = W.agenda(L, { items: await items(day), data, day, tz: me.tz, extra: classRows(day), o: todo, sync: !ultra && !!todo.sync }); } catch { rows = null; }
         if (n !== asked || !alive || !shown(body)) return;
-        list.replaceChildren(...(rows === null ? [make('li', { className: 'gz-w-faint', textContent: t("Couldn't load this day. Try again in a moment.") })]
-          : rows.length ? rows.map((r) => {
+        if (rows === null) return failed();
+        list.replaceChildren(...(rows.length ? rows.map((r) => {
             const clock = new Intl.DateTimeFormat(lang(), { timeZone: me.tz, hour: 'numeric', minute: '2-digit' });
             const when = r.kind === 'session' ? t('Focus · {min} min', { min: r.min }) : r.kind === 'plan' ? t('Planned') : r.at === null ? t('All day')
               : r.kind === 'class' ? clock.formatRange(r.at, r.end) : clock.format(r.at);
@@ -341,6 +346,12 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
       };
       const schedule = button(t('Class schedule'), () => ctx.need('planner/page/classes.js', () => globalThis.GZ_CLASSES_UI).then(() => GZ_CLASSES_UI.open()).catch(() => {}), { className: 'gz-w-small gz-w-classes' });
       body.append(make('div', { className: 'gz-w-row' }, back, title, next, home), list, schedule);
+      let loadFailed = false;
+      const wake = () => {
+        if (!alive || !shown(body)) return;
+        if (loadFailed) { loadFailed = false; failed(); }
+        else if (L && day !== null) paint();
+      };
       Promise.all([ctx.need('planner/todo.js', () => globalThis.GZ_TODO), who()]).then(async () => {
         if (!alive) return;
         L = globalThis.GZ_TODO;
@@ -355,8 +366,8 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
         day = today();
         try { chrome.storage.onChanged.addListener(onStore); } catch { /* reloaded */ }
         paint();
-      }, () => list.replaceChildren(make('li', { className: 'gz-w-faint', textContent: t("Couldn't load this day. Try again in a moment.") })));
-      return { wake: () => { if (L && day !== null) paint(); }, stop: () => { alive = false; try { chrome.storage.onChanged.removeListener(onStore); } catch { /* reloaded */ } } };
+      }, () => { loadFailed = true; wake(); });
+      return { wake, stop: () => { alive = false; try { chrome.storage.onChanged.removeListener(onStore); } catch { /* reloaded */ } } };
     },
 
     timer(body) {
@@ -378,7 +389,7 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
         return reply.then((r) => {
           if (!alive) return r;
           if (r?.ok && r.timer) { if (n === asked && at === heard) { s = W.cleanTimer(r.timer); run(); } if (shown(body)) say.textContent = ''; return r; }
-          if (op !== 'advance' && shown(body)) say.textContent = t("Couldn't change the timer. Nothing changed; try again in a moment.");
+          if (op !== 'advance' && shown(body)) (say.textContent = t("Couldn't change the timer. Nothing changed; try again in a moment."), globalThis.GZ_I18N?.notice?.(say.textContent, r?.error));
           return r;
         });
       };
@@ -501,7 +512,7 @@ var GZ_WIDGETS_UI = globalThis.GZ_WIDGETS_UI || (() => {
       form.addEventListener('submit', (e) => {
         e.preventDefault();
         const v = input.value.trim();
-        if (v && !W.music(v)) { err.textContent = t("That link isn't a song, album, playlist or video Glaze can play."); input.setAttribute('aria-invalid', 'true'); return; }
+        if (v && !W.music(v)) { (err.textContent = t("That link isn't a song, album, playlist or video Glaze can play."), globalThis.GZ_I18N?.notice?.(err.textContent)); input.setAttribute('aria-invalid', 'true'); return; }
         err.textContent = '';
         input.removeAttribute('aria-invalid');
         change({ ops: [], music: v });

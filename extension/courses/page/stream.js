@@ -81,7 +81,10 @@ var GZ_STREAM_UI = globalThis.GZ_STREAM_UI || (() => {
       saving = false;
       if (!error) saved = { from, value };
       paint();
-      if (host === source && status) status.textContent = t(error ? 'Could not save. Try again.' : 'Saved');
+      if (host === source && status) {
+        status.textContent = t(error ? 'Could not save. Try again.' : 'Saved');
+        if (error) globalThis.GZ_I18N?.notice?.(status.textContent);
+      }
     };
     // Re-read only this settings group, so another editor's changes and every other preference survive.
     try { chrome.storage.sync.get('stream', (raw) => {

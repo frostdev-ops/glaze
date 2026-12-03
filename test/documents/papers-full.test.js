@@ -74,3 +74,40 @@ test('any other failed import keeps its card line', async () => {
     assert.equal(line, error instanceof RangeError ? error.message : READ, error.message);
   }
 });
+
+test('the import count refusal keeps its English notice after the queued files render in Spanish', async () => {
+  const logs = [], shown = [];
+  const ctx = vm.createContext({
+    Intl, chrome: { i18n: { getMessage: require('../helpers/notice-locale.cjs') } }, GZ_LANGS: globalThis.GZ_LANGS, GZ_DIAG: { log: (level, message) => logs.push(message) },
+    DH: { route: () => ({ take: [{ file: {}, kind: 'paper' }], refused: [{ why: 'count' }] }) },
+    DK: {}, job: () => ({}), incoming: [], dismiss() {}, render() {}, say: (line) => shown.push(line),
+  });
+  vm.runInContext(fs.readFileSync(require.resolve('../../extension/core/i18n.js'), 'utf8'), ctx);
+  ctx.t = (key, vars) => ctx.GZ_I18N.t(key, vars, 'es');
+  ctx.importJob = async () => {
+    for (let n = 1; n <= 100; n++) ctx.t('{n} words', { n });
+    return {};
+  };
+  await vm.runInContext(cut('    const bring = async (list)', "    importB.addEventListener") + '\nbring([])', ctx);
+  const limit = 'Choose up to 20 files at a time.';
+  assert.equal(shown.at(-1), globalThis.GZ_LANGS.es[limit]);
+  assert.deepEqual(logs, ['notice: ' + limit + ' (count)']);
+});
+
+test('a sheet that fails to open logs the English read failure after the Documents list refreshes', async () => {
+  const logs = [], shown = [];
+  const ctx = vm.createContext({
+    Intl, chrome: { i18n: { getMessage: require('../helpers/notice-locale.cjs') } }, GZ_LANGS: globalThis.GZ_LANGS, GZ_DIAG: { log: (level, message) => logs.push(message) },
+    history: { replaceState() {} }, look: {},
+  });
+  vm.runInContext(fs.readFileSync(require.resolve('../../extension/core/i18n.js'), 'utf8'), ctx);
+  ctx.t = (key, vars) => ctx.GZ_I18N.t(key, vars, 'es');
+  ctx.say = (message, why) => { shown.push(message); ctx.GZ_I18N.notice(message, why); };
+  ctx.refresh = async () => { for (let n = 1; n <= 100; n++) ctx.t('{n} words', { n }); };
+  const afterRefresh = cut('    await Promise.all([refresh(), look.surfaces]);', '    main.hidden');
+  const fallback = cut("          history.replaceState(null, '', 'papers.html');", '          return;');
+  await vm.runInContext('(async () => { const home = async (error) => {' + afterRefresh + '};' + fallback + '})()', ctx);
+  const why = 'That file could not be read.';
+  assert.deepEqual(shown, [globalThis.GZ_LANGS.es[why]]);
+  assert.deepEqual(logs, ['notice: ' + why + ' (open)']);
+});

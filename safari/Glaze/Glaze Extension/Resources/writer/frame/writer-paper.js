@@ -317,7 +317,9 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     // act: { label, run }, a button after the text (an import's Undo).
     // choices: { ask, items: [{ label, run }], gone() } instead of plain text: a question with its answers (the first the
     // default, which gone() keeps when the toast goes unanswered).
-    const toast = (text, act = null, choices = null) => {
+    // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
+    const toast = (text, act = null, choices = null, fail = '') => {
+      if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail);
       document.querySelector('.gp-toast')?.remove();
       let answered = false;
       const answer = (run) => () => { answered = true; el.remove(); run(); };
@@ -788,7 +790,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     try { recoveryKey = sessionStorage.getItem(keySlot); } catch { /* storage can be unavailable */ }
     recoveryKey ||= `recovery:${crypto.randomUUID()}`;
     try { sessionStorage.setItem(keySlot, recoveryKey); } catch { /* the durable copy is still in Papers */ }
-    const setState = (k) => { state.textContent = k ? t(k) : ''; };
+    const setState = (k, why, report = true) => { state.textContent = k ? t(k) : ''; if (report && k === 'Not saved') globalThis.GZ_I18N?.notice?.(state.textContent, why); };
     // capped: the last save was refused by the cap on documents (writer/writer-papers.js), which asking again won't change.
     // capping(e): whether a failed save's error is that refusal (a save that failed before an import says so only by this); with none, whether the last save was.
     let capped = false;
@@ -854,7 +856,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         }
         return Array.isArray(n?.content) ? { ...n, content: n.content.map(recover) } : n;
       };
-      toast(t('Some pictures, objects or equations were left out.'));
+      toast(t('Some pictures, objects or equations were left out.'), null, null, true);
       return { ...rec, doc: recover(rec.doc) };
     };
     const emergency = () => {
@@ -879,7 +881,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
       // Another kind's viewer has the record (hand, below): the paper writes nothing over it.
       if (parked) return null;
       clearTimeout(saveTimer);
-      if (!key) { setState('Not saved'); return null; }
+      if (!key) { setState('Not saved', 'no key'); return null; }
       const at = edits, nameAt = nameEdits, k = key;
       emergency();
       setState('Saving…');
@@ -892,10 +894,11 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         if (at === edits) { dirty = false; setState('Saved'); try { sessionStorage.removeItem(slotOf(k)); } catch {} }
         return r;
       } catch (e) {
-        dirty = true; console.error(e); setState('Not saved');
+        dirty = true; console.error(e);
         const was = capped;
         capped = e?.message === 'too many documents';
-        if (capped && !was) toast(notSaved());
+        setState('Not saved', e?.message, !failing || was !== capped || reason !== 'auto');
+        if (capped && !was) toast(notSaved(), null, null, 'cap');
         failing++;
         if (reason === 'auto') saveTimer = setTimeout(save, Math.min(60e3, 1e3 * 2 ** failing));
         return null;
@@ -1325,7 +1328,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         }
         const text = await navigator.clipboard.readText();
         if (text) view.pasteText(text);
-      } catch { toast(t('Press {key} to paste', { key: keyHint(plain ? '⌘⇧V' : '⌘V') })); }
+      } catch { toast(t('Press {key} to paste', { key: keyHint(plain ? '⌘⇧V' : '⌘V') }), null, null, true); }
     };
     view.dom.addEventListener('contextmenu', (e) => {
       if (e.shiftKey || !layout || editing || compact) return;
@@ -1448,7 +1451,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
       if (!await save()) return;
       let r = null;
       try { r = await store.restore(key, id); } catch (e) { console.error(e); }
-      if (!r) { toast(t('Not saved. Try again in a moment.')); return; }
+      if (!r) { toast(t('Not saved. Try again in a moment.'), null, null, 'restore'); return; }
       paper = r.paper; keep = paper.keep === true; outlineSaved = paper.outline || null;
       if (paper.kind && paper.kind !== 'paper' && await hand(paper)) return;
       await setFormat(ST.get(paper.format), { save: false, restyle: false }); setDoc(paper.doc); toast(t('Version restored'));
@@ -1462,7 +1465,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         const a = h('a', { href: url, download: fileName() });
         document.body.append(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 30000);
-      } catch (e) { console.error(e); toast(t('The .docx could not be made.')); }
+      } catch (e) { console.error(e); toast(t('The .docx could not be made.'), null, null, true); }
     };
     // An imported file whose own formatting the format would flag: the paper keeps it (the default), so those checks go
     // quiet for this paper, unless the student applies the format, once, from the import's toast.
@@ -1508,11 +1511,12 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         keep = own;
         if (o.full) setView(true, { save: true });
         setDoc(doc.toJSON());
+        for (const w of r.warnings) globalThis.GZ_I18N?.notice?.(t(w), 'import');
         toast(r.warnings.length ? r.warnings.map((w) => t(w)).join(' ') : f.name, before ? { label: t('Undo'), run: () => restore(before.id) } : null, own ? formatChoices() : null);
       } catch (e) {
         console.error(e);
         const message = e instanceof RangeError && ['Choose a Word file smaller than 15 MB.', 'The pictures in this file are larger than 10 MB.', 'The document is too large.', 'A table is too wide.'].includes(e.message) ? e.message : 'That file could not be read as a Word document.';
-        toast(capping(e) ? notSaved(e) : t(message));
+        toast(capping(e) ? notSaved(e) : t(message), null, null, 'import');
       }
       finally { replacing = null; release?.(); importing = false; root.inert = inert; view.setProps({ editable }); if (root.isConnected && current === api) view.focus(); }
       return before;
@@ -1560,7 +1564,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
         await setFormat(ST.get(paper.format), { save: false, restyle: false });
         setDoc(paper.doc);
         toast(name, before ? { label: t('Undo'), run: () => restore(before.id) } : null);
-      } catch (e) { console.error(e); toast(notSaved(e)); }
+      } catch (e) { console.error(e); toast(notSaved(e), null, null, true); }
       finally { replacing = null; release?.(); importing = false; root.inert = inert; view.setProps({ editable }); if (root.isConnected && current === api) view.focus(); }
       return before;
     };
@@ -1610,7 +1614,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
       const turn = docsTurn;
       let docs;
       try { docs = (await store.list()).filter((r) => PA.local(r.key) && (attach ? Object.hasOwn(KINDS, r.kind) : r.kind === 'paper') && !PA.trashed(r)).sort((a, b) => (b.updated || 0) - (a.updated || 0)); }
-      catch (e) { console.error(e); if (turn === docsTurn && root.isConnected && (attach || current === api)) { toast(t('Not saved. Try again in a moment.')); (back || opener()).focus(); } return null; }
+      catch (e) { console.error(e); if (turn === docsTurn && root.isConnected && (attach || current === api)) { toast(t('Not saved. Try again in a moment.'), null, null, true); (back || opener()).focus(); } return null; }
       if (turn !== docsTurn || !root.isConnected || (!attach && (current !== api || importing || globalThis.GZ_WRITER_SUBMIT_SHEET?.opened()))) return null;
       const when = new Intl.DateTimeFormat(document.documentElement.lang || undefined, { dateStyle: 'medium' });
       const x = btn({ class: 'gp-fromdocs-x', title: t('Close'), 'aria-label': t('Close'), onclick: () => closeDocs() }, icon('close'));
@@ -1844,7 +1848,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     };
     const api = {
       editor: ed, key: () => key, format: () => format, look, paper: () => paper, context: () => ctx,
-      docx, save, notify: (message) => toast(t(message)), version: (reason = 'submit', { attached = null } = {}) => save(reason, undefined, attached), focus: setFocus, refresh: hooks, zoom: setZoom, importFile, importing: () => importing,
+      docx, save, notify: (message, fail) => toast(t(message), null, null, fail), version: (reason = 'submit', { attached = null } = {}) => save(reason, undefined, attached), focus: setFocus, refresh: hooks, zoom: setZoom, importFile, importing: () => importing,
       // What the submit sheet attaches (writer-submit.js): the paper as its .docx. kind: 'paper', as another kind's surface
       // says its own (writer-kinds.js).
       kind: () => 'paper', file: async () => { const out = await docx(); return { bytes: out.bytes, mime: out.type || GZ_WRITER_SUBMIT_LIB.MIME, ext: '.docx' }; },
@@ -1905,6 +1909,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     let saying = '';
     const tell = (kind, text = '') => {
       if (!said) return;
+      if (kind !== saying && (kind === 'error' || kind === 'long')) globalThis.GZ_I18N?.notice?.(text, kind);
       saying = kind;
       said.textContent = said.title = text;
       said.dataset.kind = kind;

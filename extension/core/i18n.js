@@ -4,54 +4,54 @@
 // to that language. A value is a string or, for a count, CLDR plural forms ({ one, other, … }) picked
 // by Intl.PluralRules on vars.n. {name} fills from vars (numbers through Intl.NumberFormat);
 // {name|lower} lowercases what fills it. Anything missing falls back to English.
-const GZ_I18N = (() => {
+var GZ_I18N = (() => {
   // English forms for keys that count. The key is the 'other' form.
-  const EN = {
-    '{n} items · {done} done': { one: '{n} item · {done} done', other: '{n} items · {done} done' },
-    'Course progress: {done} of {n} items complete': { one: 'Course progress: {done} of {n} item complete', other: 'Course progress: {done} of {n} items complete' },
-    '{n} new': { one: '{n} new', other: '{n} new' },
-    '{n} new items': { one: '{n} new item', other: '{n} new items' },
-    '{n} new grades: open the gradebook': { one: '{n} new grade: open the gradebook', other: '{n} new grades: open the gradebook' },
-    '{n} new items: open the course': { one: '{n} new item: open the course', other: '{n} new items: open the course' },
-    '{n} new items: show them': { one: '{n} new item: show it', other: '{n} new items: show them' },
-    '{got} of {n} points': { one: '{got} of {n} point', other: '{got} of {n} points' },
-    'With those scores: {pct} overall.': { one: 'With that score: {pct} overall.', other: 'With those scores: {pct} overall.' },
-    'Out of reach: full marks on the {n} items left would make {pct}.': { one: 'Out of reach: full marks on the {n} item left would make {pct}.', other: 'Out of reach: full marks on the {n} items left would make {pct}.' },
-    "You'd need about {pct} on each of the {n} items left.": { one: "You'd need about {pct} on the item left.", other: "You'd need about {pct} on each of the {n} items left." },
-    'Saved {n} files': { one: 'Saved {n} file', other: 'Saved {n} files' },
-    '{n} failed': { one: '{n} failed', other: '{n} failed' },
-    '{n} unopened left out': { one: '{n} unopened left out', other: '{n} unopened left out' },
-    '{n} fonts': { one: '{n} font', other: '{n} fonts' },
-    '{n} settings': { one: '{n} setting', other: '{n} settings' },
-    'Downloads {fonts} (web fonts).': { one: 'Downloads {fonts} (a web font).', other: 'Downloads {fonts} (web fonts).' },
-    'Hides {n} parts of your school pages: {parts}.': { one: 'Hides {n} part of your school pages: {parts}.', other: 'Hides {n} parts of your school pages: {parts}.' },
-    'Makes {n} parts of your school pages see-through: {parts}.': { one: 'Makes {n} part of your school pages see-through: {parts}.', other: 'Makes {n} parts of your school pages see-through: {parts}.' },
-    'Changes how {n} parts of your school pages look: {parts}.': { one: 'Changes how {n} part of your school pages looks: {parts}.', other: 'Changes how {n} parts of your school pages look: {parts}.' },
-    'Brings {n} course card styles for your Canvas Dashboard.': { one: 'Brings {n} course card style for your Canvas Dashboard.', other: 'Brings {n} course card styles for your Canvas Dashboard.' },
-    '{n} card styles from a theme take turns on the cards that have no style of their own.': { one: '{n} card style from a theme takes turns on the cards that have no style of their own.', other: '{n} card styles from a theme take turns on the cards that have no style of their own.' },
-    '{name}: {n} layers.': { one: '{name}: {n} layer.', other: '{name}: {n} layers.' },
-    'Layers {n} animated backgrounds.': { one: 'Layers {n} animated background.', other: 'Layers {n} animated backgrounds.' },
-    'Changes {n} animations.': { one: 'Changes {n} animation.', other: 'Changes {n} animations.' },
-    'Plays effects for {n} events.': { one: 'Plays effects for {n} event.', other: 'Plays effects for {n} events.' },
-    '{n} checks open': { one: '{n} check open', other: '{n} checks open' },
-    '{n} pages': { one: '{n} page', other: '{n} pages' },
-    '{n} words': { one: '{n} word', other: '{n} words' },
-    '{n} papers': { one: '{n} paper', other: '{n} papers' },
-    '{n} documents': { one: '{n} document', other: '{n} documents' },
-    '{n} slides': { one: '{n} slide', other: '{n} slides' },
-    '{n} papers and documents': { one: '{n} paper or document', other: '{n} papers and documents' },
-    "{n} paragraphs aren't double-spaced": { one: "{n} paragraph isn't double-spaced", other: "{n} paragraphs aren't double-spaced" },
-    "{n} paragraphs have other line spacing": { one: "{n} paragraph has other line spacing", other: "{n} paragraphs have other line spacing" },
-    'At least {n} words': { one: 'At least {n} word', other: 'At least {n} words' },
-    'At most {n} words': { one: 'At most {n} word', other: 'At most {n} words' },
-    'Reply to {n} classmates': { one: 'Reply to {n} classmate', other: 'Reply to {n} classmates' },
-    'Cite {n} sources': { one: 'Cite {n} source', other: 'Cite {n} sources' },
-    '{n} issues': { one: '{n} issue', other: '{n} issues' },
-    'AI found {n} issues.': { one: 'AI found {n} issue.', other: 'AI found {n} issues.' },
-    'Quotes of {n} words or more go in a block quote': { one: 'Quotes of {n} word or more go in a block quote', other: 'Quotes of {n} words or more go in a block quote' },
-    '{n} tokens': { one: '{n} token', other: '{n} tokens' },
-    '{n} models': { one: '{n} model', other: '{n} models' },
-  };
+  const EN = Object.fromEntries([
+    ['{n} items · {done} done', '{n} item · {done} done'],
+    ['Course progress: {done} of {n} items complete', 'Course progress: {done} of {n} item complete'],
+    ['{n} new', '{n} new'],
+    ['{n} new items', '{n} new item'],
+    ['{n} new grades: open the gradebook', '{n} new grade: open the gradebook'],
+    ['{n} new items: open the course', '{n} new item: open the course'],
+    ['{n} new items: show them', '{n} new item: show it'],
+    ['{got} of {n} points', '{got} of {n} point'],
+    ['With those scores: {pct} overall.', 'With that score: {pct} overall.'],
+    ['Out of reach: full marks on the {n} items left would make {pct}.', 'Out of reach: full marks on the {n} item left would make {pct}.'],
+    ["You'd need about {pct} on each of the {n} items left.", "You'd need about {pct} on the item left."],
+    ['Saved {n} files', 'Saved {n} file'],
+    ['{n} failed', '{n} failed'],
+    ['{n} unopened left out', '{n} unopened left out'],
+    ['{n} fonts', '{n} font'],
+    ['{n} settings', '{n} setting'],
+    ['Downloads {fonts} (web fonts).', 'Downloads {fonts} (a web font).'],
+    ['Hides {n} parts of your school pages: {parts}.', 'Hides {n} part of your school pages: {parts}.'],
+    ['Makes {n} parts of your school pages see-through: {parts}.', 'Makes {n} part of your school pages see-through: {parts}.'],
+    ['Changes how {n} parts of your school pages look: {parts}.', 'Changes how {n} part of your school pages looks: {parts}.'],
+    ['Brings {n} course card styles for your Canvas Dashboard.', 'Brings {n} course card style for your Canvas Dashboard.'],
+    ['{n} card styles from a theme take turns on the cards that have no style of their own.', '{n} card style from a theme takes turns on the cards that have no style of their own.'],
+    ['{name}: {n} layers.', '{name}: {n} layer.'],
+    ['Layers {n} animated backgrounds.', 'Layers {n} animated background.'],
+    ['Changes {n} animations.', 'Changes {n} animation.'],
+    ['Plays effects for {n} events.', 'Plays effects for {n} event.'],
+    ['{n} checks open', '{n} check open'],
+    ['{n} pages', '{n} page'],
+    ['{n} words', '{n} word'],
+    ['{n} papers', '{n} paper'],
+    ['{n} documents', '{n} document'],
+    ['{n} slides', '{n} slide'],
+    ['{n} papers and documents', '{n} paper or document'],
+    ["{n} paragraphs aren't double-spaced", "{n} paragraph isn't double-spaced"],
+    ["{n} paragraphs have other line spacing", "{n} paragraph has other line spacing"],
+    ['At least {n} words', 'At least {n} word'],
+    ['At most {n} words', 'At most {n} word'],
+    ['Reply to {n} classmates', 'Reply to {n} classmate'],
+    ['Cite {n} sources', 'Cite {n} source'],
+    ['{n} issues', '{n} issue'],
+    ['AI found {n} issues.', 'AI found {n} issue.'],
+    ['Quotes of {n} words or more go in a block quote', 'Quotes of {n} word or more go in a block quote'],
+    ['{n} tokens', '{n} token'],
+    ['{n} models', '{n} model'],
+  ].map(([other, one]) => [other, { one, other }]));
 
   // The languages Glaze has besides English, one catalogue each in i18n/. Pages can load their own on demand.
   const CODES = ['de', 'es', 'fr', 'nl', 'pt-BR'];
@@ -84,15 +84,51 @@ const GZ_I18N = (() => {
   // 0-100 → "82.45%", "82,45 %".
   const pct = (x, tag) => pcts(locale(tag)).format(x / 100);
 
+  // Recent answers → their keys, so a notice is logged as its template, without the names and numbers filled in.
+  const said = new Map();
   const t = (key, vars = {}, tag) => {
     const [loc, cat] = pick(tag);
     let m = cat[key] ?? EN[key] ?? key;
     if (typeof m === 'object') m = m[plurals(key in cat ? loc : 'en').select(vars.n)] ?? m.other;
-    return m.replace(/\{(\w+)(\|lower)?\}/g, (s, k, low) => {
+    const out = m.replace(/\{(\w+)(\|lower)?\}/g, (s, k, low) => {
       if (!(k in vars)) return s;
       const v = typeof vars[k] === 'number' ? num(vars[k], tag) : String(vars[k]);
       return low ? v.toLocaleLowerCase(loc) : v;
     });
+    if (out !== key) {
+      said.delete(out);
+      if (said.size === 64) said.delete(said.keys().next().value);
+      said.set(out, key);
+    }
+    return out;
+  };
+  // English pages load no translation catalogue. The browser supplies the same keys from its packaged default locale.
+  const nativeWords = memo((id) => {
+    const words = typeof module !== 'undefined' ? require('../_locales/en/messages.json')[id]?.message.replaceAll('$$', () => '$')
+      : globalThis.chrome?.i18n?.getMessage?.(id);
+    return new Set(words?.split('\n'));
+  });
+  const noticeStatus = (key) => nativeWords('notice_status').has(key);
+  const knownKey = (key) => {
+    const catalogue = CODES.map(code => globalThis.GZ_LANGS?.[code]).find(Boolean);
+    return catalogue ? Object.hasOwn(catalogue, key) : nativeWords('notice_templates_' + key.charCodeAt(0) % 64).has(key);
+  };
+  // A caller can pass a storage exception or a remote error as its reason. Keep only Glaze's codes.
+  const noticeReason = (why) => {
+    if (typeof why !== 'string' || !why || why.length > 40) return '';
+    const known = nativeWords('notice_reasons').has(why) || /^viewer:(?:init|kind|error|draw|read)$/.test(why)
+      || /^(?:(?:HTTP |pdf:|(?:request-rejected|provider-unavailable|invalid-response) )[1-5]\d{2}|[1-9]\d{0,2} courses)$/.test(why);
+    return known ? ` (${why})` : '';
+  };
+  // A message shown about something Glaze couldn't do, for a diagnostic report (diagnostics/capture.js).
+  const notice = (text, why) => {
+    try {
+      if (typeof text !== 'string' || !text || typeof globalThis.GZ_DIAG?.log !== 'function') return;
+      const key = said.get(text) ?? text;
+      if (noticeStatus(key)) return;
+      const template = knownKey(key) ? key : `[text, ${text.length} chars]`;
+      globalThis.GZ_DIAG.log('warn', `notice: ${template}${noticeReason(why)}`);
+    } catch { /* A disposed extension context must still display its message. */ }
   };
 
   // The browser's own language, for the editor and the popup.
@@ -119,7 +155,7 @@ const GZ_I18N = (() => {
     delete d.documentElement.dataset.i18nPending;
   };
 
-  return { EN, CODES, file, t, locale, num, pct, ui, page };
+  return { EN, CODES, file, t, notice, knownKey, noticeReason, noticeStatus, locale, num, pct, ui, page };
 })();
 
 if (typeof module !== 'undefined') {

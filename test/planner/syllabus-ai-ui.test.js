@@ -45,7 +45,7 @@ const page = ({ ai, broker = () => {}, file = { name: 'syllabus.pdf' }, syllabus
   const bars = [];
   const syl = syllabus && Object.assign(new El('div'), { innerHTML: syllabus, text: syllabus, before: (b) => bars.push(b) });
   const ports = [];
-  const messages = [];
+  const messages = [], notices = [];
   const chrome = {
     runtime: {
       lastError: undefined,
@@ -67,7 +67,7 @@ const page = ({ ai, broker = () => {}, file = { name: 'syllabus.pdf' }, syllabus
     document: { body, activeElement: null, createElement: (t) => new El(t), getElementById: (id) => (id === 'course_syllabus' && syl) || null, querySelector: () => null },
     location: { origin: ORIGIN, pathname: '/courses/25/modules' },
     chrome,
-    GZ_I18N: require('../../extension/core/i18n.js'),
+    GZ_I18N: { ...require('../../extension/core/i18n.js'), notice: (text, why) => notices.push([text, why]) },
     GZ_SPEC: require('../../extension/content/defaults.js').GZ_SPEC,
     GZ_IMPORT: { read: async () => ({ text: TEXT, ocr: null }), note: () => '', doubt: () => false },
     GZ_CTX: {
@@ -80,7 +80,7 @@ const page = ({ ai, broker = () => {}, file = { name: 'syllabus.pdf' }, syllabus
   const open = async () => { await ctx.GZ_SYL_UI.open(); await settle(); const dlg = body.children[0]; dlg.all.find((e) => e.id === 'gz-syl-file').files = [file]; return dlg; };
   const button = (dlg, text) => dlg.all.find((e) => e.tagName === 'BUTTON' && e.text === text);
   const statusLine = (dlg) => dlg.all.filter((e) => /gz-syl-status/.test(e.className || '')).at(-1)?.text;
-  return { ctx, body, ports, bars, messages, open, button, statusLine, title: (dlg) => dlg.all.find((e) => e.id === 'gz-syl-title')?.text };
+  return { ctx, body, ports, bars, messages, notices, open, button, statusLine, title: (dlg) => dlg.all.find((e) => e.id === 'gz-syl-title')?.text };
 };
 const ON = { on: true, use: 'mine', features: { syllabus: true } };
 // The stub broker: a status, then a run held until the test answers it.
@@ -120,6 +120,7 @@ test('AI on: "Reading with AI…" while it reads, then the merged review with AI
   await settle();
   assert.equal(p.title(dlg), 'Check what Glaze found');
   assert.deepEqual(reviewDates(dlg), ['Midterm exam', 'HW 3', 'HW 4']);
+  assert.deepEqual(p.notices, []);
   const marks = dlg.all.filter((e) => /gz-syl-ai/.test(e.className || ''));
   assert.ok(marks.length >= 2 && marks.every((e) => e.text === 'Check this'), 'AI\'s values: "Check this", marked as AI\'s');
   assert.ok(dlg.all.some((e) => e.text === 'From: “HW 3 · Fri 9/25/2026”'), 'with their quote');
@@ -140,6 +141,7 @@ test('Stop while AI reads: the run is cancelled and Glaze\'s own reading is revi
   runs[0].end(OUTPUT);
   await settle();
   assert.deepEqual(reviewDates(dlg), ['Midterm exam'], 'an answer after Stop changes nothing');
+  assert.deepEqual(p.notices, []);
 });
 
 test('closing the dialog while AI reads cancels the run and closes the port', async () => {
@@ -167,6 +169,7 @@ test('AI failing, or a syllabus too long for it, leaves Glaze\'s own reading, an
     assert.equal(p.title(dlg), 'Check what Glaze found');
     assert.deepEqual(reviewDates(dlg), ['Midterm exam']);
     assert.equal(p.statusLine(dlg), said);
+    assert.deepEqual(p.notices, [[said, 'ai']]);
   }
   // Not ready (the model still downloading): no run at all.
   const runs = [];
@@ -290,6 +293,19 @@ test('reopening while the old dialog close event is queued cancels its run', asy
   await settle();
   assert.equal(p.title(p.body.children.at(-1)), 'Import a syllabus');
   p.body.children.at(-1).close();
+});
+
+test('an oversized syllabus read locally with AI off produces no AI refusal', async () => {
+  const p = page();
+  const dlg = await p.open();
+  p.ctx.GZ_IMPORT.read = async () => ({ text: TEXT + 'x'.repeat(200001) });
+  p.button(dlg, 'Read it').fire('click');
+  await settle();
+  assert.equal(p.title(dlg), 'Check what Glaze found');
+  assert.deepEqual(p.notices, []);
+  assert.equal(p.ports.length, 0);
+  assert.doesNotMatch(p.statusLine(dlg) || '', /AI/);
+  dlg.close();
 });
 
 test('an oversized syllabus is refused without sending a truncated prefix to AI', async () => {

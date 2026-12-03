@@ -185,6 +185,7 @@ var GZ_INSIGHTS_UI = globalThis.GZ_INSIGHTS_UI || (() => {
       const fresh = I.clean({ term: term.key, name: term.name, from: term.from, to: term.to, at, courses });
       const couldnt = failed.length && t("Couldn't read: {names}", { names: failed.join(', ') });
       // A course that couldn't be read (an error, a redirect) leaves the saved summary as it is, shown and kept.
+      if (couldnt) globalThis.GZ_I18N?.notice?.(t("Couldn't read: {names}"), `${failed.length} courses`);
       if (couldnt && me.rec) return say(couldnt);
       me.rec = fresh;
       await draw(my);
@@ -192,7 +193,7 @@ var GZ_INSIGHTS_UI = globalThis.GZ_INSIGHTS_UI || (() => {
       say([t('Updated {when}', { when: when(at) }), couldnt].filter(Boolean).join(' '));
       if (!couldnt) send({ op: 'put', key, at, base: me.base, rec: fresh });
     } catch {
-      if (!stop(my)) say(t("Couldn't read your courses. Try again in a moment."));
+      if (!stop(my)) { const m = t("Couldn't read your courses. Try again in a moment."); globalThis.GZ_I18N?.notice?.(m); say(m); }
     }
   };
 
@@ -339,7 +340,7 @@ var GZ_INSIGHTS_UI = globalThis.GZ_INSIGHTS_UI || (() => {
     const my = ++gen, at = Date.now(), key = me.key;
     const r = await send({ op: 'clear', key, at });
     if (stop(my)) return;
-    if (!r?.ok) return say(t("Couldn't clear. Try again in a moment."));
+    if (!r?.ok) { const m = t("Couldn't clear. Try again in a moment."); globalThis.GZ_I18N?.notice?.(m, r?.error); return say(m); }
     me = { ...me, base: at, rec: null };
     box.querySelector('.gz-ins-body').replaceChildren(note(t('Cleared. Refresh works it out again.')));
     say('');

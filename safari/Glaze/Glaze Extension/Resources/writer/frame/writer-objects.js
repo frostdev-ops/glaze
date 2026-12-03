@@ -59,7 +59,7 @@
   let ed = null, view = null, cmds = null, paperMode = false;
   const PAPER = () => globalThis.GZ_WRITER_PAPER?.current?.() || null;
   const content = () => { const p = PAPER(); return p && globalThis.GZ_WRITER_STYLES ? GZ_WRITER_STYLES.geometry(p.look()).content : 624; };
-  const notify = (m) => { const p = PAPER(); if (p) p.notify(m); };
+  const notify = (m, fail) => { const p = PAPER(); if (p) p.notify(m, fail); };
   const run = (name, ...args) => { const ok = cmds[name](...args)(view.state, view.dispatch); return ok; };
   const keep = (el) => el.addEventListener('mousedown', (e) => { if (!e.target.closest('input, textarea')) e.preventDefault(); });
 
@@ -92,19 +92,19 @@
   let loading = false;
   const loadImage = async (f, at = null) => {
     if (!view || !paperMode || loading) return;
-    if (!L.IMAGE.types.includes(f?.type)) { notify('That file is not a picture Writer can hold.'); return; }
-    if (f.size > 40e6) { notify('That picture could not be read.'); return; }
+    if (!L.IMAGE.types.includes(f?.type)) { notify('That file is not a picture Writer can hold.', true); return; }
+    if (f.size > 40e6) { notify('That picture could not be read.', true); return; }
     loading = true;
     try {
       let bmp;
-      try { bmp = await createImageBitmap(f); } catch { notify('That picture could not be read.'); return; }
+      try { bmp = await createImageBitmap(f); } catch { notify('That picture could not be read.', true); return; }
       const fit = L.fitImage({ width: bmp.width, height: bmp.height, bytes: f.size, type: f.type });
       const blob = fit?.reencode ? await encode(bmp, fit, f.type) : f;
       bmp.close?.();
-      if (!fit || !blob) { notify('That picture could not be read.'); return; }
+      if (!fit || !blob) { notify('That picture could not be read.', true); return; }
       const src = await dataURL(blob);
       if (at != null) view.dispatch(view.state.tr.setSelection(GZ_PM.state.TextSelection.near(view.state.doc.resolve(at))));
-      if (!run('insertImage', { src, width: Math.min(fit.width, content()) })) { notify('The paper’s pictures are larger than 5 MB.'); return; }
+      if (!run('insertImage', { src, width: Math.min(fit.width, content()) })) { notify('The paper’s pictures are larger than 5 MB.', true); return; }
       if (fit.smaller) notify('The picture was made smaller to fit the paper.');
       view.focus();
     } finally { loading = false; }
@@ -277,7 +277,7 @@
 
   // The table toolbar.
   const tablePop = pop('gzo-tablepop', 'Table');
-  const tableRun = (name) => () => { if (!run('table', name, { content: content() }) && /^addColumn/.test(name)) notify('The table is as wide as the text.'); view.focus(); };
+  const tableRun = (name) => () => { if (!run('table', name, { content: content() }) && /^addColumn/.test(name)) notify('The table is as wide as the text.', true); view.focus(); };
   const tb = {
     header: ibtn('header', 'Header row', () => { run('table', 'toggleHeaderRow'); view.focus(); }),
     borders: ibtn('borders', 'Borders', () => { const tbl = tableAt(); if (tbl) run('tableAttr', 'borders', !tbl.attrs.borders); view.focus(); }),
@@ -535,7 +535,7 @@
         };
         const content2 = walk(slice.content);
         if (!dropped) return slice;
-        notify('Large pictures were left out of the paste.');
+        notify('Large pictures were left out of the paste.', true);
         return new Slice(content2, slice.openStart, slice.openEnd);
       },
     },

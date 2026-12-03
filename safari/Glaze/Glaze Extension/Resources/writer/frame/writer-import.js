@@ -103,7 +103,7 @@ var GZ_WRITER_IMPORT = globalThis.GZ_WRITER_IMPORT || (() => {
     await P().need(['writer/writer-submit.js']);
     if (request !== requests || P()?.current() !== api || api.importing?.() || SHEET()?.busy()) return;
     const error = L().fileError(file);
-    if (error) { api.notify?.(error); return; }
+    if (error) { api.notify?.(error, true); return; }
     SHEET()?.close();
     if (route(file.name) === 'choose') choose(api, file);
     else { close(); SHEET()?.open(api, file); }
@@ -129,7 +129,7 @@ var GZ_WRITER_IMPORT = globalThis.GZ_WRITER_IMPORT || (() => {
       await P().need(['writer/writer-submit.js', 'documents/doc-kinds.js']).catch(() => {});
       says = globalThis.GZ_DOC_KINDS?.KINDS[L()?.kindOf(m.name)]?.big || 'That file is too large.';
     }
-    P()?.current()?.notify?.(says);
+    P()?.current()?.notify?.(says, true);
   });
   return { bring, about, close, opened: () => !!card };
 })();

@@ -514,7 +514,7 @@ test('IA: the side list marks the top-most section still showing below the heade
 const html = fs.readFileSync(path.join(root, 'options.html'), 'utf8');
 const words = (h) => h.replace(/<[^>]+>/g, '').replace(/&[a-z]+;/g, ' ').replace(/\s+/g, ' ').trim();
 const PRIVACY = ['enhance.gradescope', 'todo.gsDaily', 'mods.blocklist'];
-const PRIVACY_NOTES = ['gallery-note', 'font-note', 'report-note', 'relay-help', 'relay-url-help', 'gcal-code-note', 'gcal-pair-note'];
+const PRIVACY_NOTES = ['gallery-note', 'font-note', 'relay-help', 'relay-url-help', 'gcal-code-note', 'gcal-pair-note'];
 test('IA: long descriptions move behind a "?", short ones and privacy disclosures stay in view', () => {
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
   for (const m of main.matchAll(/<label class="check[^"]*"[^>]*>(<input [^>]*>)[\s\S]*?<\/label>/g)) {

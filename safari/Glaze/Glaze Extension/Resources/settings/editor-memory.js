@@ -23,7 +23,8 @@ var GZ_MEMORYEDIT = globalThis.GZ_MEMORYEDIT || (() => {
     let enabled = true, initialized = false, busy = false, editor = null, pending = null, stateVersion = 0;
     const opened = new Set();
     const records = { memory: [], course: [] }, loaded = { memory: false, course: false }, versions = { memory: 0, course: 0 };
-    const say = (text = '') => { $('memory-said').textContent = text; $('memory-said').hidden = !text; };
+    // Every message but '' is a refusal or failure, logged with why for a diagnostic report.
+    const say = (text = '', why) => { $('memory-said').textContent = text; $('memory-said').hidden = !text; globalThis.GZ_I18N?.notice?.(text, why); };
     const refocus = (id, fallback = 'memory-refresh', start, end) => {
       const target = [$(id), $(fallback), $('memory-refresh')].find((e) => e && !e.disabled);
       target?.focus(); if (Number.isInteger(start)) target?.setSelectionRange?.(start, end);
@@ -49,7 +50,7 @@ var GZ_MEMORYEDIT = globalThis.GZ_MEMORYEDIT || (() => {
       try {
         const r = await send(message);
         if (r.ok) { done?.(r); if (r.conflicts) say(t('Some records changed. Review them and try again.')); }
-        else { if (editor && message.op === 'update' && ['conflict', 'not-found'].includes(r.error)) editor.conflict = true; say(errorText(r.error, t)); }
+        else { if (editor && message.op === 'update' && ['conflict', 'not-found'].includes(r.error)) editor.conflict = true; say(errorText(r.error, t), r.error); }
         if (message.op !== 'settings' && message.op !== 'export') await load(message.id?.startsWith('s-') || message.kind === 'course' ? 'course' : 'memory');
         return r;
       } finally {

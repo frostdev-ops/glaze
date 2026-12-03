@@ -295,13 +295,39 @@ test('the manifest name and description are localized and fit the stores', () =>
   const FOR = { de: 'für', es: 'para', fr: 'pour', nl: 'voor', pt_BR: 'para' };
   for (const d of dirs) {
     const msgs = JSON.parse(read(`_locales/${d}/messages.json`));
-    assert.deepEqual(Object.keys(msgs), ['name', 'description'], d);
+    if (d !== 'en') assert.deepEqual(Object.keys(msgs), ['name', 'description'], d);
     const name = msgs.name.message;
     assert.ok(name.length <= 75, `${d}: Chrome Web Store allows 75 characters in a name (${name.length})`);
     assert.match(name, /^Glaze ?: /, d);
     for (const site of ['Canvas', 'Blackboard', 'Moodle']) assert.ok(name.includes(site), `${d}: ${site}`);
     assert.ok(name.split(' ').includes(FOR[d] || 'for'), `${d}: "${FOR[d] || 'for'}" keeps the sites as what Glaze works with`);
     assert.ok(msgs.description.message.length <= 132, `${d}: Chrome Web Store allows 132 characters`);
+  }
+});
+
+test('the browser can identify exactly the packaged English templates for notices', () => {
+  const { name, description, notice_reasons, notice_status, ...messages } = JSON.parse(read('_locales/en/messages.json'));
+  const keys = [];
+  for (const [id, { message }] of Object.entries(messages)) {
+    assert.doesNotMatch(message.replaceAll('$$', ''), /\$/, 'literal dollars in native locale messages must be doubled');
+    for (const key of message.replaceAll('$$', () => '$').split('\n')) {
+      assert.ok(key && !/[\r\n\u2028\u2029]/u.test(key), 'each template occupies one line');
+      assert.equal(id, `notice_templates_${key.charCodeAt(0) % 64}`);
+      keys.push(key);
+    }
+  }
+  for (const status of notice_status.message.split('\n')) assert.ok(Object.hasOwn(LANGS.de, status), status);
+  const english = Object.keys(LANGS.de).sort();
+  assert.equal(keys.length, english.length, 'regenerate with node tools/build/notice-vocabulary.js');
+  assert.deepEqual(keys.sort(), english);
+});
+
+test('the native vocabulary escapes literal dollars and rejects ambiguous line boundaries', () => {
+  const { noticeVocabulary } = require('../../tools/build/notice-vocabulary.js');
+  const key = 'Cost: $10 or $$credit$';
+  assert.equal(noticeVocabulary([key]).notice_templates_3.message, 'Cost: $$10 or $$$$credit$$');
+  for (const invalid of ['', 'one\ntwo', 'one\rtwo', 'one\u2028two', 'one\u2029two']) {
+    assert.throws(() => noticeVocabulary([invalid]), /nonempty line/);
   }
 });
 

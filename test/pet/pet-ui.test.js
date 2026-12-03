@@ -1,7 +1,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
 const P = require('../../extension/pet/pet.js'), T = require('../../extension/planner/todo.js'), { El } = require('../stand-in-dom.js');
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise(setImmediate); };
-const page = ({ delayed = false, record = { earned: { 'work:assignment:1': 20 } }, world = false } = {}) => {
+const page = ({ delayed = false, record = { earned: { 'work:assignment:1': 20 } }, world = false, notice } = {}) => {
   const doc = { activeElement: null }, storage = [], events = [], timers = new Map(), win = [], mounts = [], sizes = [], settings = { enabled: true, enhance: { pet: true } }; let next = 0, release;
   const make = (tag) => new El(tag, doc);
   doc.root = make('html'); doc.head = make('head'); doc.body = make('body'); doc.root.append(doc.head, doc.body);
@@ -9,7 +9,7 @@ const page = ({ delayed = false, record = { earned: { 'work:assignment:1': 20 } 
     addEventListener: (type, f) => events.push({ type, f }), removeEventListener: (type, f) => { const i = events.findIndex((x) => x.type === type && x.f === f); if (i >= 0) events.splice(i, 1); } });
   const profile = delayed ? new Promise((res) => { release = res; }) : Promise.resolve({ uid: '3', tz: 'UTC' });
   const c = { document: doc, console, URL, Date, Intl, Map, Set, Object, Number, Math, Array, String, Promise,
-    GZ_PET: P, GZ_PET_BRAIN: require('../../extension/pet/petbrain.js'), GZ_TODO: T, GZ_CTX: { site: 'canvas', t: (k, v) => k.replace(/\{(\w+)\}/g, (m, n) => v && n in v ? v[n] : m), settings: () => settings, need: async () => {} },
+    GZ_I18N: { notice }, GZ_PET: P, GZ_PET_BRAIN: require('../../extension/pet/petbrain.js'), GZ_TODO: T, GZ_CTX: { site: 'canvas', t: (k, v) => k.replace(/\{(\w+)\}/g, (m, n) => v && n in v ? v[n] : m), settings: () => settings, need: async () => {} },
     addEventListener: (type, f, opts) => win.push({ type, f, opts }), removeEventListener: (type, f) => { const i = win.findIndex((x) => x.type === type && x.f === f); if (i >= 0) win.splice(i, 1); },
     ...(world && { GZ_WIDGETS_UI: { who: async () => ({ uid: '3', tz: 'UTC' }), register() {} }, GZ_PET_WORLD: { mount: (stage, o) => { mounts.push({ stage, o }); return { stop() {}, play() {} }; }, refresh() {}, stop() {} } }),
     ResizeObserver: class { constructor(f) { this.f = f; sizes.push(this); } observe(el) { this.el = el; } disconnect() { this.el = null; } },
@@ -121,6 +121,30 @@ test('bonding cooldown updates the button and readout without replacing an open 
   assert.equal(p.body.querySelector('[data-control="pet"]').disabled, true);
   assert.match(p.body.textContent, /Ready again in a minute/);
   live.stop();
+});
+
+test('the habitat logs daily and cooldown refusals when the worker handles a pat', async () => {
+  const notices = [], expected = [];
+  for (const [reason, message] of [
+    ['daily', 'All bonding moments enjoyed today. More tomorrow.'],
+    ['cooldown', 'Your buddy is resting between pats. Try again in a minute.'],
+    ['', ''],
+  ]) {
+    const p = page({ notice: (...args) => notices.push(args) });
+    const live = p.ui.mount(p.body, p.api); await settle();
+    p.chrome.runtime.sendMessage = (m, cb) => {
+      assert.equal(m.op, 'interact');
+      cb({ ok: true, interaction: { accepted: !reason, reason } });
+    };
+    const pat = p.body.querySelector('[data-control="pet"]');
+    assert.equal(pat.disabled, false);
+    pat.listeners.find((l) => l.type === 'click').f({ isTrusted: true });
+    await settle();
+    assert.equal(p.body.querySelector('.gz-game-status').textContent, message);
+    if (reason) expected.push([message, reason]);
+    live.stop();
+  }
+  assert.deepEqual(notices, expected);
 });
 
 test('restoring an open habitat while disabled cannot remount its world', async () => {

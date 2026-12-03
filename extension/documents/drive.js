@@ -617,9 +617,11 @@ var GZ_DRIVE = globalThis.GZ_DRIVE || (() => {
           }
           say('');
           if (got.length) await bring(got);
-          const left = [why && t(why), all.length > files.length && t('Choose up to 20 files at a time.')].filter(Boolean).join(' ');
-          if (left) say(left);
-        } catch (e) { const w = says(fail(e)); if (w) say(t(w)); } finally { busy = false; }
+          const failure = why && t(why), limit = all.length > files.length && t('Choose up to 20 files at a time.');
+          if (failure) globalThis.GZ_I18N?.notice?.(failure, 'drive');
+          if (limit) globalThis.GZ_I18N?.notice?.(limit, 'count');
+          if (failure || limit) say([failure, limit].filter(Boolean).join(' '));
+        } catch (e) { const f = fail(e), w = says(f); if (w) say(t(w), f); } finally { busy = false; }
       };
       // A paper goes as a Word file or a Google Doc, the one it went as last time offered first; another kind as its file.
       const choose = (first) => new Promise((ok) => {
@@ -645,10 +647,10 @@ var GZ_DRIVE = globalThis.GZ_DRIVE || (() => {
           if (!as) return;
           say(t('Saving…'));
           const f = await D.export(doc.key).catch(() => null);
-          if (!f) { say(t('That file could not be read.')); return; }
+          if (!f) { say(t('That file could not be read.'), 'export'); return; }
           await client().save({ key: doc.key, name: f.name, mime: f.mime, bytes: f.bytes, as });
           say(t('Saved to Google Drive.'));
-        } catch (e) { say(t(says(fail(e)) || 'Not saved. Try again in a moment.')); } finally { busy = false; }
+        } catch (e) { const f = fail(e); say(t(says(f) || 'Not saved. Try again in a moment.'), f); } finally { busy = false; }
       };
       const show = () => {
         for (const x of items || []) x?.remove();
@@ -670,7 +672,7 @@ var GZ_DRIVE = globalThis.GZ_DRIVE || (() => {
         // On an assignment it goes on to Blackboard's upload (writer-import.js), which takes only a name a file can have.
         const got = await client().open(f.id, takes), name = fileName(got.name);
         bring(name === got.name ? got : new File([got], name, { type: got.type }));
-      } catch (e) { const w = says(fail(e)); if (w) api?.notify?.(w); }
+      } catch (e) { const w = says(fail(e)); if (w) api?.notify?.(w, true); }
     } }] : []);
     return { home, items, connected: () => connected, picker: () => picker };
   })();

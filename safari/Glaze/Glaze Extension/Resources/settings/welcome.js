@@ -68,8 +68,9 @@ if (typeof document !== 'undefined' && globalThis.chrome?.runtime?.id) (() => {
     if (!done) await check(); else render();
   };
   // What went wrong, under the bar, and the course sites to pick instead (each one goes the same way as typing it).
-  const tell = (text, hosts = []) => {
+  const tell = (text, hosts = [], why) => {
     error.textContent = text;
+    globalThis.GZ_I18N?.notice?.(text, why);
     picks.replaceChildren(...hosts.map((h) => {
       const b = Object.assign(document.createElement('button'), { type: 'button', className: 'pick' });
       b.setAttribute('translate', 'no');
@@ -117,8 +118,8 @@ if (typeof document !== 'undefined' && globalThis.chrome?.runtime?.id) (() => {
       if (r.state === 'refused') { input.focus(); return; }
       held = false;
       render();
-      if (r.state === 'failed') { tell(t("Can't reach {host}", { host: s.host })); input.focus(); return; }
-      tell(t(r.state === 'none' ? 'No course site at {host}' : "Can't reach {host}", { host: s.host }), r.hosts);
+      if (r.state === 'failed') { tell(t("Can't reach {host}", { host: s.host }), [], r.state); input.focus(); return; }
+      tell(t(r.state === 'none' ? 'No course site at {host}' : "Can't reach {host}", { host: s.host }), r.hosts, r.state);
       (picks.firstChild || input).focus();
     });
   };

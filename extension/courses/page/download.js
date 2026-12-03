@@ -54,7 +54,7 @@ var GZ_DOWNLOAD = globalThis.GZ_DOWNLOAD || (() => {
         for (const c of pending.chunks) { data.set(c, at); at += c.length; }
         pending.resolve(data); pending = null;
       } else if (m.type === 'error') {
-        if (m.code === 'redirect') pending.reject(Object.assign(new Error(t('Redirected file: download it from Canvas')), { said: true }));
+        if (m.code === 'redirect') pending.reject(Object.assign(new Error(t('Redirected file: download it from Canvas')), { said: 'redirect' }));
         else if (m.code === 'limit') pending.reject(Object.assign(new Error('limit'), { limit: true })); else pending.resolve(null);
         pending = null;
       }
@@ -126,7 +126,7 @@ var GZ_DOWNLOAD = globalThis.GZ_DOWNLOAD || (() => {
     const attachments = (id) => get(`public/v1/courses/${cid}/contents/${id}/attachments?fields=id,fileName`)
       .then((j) => GZ_ULTRA.attachments(location.origin, cid, id, j.results), (e) => { if (ctl.signal.aborted) throw e; return null; });
     const mb = (n) => new Intl.NumberFormat(GZ_I18N.locale(locale()), { style: 'unit', unit: 'megabyte', maximumFractionDigits: 0 }).format(n / 2 ** 20);
-    const tooBig = (label) => Object.assign(new Error(label), { said: true });
+    const tooBig = (label) => Object.assign(new Error(label), { said: 'limit' });
     try {
       await need('core/zip.js', () => globalThis.GZ_ZIP);
       if (ultra) {
@@ -169,15 +169,18 @@ var GZ_DOWNLOAD = globalThis.GZ_DOWNLOAD || (() => {
         out.push({ name: GZ_ZIP.unique(f.dir + GZ_ZIP.safeName(f.name), taken), data });
       }
       const left = skipped ? ` · ${t('{n} unopened left out', { n: skipped })}` : '';
+      if (!out.length && (found.length || unavailable)) globalThis.GZ_I18N?.notice?.(t('Download failed'), 'none saved');
       if (!out.length) return say((found.length || unavailable ? t('Download failed') : t(skipped ? 'No files you have opened' : 'No files')) + left);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob(GZ_ZIP.zip(out), { type: 'application/zip' }));
       a.download = `${GZ_ZIP.safeName(title)}.zip`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      if (failed) globalThis.GZ_I18N?.notice?.(t('{n} failed', { n: failed }), 'partial');
       say(t('Saved {n} files', { n: out.length }) + left + (failed ? ` · ${t('{n} failed', { n: failed })}` : ''));
     } catch (e) {
       say(ctl.signal.aborted ? t('Cancelled') : e.limit ? t('Too big: over {max}', { max: mb(MAX_ZIP) }) : e.said ? e.message : t('Download failed')); // refused at the Allow frame too
+      if (!ctl.signal.aborted) globalThis.GZ_I18N?.notice?.(job.label, e.limit ? 'limit' : e.refused ? 'refused' : e.said || 'download');
     } finally {
       bridge?.close();
       job.done = true;

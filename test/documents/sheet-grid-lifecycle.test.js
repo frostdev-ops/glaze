@@ -655,3 +655,19 @@ test('an undo or redo refused keeps its step for the next try', () => {
   f.key('y', { ctrlKey: true });
   assert.equal(a1(), 12, 'redone on the next try');
 });
+
+test('a persistent sheet save failure warns once until the workbook saves successfully', async () => {
+  const warnings = [];
+  const f = frame({ ctx: { GZ_I18N: { notice: (text) => warnings.push(text) } } });
+  const write = f.store.set, refuse = () => { throw Error('QUOTA_BYTES'); };
+  f.store.set = refuse;
+  f.type('draft'); f.key('Enter');
+  assert.equal(await f.view.save(), false);
+  assert.equal(await f.view.save(), false);
+  f.store.set = write;
+  assert.equal(await f.view.save(), true);
+  f.store.set = refuse;
+  f.type('revision'); f.key('Enter');
+  assert.equal(await f.view.save(), false);
+  assert.deepEqual(warnings, Array(2).fill('Not saved. Try again in a moment.'));
+});

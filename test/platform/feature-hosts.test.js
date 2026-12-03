@@ -144,7 +144,10 @@ test('Gradescope: its script is registered only while the switch is on and the h
   assert.equal(w.registered.has('gz-gradescope'), false, 'on, but not held: nothing registered');
   w.grants.add(GS);
   await turn(w, { gradescope: true });
-  assert.equal(w.registered.has('gz-gradescope'), true, 'on and held');
+  const registration = w.registered.get('gz-gradescope');
+  assert.deepEqual([...registration.matches], [GS]);
+  assert.equal(registration.js[0], 'diagnostics/capture.js', 'the approved page has its collector before any feature can log');
+  assert.ok(registration.js.includes('planner/page/gradescope.js'));
   // Glaze off as a whole: unregistered, and the grant stays for when it's on again.
   await turn(w, { gradescope: true }, false);
   assert.equal(w.registered.has('gz-gradescope'), false);

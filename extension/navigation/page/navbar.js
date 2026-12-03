@@ -739,6 +739,7 @@ var GZ_NAVBAR_UI = globalThis.GZ_NAVBAR_UI || (() => {
     try { data = await site.panel(panel); } catch { state = 'error'; }
     if (turn !== panelTurn || !host) return;
     if (data) panels.set(panel, { at: Date.now(), data }); else if (!kept) state = 'error';
+    if (state === 'error') globalThis.GZ_I18N?.notice?.(t("Couldn't load this. Try again in a moment."), panel);
     const had = root.activeElement && el.panel.contains(root.activeElement);
     drawPanel(panel, data || kept?.data, state);
     placePanel();

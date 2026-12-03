@@ -227,7 +227,8 @@ var GZ_EDITOR_XBG = globalThis.GZ_EDITOR_XBG || (() => {
     for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
     return btoa(out);
   };
-  const say = (box, text) => { box.textContent = text; };
+  // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
+  const say = (box, text, fail) => { if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail); box.textContent = text; };
   const linkNote = () => {
     const m = mediaOf();
     if (!m) return '';
@@ -245,7 +246,7 @@ var GZ_EDITOR_XBG = globalThis.GZ_EDITOR_XBG || (() => {
       return;
     }
     const url = GZ_XPARTS.MEDIA.url(v);
-    if (!url) return say(note, tr('That isn’t a link Glaze can use. It must start with https:// and name a website.'));
+    if (!url) return say(note, tr('That isn’t a link Glaze can use. It must start with https:// and name a website.'), 'link');
     input.value = url;
     // The worker fetches the file (looks/media.js remote) and refuses a host the browser doesn't hold: asked for here, in the
     // change that takes the link (a paste and Enter, or leaving the box), before anything is awaited (core/site.js reach).
@@ -253,8 +254,8 @@ var GZ_EDITOR_XBG = globalThis.GZ_EDITOR_XBG || (() => {
     GZ_SITE.reach([url], input, { kind: 'media', src: url, mediaKind: kind }).then((held) => {
       if (held === null) return; // sent to Settings' own tab
       if (pick !== mediaPick || input.value !== url) return; // a later choice owns the answer, even for the same URL
-      if (!held) return say(note, tr('That link can’t be saved.'));
-      if (!setMedia({ type: kind, src: url })) return say(note, tr('That link can’t be saved.'));
+      if (!held) return say(note, tr('That link can’t be saved.'), 'held');
+      if (!setMedia({ type: kind, src: url })) return say(note, tr('That link can’t be saved.'), 'link');
       say(note, linkNote());
       say(mediaSay, '');
       drawTuning();
@@ -266,16 +267,16 @@ var GZ_EDITOR_XBG = globalThis.GZ_EDITOR_XBG || (() => {
     input.value = '';
     if (!file) return;
     const L = GZ_MEDIA.LIMIT.bg, cap = mediaKind === 'video' ? L.video : mediaKind === 'image' ? L.image.bytes : L.lottie;
-    if (file.size > cap) return say(mediaFileSay, tr('That file is too big for this kind (the most is {max}).', { max: mb(cap) }));
+    if (file.size > cap) return say(mediaFileSay, tr('That file is too big for this kind (the most is {max}).', { max: mb(cap) }), 'size');
     let b64;
-    try { b64 = await b64Of(file); } catch { return say(mediaFileSay, tr('Couldn’t read that file.')); }
+    try { b64 = await b64Of(file); } catch { return say(mediaFileSay, tr('Couldn’t read that file.'), 'read'); }
     say(mediaFileSay, tr('Checking the file…'));
     const r = await askWorker({ op: 'put', kind: mediaKind, b64 });
     if (!r?.ok) return say(mediaFileSay, r?.error === 'full' ? tr('There isn’t room to keep it. Remove a file below first.') : r?.error === 'type' ? tr('Glaze can’t play that file as this kind.')
       : r?.error === 'meta' ? tr('Glaze can’t take the location and device details out of that file, so it won’t keep it. Save a copy without them and try again.')
-      : r?.error === 'big' ? tr('That file is too big for this kind (the most is {max}).', { max: mb(cap) }) : tr('Glaze couldn’t keep that file.'));
+      : r?.error === 'big' ? tr('That file is too big for this kind (the most is {max}).', { max: mb(cap) }) : tr('Glaze couldn’t keep that file.'), r?.error || true);
     say(mediaFileSay, '');
-    if (!setMedia({ type: mediaKind, src: `file:${r.h}` })) return say(mediaFileSay, tr('That file can’t be saved.'));
+    if (!setMedia({ type: mediaKind, src: `file:${r.h}` })) return say(mediaFileSay, tr('That file can’t be saved.'), 'media');
     say(document.getElementById('x-media-note'), linkNote());
     drawTuning();
     drawKept();
@@ -361,11 +362,15 @@ var GZ_EDITOR_XBG = globalThis.GZ_EDITOR_XBG || (() => {
     document.getElementById('x-media')?.after(mediaKept); // not inside the media builder: reachable whatever Background is
     X.fromPreview((d) => {
       const seen = mediaSays(d);
-      if (seen !== null) { mediaSay.textContent = seen; return; }
+      if (seen !== null) {
+        say(mediaSay, seen, A.s.bg.kind === 'media' && d.gzMediaState.state === 'failed' && 'preview');
+        return;
+      }
       const said = sceneSays(d);
       if (said === null) return;
       const box = A.s.bg.kind === 'layers' ? layersScene : sceneSay;
-      box.textContent = said;
+      const failed = !d.gzSceneStep && d.gzSceneFailed && ['shader', 'layers'].includes(A.s.bg.kind);
+      say(box, said, failed && 'preview');
       if (d.gzSceneFailed?.errors?.length && A.s.bg.kind === 'shader' && ['compile', 'refused'].includes(d.gzSceneFailed.why)) showErrors(d.gzSceneFailed.errors, 'device');
     });
     render();

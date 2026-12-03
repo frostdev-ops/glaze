@@ -1416,6 +1416,39 @@ test("Ultra syllabus import: a document with nothing readable says so; a file's 
   assert.doesNotMatch(p.dlg.textContent, /Check what Glaze found/);
 });
 
+test('syllabus file and document picker warnings follow the visible read', async () => {
+  const held = [], notices = [];
+  const p = await docsPage({ read: () => new Promise((_, reject) => held.push(reject)) },
+    { '/bbcswebdav/pid-9504-': (url, o) => served([], 2048, 'application/pdf')(url, o) });
+  p.ctx.GZ_I18N = { ...p.ctx.GZ_I18N, notice: (text) => notices.push(text) };
+  p.doc.getElementById('gz-syl-file').files = [{ name: 'Private.pdf' }];
+  const file = () => byText(p.dlg, 'Read it').fire('click');
+  file(); await settle(12);
+  file(); await settle(12);
+  held.shift()(new Error('Private.pdf'));
+  await settle(12);
+  assert.deepEqual(notices, [], 'a replaced file read stays quiet');
+  held.shift()(new Error('Private.pdf'));
+  await settle(12);
+  const generic = "Glaze couldn't read that file.";
+  assert.equal(p.status(), generic);
+  assert.deepEqual(notices, [generic]);
+  await p.pick('Math Syllabus');
+  held.shift()(Object.assign(new Error('That file is too large.'), { mine: true }));
+  await settle(12);
+  assert.equal(p.status(), 'That file is too large.');
+  assert.deepEqual(notices, [generic, 'That file is too large.']);
+  p.ctx.GZ_DOCTEXT = { ...p.ctx.GZ_DOCTEXT, tokens() { throw new Error('document reader'); } };
+  await p.pick('Math Syllabus');
+  assert.equal(p.status(), generic);
+  assert.deepEqual(notices, [generic, 'That file is too large.', generic]);
+  file(); await settle(12);
+  p.dlg.close();
+  held.shift()(new Error('late failure'));
+  await settle(12);
+  assert.equal(notices.length, 3);
+});
+
 // Hold a code load across a close, another click, or a course change.
 const holdSylNeed = (p, wanted) => {
   const need = p.ctx.GZ_CTX.need, held = [];

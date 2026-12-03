@@ -42,7 +42,7 @@ button:focus-visible { outline: 2px solid var(--gz-accent); outline-offset: 2px;
     }, { threshold: 1, trackVisibility: true, delay: 100 });
     if (io.trackVisibility !== true) { io.disconnect(); io = null; }
   } catch { io = null; }
-  const say = (text) => { if (note) note.textContent = text; return false; };
+  const say = (text) => { globalThis.GZ_I18N?.notice?.(text); if (note) note.textContent = text; return false; };
   const human = (e, look) => {
     if (!e.isTrusted || !(navigator.userActivation?.isActive ?? true)) return say(t('Click this button directly to continue.'));
     if (!look || !io) return true;

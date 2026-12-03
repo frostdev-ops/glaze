@@ -8,6 +8,10 @@ var GZ_PET_LIBRARY = (() => {
     const input = make('input'), status = make('p'), list = make('div'), mods = make('div');
     input.type = 'file'; input.multiple = true; input.accept = '.zip,.json,.png,.webp'; input.setAttribute('aria-label', t('Import a pet package'));
     status.setAttribute('role', 'status');
+    const failed = (key, why) => {
+      status.textContent = t(key);
+      globalThis.GZ_I18N?.notice?.(status.textContent, why);
+    };
     let revision = 0, alive = true, started = false, players = [];
     const render = async () => {
       if (!alive) return;
@@ -30,7 +34,7 @@ var GZ_PET_LIBRARY = (() => {
           remove.addEventListener('click', async (e) => {
             if (!e.isTrusted) return;
             try { const r = await send({ op: 'delete', id: pet.id }); if (!r?.ok) throw error(); await render(); }
-            catch { status.textContent = t('Couldn’t update your pet library. Existing pets were kept.'); }
+            catch { failed('Couldn’t update your pet library. Existing pets were kept.', 'delete'); }
           }); card.append(remove);
         }
       }
@@ -47,7 +51,9 @@ var GZ_PET_LIBRARY = (() => {
           if (!e.isTrusted) return;
           add.disabled = true;
           const r = await send({ op: 'fromMod', mod: p.mod, pet: p.pet });
-          status.textContent = r?.ok ? t('Pet imported. Choose it in your habitat.') : t(r?.error === 'full' ? 'Your pet library is full. Remove a pet first.' : 'That pet couldn’t be added.');
+          if (r?.ok) status.textContent = t('Pet imported. Choose it in your habitat.');
+          else if (r?.error === 'full') failed('Your pet library is full. Remove a pet first.', 'full');
+          else failed('That pet couldn’t be added.', 'fromMod');
           await render(); await renderMods();
         });
         row.append(add);
@@ -79,11 +85,11 @@ var GZ_PET_LIBRARY = (() => {
         const reply = await send({ op: 'import', meta: pet, data: pet.data });
         if (!reply?.ok) throw error('Couldn’t update your pet library. Existing pets were kept.');
         status.textContent = t('Pet imported. Choose it in your habitat.'); await render();
-      } catch (error) { status.textContent = t(error?.pet === true ? error.message : 'Invalid pet package.'); }
+      } catch (error) { failed(error?.pet === true ? error.message : 'Invalid pet package.', 'import'); }
       finally { input.disabled = false; input.value = ''; }
     });
     root.append(input, status, list, mods);
-    const load = () => Promise.all([renderMods().catch(() => {}), render()]).catch(() => { status.textContent = t('Couldn’t update your pet library. Existing pets were kept.'); });
+    const load = () => Promise.all([renderMods().catch(() => {}), render()]).catch(() => failed('Couldn’t update your pet library. Existing pets were kept.', 'load'));
     const observer = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
       if (!alive || started || !entries.some((e) => e.isIntersecting)) return;
       started = true; observer.disconnect(); load();

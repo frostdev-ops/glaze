@@ -918,3 +918,21 @@ test('a version restored in the compact box keeps the draft\'s empty lines, and 
   assert.equal(empties(back.html), 5);
   assert.deepEqual(linksOf(back.delta), DRAFT_LINKS);
 });
+
+test('a persistent autosave failure warns once and warns again after a successful write', async () => {
+  const { local, f } = await capped({ room: true });
+  const write = local.set, warnings = [];
+  const refuse = () => { throw Error('QUOTA_BYTES'); };
+  f.sandbox.GZ_I18N = { notice: (text) => warnings.push(text) };
+  local.set = refuse;
+  f.type(' More.');
+  assert.equal(await f.$.save(), null);
+  assert.equal(await f.$.save(), null);
+  assert.equal(f.sandbox.state.textContent, 'Not saved');
+  local.set = write;
+  assert.ok(await f.$.save());
+  local.set = refuse;
+  f.type(' Another edit.');
+  assert.equal(await f.$.save(), null);
+  assert.deepEqual(warnings, ['Not saved', 'Not saved']);
+});

@@ -316,3 +316,24 @@ test('a Google file larger than Drive exports names itself as too large, not as 
   assert.equal(err(s), 'Lab notes: That file is too large.');
   assert.equal(submitOff(s), false);
 });
+
+test('a missing Drive file and a changed Documents attachment show their titles and log the English failures', async () => {
+  const s = setup({ picked: [file('1Gone', 'My lab notes.docx', MIME.docx)] });
+  const warnings = [];
+  s.ctx.GZ_DIAG = { log: (level, message) => warnings.push(message) };
+  for (const script of ['core/i18n.js', 'i18n/es.js']) {
+    const src = require('node:fs').readFileSync(require.resolve('../../extension/' + script), 'utf8');
+    require('node:vm').runInContext(src, s.ctx);
+  }
+  const t = s.ctx.GZ_WRITER_FRAME.t = (key, vars) => s.ctx.GZ_I18N.t(key, vars, 'es');
+  s.ctx.GZ_WRITER_PAPERS = { open: () => ({ get: async () => null }) };
+  await s.open(); s.builds[0].resolve(); await s.flush();
+  s.click('.gs-drive'); await settle(s, 20);
+  const missing = "Glaze can't reach this file in Google Drive.";
+  assert.equal(err(s), 'My lab notes.docx: ' + t(missing));
+  await s.ctx.GZ_WRITER_SUBMIT_SHEET.open(s.api, null, { attach: { key: 'doc:1', title: 'Private draft' } });
+  await s.flush();
+  const changed = 'The document changed or was deleted. Remove it and pick it again. Nothing was submitted.';
+  assert.equal(err(s), 'Private draft: ' + t(changed));
+  assert.deepEqual(warnings, ['notice: ' + missing, 'notice: ' + changed]);
+});

@@ -62,7 +62,7 @@ function GZ_NAVBAR_WIDGETS(X, { make, icon, isPreview }) {
       if (!current()) return;
       const data = GZ_TODO.clean(raw[plan.key]), mode = GZ_SANITIZE(options).todo.done;
       nextItems = plan.items.filter((i) => i && !i.ov?.dismissed && !GZ_TODO.isDone(i, mode, data.items[`${i.type}:${i.id}`]?.done)); nextError = false;
-    } catch { if (current()) { nextRetry = { key, at: Date.now() + 60000 }; nextItems = []; nextAt = 0; nextError = true; } }
+    } catch { if (current()) { nextRetry = { key, at: Date.now() + 60000 }; nextItems = []; nextAt = 0; nextError = true; globalThis.GZ_I18N?.notice?.(t("Glaze couldn't load this. Try again in a moment."), 'next'); } }
     finally {
       if (nextBusy !== pending) return;
       const fresh = current();
@@ -88,6 +88,7 @@ function GZ_NAVBAR_WIDGETS(X, { make, icon, isPreview }) {
     timerPending = false;
     if (!live() || token !== rev || read !== reads) return;
     node.status.textContent = r?.ok ? '' : t('Not saved. Try again in a moment.');
+    if (!r?.ok) globalThis.GZ_I18N?.notice?.(node.status.textContent, r?.error || 'timer');
     timerFailed = r?.ok ? '' : JSON.stringify(W.cleanTimer(local.widgetTimer));
     if (r?.ok) { local.widgetTimer = r.timer; if (op !== 'advance') advanced = ''; }
     if (deadline && r?.advanced === deadline && document.visibilityState !== 'hidden' && Date.now() - deadline < 2000) X.moment?.('timer.done', null, `timer ${deadline}`);

@@ -247,7 +247,7 @@ if (typeof document !== 'undefined' && globalThis.chrome?.runtime?.id) (globalTh
       if (current() !== KEYED || want !== id) return;
       await write((cur) => G.keyed(cur, id, list, picked === KEYED));
     };
-    const say = (text) => { note = text; render(); };
+    const say = (text, why) => { note = text; render(); globalThis.GZ_I18N?.notice?.(text, why); };
     const refusal = (r) => (r.reason === 'request-rejected' && [401, 403].includes(r.status) ? t('Key refused') : X.reason(r.reason || r.error, t));
     // Connect: the key kept for the provider, its host asked for from the click, then checked, then its model chosen.
     const connect = (e, from) => {
@@ -264,10 +264,10 @@ if (typeof document !== 'undefined' && globalThis.chrome?.runtime?.id) (globalTh
         const r = await send({ op: 'set', id, cfg: { provider: 'openai', key } });
         if (!r.ok) return say(t('Could not save. Try again.'));
         await connections();
-        if (!await asked) { tested[id] = { state: 'unavailable', reason: 'permission' }; return say(t('Glaze isn’t allowed to reach {host}.', { host: `⁨${new URL(base).host}⁩` })); }
+        if (!await asked) { tested[id] = { state: 'unavailable', reason: 'permission' }; return say(t('Glaze isn’t allowed to reach {host}.', { host: `⁨${new URL(base).host}⁩` }), 'permission'); }
         const test = await send({ op: 'test', id });
         tested[id] = test.ok ? test : { state: 'unavailable', reason: test.error };
-        if (tested[id].state !== 'ready') return say(refusal(tested[id]));
+        if (tested[id].state !== 'ready') return say(refusal(tested[id]), tested[id].reason || tested[id].error);
         replacing = false;
         await use(id);
         if (api.shown() !== 'off') api.bloom(form);

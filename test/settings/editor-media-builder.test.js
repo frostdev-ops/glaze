@@ -43,19 +43,24 @@ const rig = ({ parts = null, reply = (m) => (m.op === 'list' ? { ok: true, files
   doc.getElementById = (id) => everything().find((e) => e.id === id) || null;
   doc.querySelector = () => null;
   doc.querySelectorAll = () => [];
-  const sent = [], listeners = {}, asked = [];
+  const sent = [], listeners = {}, asked = [], logs = [];
   const ctx = vm.createContext({
     document: doc, console, Promise, JSON, Object, Array, String, Number, Math, Error, Set, Map, URL, btoa, Uint8Array, ArrayBuffer, clearTimeout, setTimeout, CSS: { escape: (s) => s }, structuredClone,
     Option: function Option(text, value, d, selected) { const o = new El('option', doc); Object.assign(o, { text, value: value ?? text, selected: !!selected }); o.textContent = text; return o; },
     chrome: { runtime: { lastError: null, getManifest: () => ({ host_permissions: ['https://frostdev.io/*'] }), sendMessage: (m, cb) => { sent.push(m); const r = Promise.resolve(reply(m)); if (cb) r.then(cb); return r; } },
       ...(permissions && { permissions: { request: (o) => { asked.push([...o.origins]); return Promise.resolve(answer(o.origins)); } } }) },
     location: { origin: 'chrome-extension://glaze' }, addEventListener: (t, f) => { (listeners[t] ||= []).push(f); },
+    GZ_DIAG: { log: (level, text) => logs.push([level, text]) },
     GZ_XPARTS: XP, GZ_MEDIA: MEDIA, GZ_SPEC: D.GZ_SPEC, GZ_COLORS: D.GZ_COLORS, GZ_MX: require('../../extension/looks/motionx.js'),
   });
+  const messages = require('../../extension/_locales/en/messages.json');
+  ctx.chrome.i18n = { getMessage: (key) => messages[key]?.message || '' };
   vm.runInContext(`${read('core/site.js')}\n${read('settings/editor-x.js')}\n${read('settings/editor-xbg.js')}\nglobalThis.X = GZ_EDITOR_X; globalThis.BG = GZ_EDITOR_XBG;`, ctx);
+  vm.runInContext(read('i18n/de.js'), ctx);
+  vm.runInContext(read('core/i18n.js'), ctx);
   const s = { parts: structuredClone(parts), bg: { kind: 'media' }, motion: { level: 'full' } }, writes = [];
   const frame = { contentWindow: {} };
-  ctx.X.mount({ s, t: (str, v) => str.replace(/\{(\w+)\}/g, (_, k) => v?.[k]), save: (keys, soon, only) => writes.push({ keys, only, media: structuredClone(s.parts?.x?.bg?.media ?? null) }), preview() {}, frame });
+  ctx.X.mount({ s, t: ctx.GZ_I18N.t, save: (keys, soon, only) => writes.push({ keys, only, media: structuredClone(s.parts?.x?.bg?.media ?? null) }), preview() {}, frame });
   const media = () => s.parts?.x?.bg?.media ?? null;
   const find = (pred) => roots['x-media'].all.find(pred);
   const kind = () => find((e) => e.tagName === 'select');
@@ -65,7 +70,7 @@ const rig = ({ parts = null, reply = (m) => (m.op === 'list' ? { ok: true, files
   const settle = () => new Promise((done) => setTimeout(done, 5));
   // The preview frame reporting to the editor.
   const report = (data) => { for (const f of listeners.message || []) f({ origin: 'chrome-extension://glaze', source: frame.contentWindow, data }); };
-  return { s, ctx, sent, writes, media, kind, link, note, picker, settle, report, roots, find, asked };
+  return { s, ctx, sent, writes, media, kind, link, note, picker, settle, report, roots, find, asked, logs };
 };
 const pickKind = (r, k) => { const sel = r.kind(); sel.value = k; sel.fire('change'); };
 const typeLink = (r, v) => { const l = r.link(); l.value = v; l.fire('change'); };
@@ -182,12 +187,26 @@ test('the preview reporting a file past the limits says so, in words that are no
   const text = status().find((t) => /won’t play that file/.test(t));
   assert.ok(text, `a limits message among ${JSON.stringify(status())}`);
   assert.match(text, /12 MB/);
-  assert.match(text, /4096/);
+  assert.match(text, /4,096/);
   r.report({ gzMediaState: { state: 'failed', why: 'load' } });
   assert.ok(status().some((t) => /couldn’t load it/.test(t)), 'a link that does not load is still about the link');
   assert.ok(!status().some((t) => /won’t play that file/.test(t)));
   r.report({ gzMediaState: { state: 'ready' } });
   assert.ok(status().includes('The preview is playing it.'));
+  assert.deepEqual(r.logs, [
+    ['warn', 'notice: Glaze won’t play that file: it is over the limits for a background ({video} for a video, {image} for a picture, {side} pixels a side) or isn’t a video or picture it can check. The gradient shows instead. (preview)'],
+    ['warn', 'notice: The preview couldn’t load it, so the gradient shows instead. Check the link, or whether this browser plays that format. (preview)'],
+  ]);
+});
+
+test('a failed shader preview logs the visible failure and leaves progress and driver details out', () => {
+  const r = rig({});
+  r.s.bg.kind = 'shader';
+  r.report({ gzSceneStep: { level: 0, scale: 1 } });
+  r.report({ gzSceneFailed: { why: 'lost', info: 'private driver text' } });
+  r.report({ gzSceneFailed: { why: 'empty' } });
+  r.report({ gzMediaState: { state: 'failed', why: 'load' } });
+  assert.deepEqual(r.logs, [['warn', 'notice: The graphics stopped while drawing this: showing the gradient. (preview)']]);
 });
 
 test('a file whose location and device details cannot be taken out is not kept, and the editor says why', async () => {

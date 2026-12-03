@@ -48,7 +48,7 @@ var GZ_ANNOUNCE_READ = globalThis.GZ_ANNOUNCE_READ || (() => {
     } catch { /* user input, navigation or Glaze switched off */ }
     finally { if (restore === ctl) restore = null; }
   };
-  const tell = (p, text, error = false) => { p.status.textContent = text; p.status.classList.toggle('sr-only', !error); };
+  const tell = (p, text, error = false) => { p.status.textContent = text; p.status.classList.toggle('sr-only', !error); if (error) globalThis.GZ_I18N?.notice?.(text); };
   const paint = (p) => {
     const running = bulk?.p === p;
     const label = running ? t('Marking…') : t('Mark all as read');

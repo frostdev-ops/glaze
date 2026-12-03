@@ -485,28 +485,30 @@ test('on Gradescope: only with Glaze and its switch on; whose account first; red
   assert.deepEqual(await run({ enhance: { gradescope: false } }), { fetched: [], drawn: [], sent: [] }, 'its switch off: nothing');
 });
 
-test('on Gradescope: the bar is drawn only if both switches still hold after every wait, and goes when either is turned off', async () => {
+const barPage = (() => {
   // Just enough of an element for the bar.
   class E {
     constructor(tag = 'div') { this.tagName = tag.toUpperCase(); this.children = []; this.dataset = {}; this.attrs = {}; this.on = {}; this.parent = null; this.style = { setProperty: (k, v) => { this.style[k] = v; }, removeProperty: (k) => { delete this.style[k]; } }; }
     append(...xs) { for (const x of xs) { if (x && typeof x === 'object') x.parent = this; this.children.push(x); } }
     prepend(x) { x.parent = this; this.children.unshift(x); }
     remove() { if (this.parent) this.parent.children = this.parent.children.filter((c) => c !== this); this.parent = null; }
+    replaceWith(node) { const at = this.parent.children.indexOf(this); this.parent.children[at] = node; node.parent = this.parent; this.parent = null; }
+    focus() {}
     attachShadow() { return (this.shadowRoot = new E('shadow')); }
     addEventListener(t, f) { this.on[t] = f; }
     setAttribute(k, v) { this.attrs[k] = v; }
     getAttribute(k) { return this.attrs[k] ?? null; }
     querySelector() { return null; }
-    querySelectorAll() { return []; }
+    querySelectorAll(tag) { return this.children.filter((x) => x instanceof E).flatMap((x) => [...(x.tagName === tag.toUpperCase() ? [x] : []), ...x.querySelectorAll(tag)]); }
     closest() { return this; }
   }
-  const run = async ({ lang = 'en', offWhileLoading = false, look = {}, readFails = false } = {}) => {
+  const run = async ({ lang = 'en', offWhileLoading = false, look = {}, readFails = false, coursePage = el() } = {}) => {
     const sync = { enhance: { gradescope: true }, look }, work = pageWork();
     const local = {
       seenCourses: { 'canvas:https://c.test/7': { name: 'Calculus I', code: 'MATH 1350', canvas: true } },
       gradescope: { acct: { id: A1, name: 'Sam' } },
     };
-    const changed = [];
+    const changed = [], notices = [];
     const main = new E('main');
     const box = new E('a');
     box.attrs.href = '/courses/900001';
@@ -514,11 +516,12 @@ test('on Gradescope: the bar is drawn only if both switches still hold after eve
     const get = (s) => ({ get: (k, cb) => { if (readFails) throw Error('storage failed'); cb(Object.fromEntries([].concat(k).filter((x) => x in s).map((x) => [x, s[x]]))); } });
     const context = vm.createContext({
       URL, console, Promise, Date, setTimeout: work.setTimeout, TextEncoder, crypto: work.crypto, matchMedia: () => ({ matches: false, addEventListener() {} }), clearTimeout: work.clearTimeout, addEventListener() {}, navigator: { language: lang }, location: { pathname: '/' },
-      DOMParser: class { parseFromString() { return { querySelector: (q) => (q === 'input[name="user[email]"]' ? { getAttribute: () => EMAIL } : null) }; } },
-      fetch: async (u) => ({ ok: true, url: `https://www.gradescope.com${u}`, text: async () => 'account' }),
+      GZ_DIAG: { log: (_level, msg) => notices.push(msg) },
+      DOMParser: class { parseFromString(text) { return text === 'account' ? { querySelector: (q) => (q === 'input[name="user[email]"]' ? { getAttribute: () => EMAIL } : null) } : coursePage; } },
+      fetch: async (u) => ({ ok: true, url: `https://www.gradescope.com${u}`, text: async () => u === '/account/edit' ? 'account' : 'course' }),
       document: { querySelector: (q) => (q === 'main' ? main : null), querySelectorAll: (q) => (q.includes('courseBox') ? [box] : []), body: new E('body'), createElement: (t) => new E(t) },
       chrome: {
-        i18n: { getUILanguage: () => lang },
+        i18n: { getUILanguage: () => lang, getMessage: require('../helpers/notice-locale.cjs') },
         runtime: {
           id: 'glaze', getURL: (p) => `chrome-extension://x/${p}`,
           sendMessage: (m, cb) => {
@@ -538,8 +541,13 @@ test('on Gradescope: the bar is drawn only if both switches still hold after eve
       for (const f of changed) f(Object.fromEntries(Object.keys(patch).map((k) => [k, { newValue: patch[k] }])), 'sync');
       await work.settle();
     };
-    return { main, off };
+    return { main, off, notices };
   };
+  return run;
+})();
+
+test('on Gradescope: the bar is drawn only if both switches still hold after every wait, and goes when either is turned off', async () => {
+  const run = barPage;
   // Glaze turned off while the page's words load: the old wait draws nothing.
   assert.equal((await run({ lang: 'de', offWhileLoading: true })).main.children.length, 0);
   // Drawn, then Glaze turned off: it goes. Drawn, then the Gradescope switch turned off: it goes too.
@@ -564,4 +572,22 @@ test('on Gradescope: the bar is drawn only if both switches still hold after eve
   const c = await run();
   await c.off({ enhance: { gradescope: true, todo: true } });
   assert.equal(c.main.children.length, 1);
+});
+
+
+test('saving Gradescope course choices reports only the failures shown alongside the result', async () => {
+  const missing = "Gradescope didn't answer for every course. Glaze tries again on your next visit.";
+  for (const [coursePage, warning, notice] of [
+    [el(), missing, 'notice: ' + missing],
+    [docOf([tr({ title: '', aid: '105' })]), 'Unreadable rows: 1', 'notice: Unreadable rows: {n}'],
+    [docOf([]), '', ''],
+  ]) {
+    const { main, notices } = await barPage({ coursePage });
+    const root = main.children[0].shadowRoot, [form] = root.querySelectorAll('form');
+    form.querySelectorAll('select')[0].value = 'canvas:https://c.test/7';
+    await form.on.submit({ isTrusted: true, preventDefault() {} });
+    const status = root.querySelectorAll('p').find((p) => p.role === 'status');
+    assert.equal(status.textContent, ["Saved. You can change this in Glaze's settings.", warning].filter(Boolean).join(' '));
+    assert.deepEqual(notices, notice ? [notice] : []);
+  }
 });

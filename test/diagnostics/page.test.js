@@ -40,11 +40,18 @@ test('Glaze\'s marks, parts and frames on the page, counted', () => {
 test('page metadata keeps student identifiers out of the outline, marks and extension frame names', () => {
   const privateName = 'personal-lab-journal';
   const root = node('BODY', { attrs: { ['data-gz-' + privateName]: '' }, kids: [
-    node('CUSTOM-' + privateName.toUpperCase(), { id: privateName, cls: [privateName, 'gz-personal-lab-journal'], attrs: { role: privateName } }),
+    node('CUSTOM-' + privateName.toUpperCase(), { id: 'Personal Lab Journal', cls: ['personal.lab@journal', '1personal', 'p'.repeat(49)], attrs: { role: privateName } }),
     node('IFRAME', { src: 'chrome-extension://other/' + privateName + '.html' }),
   ] });
   const doc = { documentElement: root, querySelectorAll: () => all(root) };
-  assert.doesNotMatch(JSON.stringify([P.outline(root), P.glaze(doc)]), /personal/i);
+  assert.doesNotMatch(JSON.stringify([P.outline(root), P.glaze(doc)]), /personal|ppp/i);
+});
+
+test('the outline keeps ids and classes that look like code, each run of digits as #', () => {
+  const body = node('BODY', { kids: [
+    node('DIV', { id: 'course-_29341_1', cls: ['base-grades-course-tile', 'ng-scope', 'col_12', 'x'.repeat(48), 'y'.repeat(49), 'é-class', 'a b'] }),
+  ] });
+  assert.deepEqual(P.outline(body).tree[4][0].slice(1, 3), ['course-_#_#', `base-grades-course-tile ng-scope col_# ${'x'.repeat(48)}`]);
 });
 
 
@@ -74,4 +81,14 @@ test('read() carries the features\' state registered in this frame', () => {
     delete globalThis.GZ_DIAG;
     assert.equal(P.read(false).state, undefined, 'no capture, no state');
   } finally { for (const k of ['location', 'chrome', 'window', 'innerWidth', 'innerHeight', 'matchMedia', 'document', 'GZ_DIAG']) delete globalThis[k]; }
+});
+
+test('reinjecting the report reader replaces a previously loaded outline policy', () => {
+  const fs = require('node:fs'), vm = require('node:vm');
+  const root = node('DIV', { id: 'Jane Doe', cls: ['ng-scope'] });
+  const ctx = vm.createContext({ GZ_DIAG_PAGE: { outline: el => ({ tree: [el.tagName, el.id] }) } });
+  vm.runInContext(fs.readFileSync(require.resolve('../../extension/diagnostics/page.js'), 'utf8'), ctx);
+  const tree = ctx.GZ_DIAG_PAGE.outline(root).tree;
+  assert.equal(tree[1], '');
+  assert.equal(tree[2], 'ng-scope');
 });

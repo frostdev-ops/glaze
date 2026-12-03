@@ -169,8 +169,8 @@ var GZ_MODSEDIT = globalThis.GZ_MODSEDIT || (() => {
       for (const [k, v] of Object.entries(props)) if (v == null || v === false) continue; else if (k in e && !k.includes('-')) e[k] = v; else e.setAttribute(k, v === true ? '' : v);
       return e;
     };
-    const say = (el, text, err = false) => { el.classList.toggle('err', err); el.textContent = ''; requestAnimationFrame(() => { el.textContent = text; }); };
-    const why = (e) => t(e?.why || "That mod file is damaged, or isn't a Glaze mod.", e?.vars || {});
+    const say = (el, text, err = false) => { if (err) globalThis.GZ_I18N?.notice?.(text); el.classList.toggle('err', err); el.textContent = ''; requestAnimationFrame(() => { el.textContent = text; }); };
+    const why = (e) => e?.refusal ? refusal(e.refusal, t) : t(e?.why || "That mod file is damaged, or isn't a Glaze mod.", e?.vars || {});
     const download = (bytes, name, type = 'application/octet-stream') => {
       const url = URL.createObjectURL(new Blob([bytes], { type }));
       h('a', { href: url, download: name }).click();
@@ -473,7 +473,7 @@ var GZ_MODSEDIT = globalThis.GZ_MODSEDIT || (() => {
     };
     const makeKey = async () => {
       const r = await send({ op: 'author' });
-      if (!r.ok) throw Object.assign(new Error('author'), { why: refusal(r, t) });
+      if (!r.ok) throw Object.assign(new Error('author'), { refusal: r });
       if (r.created) say(keySaid, t('Made your author key. Back it up now: without it you can’t update your mods.'));
       return r.key;
     };
@@ -503,7 +503,9 @@ var GZ_MODSEDIT = globalThis.GZ_MODSEDIT || (() => {
       let id;
       try { id = (await B().pack(loaded.files, loaded.manifest, key)).id; } catch (e) { return say(publishSaid, why(e), true); }
       const r = await channel({ op: 'ownLink', id });
-      say(publishSaid, r.ok && await copy(r.link) ? t('Copied the channel link.') : t('This mod has no channel yet.'), !r.ok);
+      if (!r.ok) return say(publishSaid, t('This mod has no channel yet.'), true);
+      if (!await copy(r.link)) return say(publishSaid, t('Could not copy the invite. Try again.'), true);
+      say(publishSaid, t('Copied the channel link.'));
     });
     $('mod-key-make').addEventListener('click', () => makeKey().catch((e) => say(keySaid, why(e), true)));
     $('mod-key-save').addEventListener('click', async (e) => {

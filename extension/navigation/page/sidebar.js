@@ -495,7 +495,9 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
   // ---- Glaze's parts of the column -----------------------------------------------------------------------------------
   let live0 = null;
   const say = (text) => { if (live) live.textContent = text; else live0 = text; };
+  // Only ever a failure, logged for a diagnostic report.
   const status = (text) => {
+    globalThis.GZ_I18N?.notice?.(text);
     if (!note) return;
     note.textContent = text;
     clearTimeout(noteTimer);

@@ -147,7 +147,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     for (let i = 0; i < 50 && !api.context?.()?.assignment && opening === openings && P()?.current() === api; i++) await new Promise((r) => setTimeout(r, 200));
     if (sheet || opening !== openings || P()?.current() !== api || api.importing?.() || frame.mode() !== 'paper' || frame.kind() !== 'assignment') return;
     if (!file && compact !== !!api.compact?.()) return;
-    if (file) { const error = L().fileError(file); if (error) { api.notify?.(error); return; } }
+    if (file) { const error = L().fileError(file); if (error) { api.notify?.(error, true); return; } }
     globalThis.GZ_WRITER_IMPORT?.close();
     // other: a kind's viewer (writer-kinds.js), its file the one built.
     const kindId = api.kind?.() || 'paper', other = !file && kindId !== 'paper', only = !file && compact;
@@ -291,8 +291,12 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
       a.ui.sizeEl.textContent = t('{n} KB', { n: nf(L().kb(a.size)) });
       a.ui.x.setAttribute('aria-label', t('Remove {name}', { name: a.name }));
     };
-    const refuse = (a, why) => { drop(a, false); err.textContent = why; };
-    const room = () => { if (list.length < L().MAX_ATTACH) return true; err.textContent = t('Attach up to {n} documents.', { n: L().MAX_ATTACH }); return false; };
+    const attachmentError = (message, filename) => {
+      globalThis.GZ_I18N?.notice?.(message);
+      return filename === undefined ? message : `${filename}: ${message}`;
+    };
+    const refuse = (a, message, filename) => { drop(a, false); err.textContent = attachmentError(message, filename); };
+    const room = () => { if (list.length < L().MAX_ATTACH) return true; err.textContent = t('Attach up to {n} documents.', { n: L().MAX_ATTACH }); globalThis.GZ_I18N?.notice?.(err.textContent); return false; };
     // A document picked from Documents, exported here.
     mine.addDoc = (doc) => {
       if (mine.busy || sheet !== mine || !doc?.key || !room()) return;
@@ -324,14 +328,15 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
         await stage(a, f);
       }).catch((e) => {
         if (!alive(a)) return;
-        refuse(a, e?.error === 'large' ? t('{name} is larger than 50 MB.', { name: title }) : e?.error === 'changed' ? `${title}: ${t(SAYS.changed)}` : t('{name} could not be made.', { name: title }));
+        if (e?.error === 'changed') refuse(a, t(SAYS.changed), title);
+        else refuse(a, t(e?.error === 'large' ? '{name} is larger than 50 MB.' : '{name} could not be made.', { name: title }));
       }).finally(() => { making--; if (sheet === mine) ready(); });
     };
     // An external caller retries after the current file is staged; accepting another buffer would retain both.
     mine.add = (f) => {
       if (mine.busy || making || sheet !== mine || !room()) return false;
       const why = L().handInError(f);
-      if (why) { err.textContent = why === 'large' ? t('{name} is larger than 50 MB.', { name: String(f?.name || '') }) : t(SAYS.file); return false; }
+      if (why) { err.textContent = why === 'large' ? t('{name} is larger than 50 MB.', { name: String(f?.name || '') }) : t(SAYS.file); globalThis.GZ_I18N?.notice?.(err.textContent, why); return false; }
       const a = { title: String(f.name).replace(/\.[^.]+$/, '') };
       a.ui = row(f.name, L().tag(f.name), L().tag(f.name).toLowerCase());
       a.ui.x.addEventListener('click', () => drop(a, true));
@@ -353,7 +358,11 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     const driveWhy = (why) => (why === 'cancel' ? '' : why === 'missing' || why === 'denied' ? t("Glaze can't reach this file in Google Drive.")
       : why === 'busy' ? t('Google Drive is busy. Try again in a moment.') : why === 'export' ? t('That file is too large.') : why === 'type' || why === 'bad' ? t('That file could not be read.')
       : SIGN_IN.includes(why) ? t('Connect Google Drive again in Settings.') : t("Couldn't reach Google Drive. Try again in a moment."));
-    const tell = (why) => { if (why) err.textContent = err.textContent ? `${err.textContent} ${why}` : why; };
+    const tell = (message, filename) => {
+      if (!message) return;
+      const line = attachmentError(message, filename);
+      err.textContent = err.textContent ? `${err.textContent} ${line}` : line;
+    };
     const fromDrive = (f) => {
       const name = String(f.name), a = { title: name.replace(/\.[^.]+$/, '') };
       a.ui = row(name, L().tag(name), L().tag(name).toLowerCase());
@@ -378,7 +387,8 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
       }).catch((e) => {
         if (!alive(a)) return;
         drop(a, false);
-        tell(e?.why === 'size' || e?.error === 'large' ? t('{name} is larger than 50 MB.', { name }) : `${name}: ${(e?.why && driveWhy(e.why)) || t('That file could not be read.')}`);
+        if (e?.why === 'size' || e?.error === 'large') tell(t('{name} is larger than 50 MB.', { name }));
+        else tell((e?.why && driveWhy(e.why)) || t('That file could not be read.'), name);
       }).finally(() => { making--; if (sheet === mine) ready(); });
     };
     driveB?.addEventListener('click', async () => {
@@ -551,6 +561,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
         conflict = detail?.error === 'exists' && typeof detail.file === 'string' ? detail.file : null;
         replaceB.hidden = !conflict;
         err.textContent = [detail?.file ? t('File: {name}.', { name: detail.file }) : '', t(SAYS[detail?.error || code] || SAYS.page), detail?.retained?.length ? t('Use Blackboard editor to review or remove these uploads: {names}.', { names: detail.retained.join(', ') }) : ''].filter(Boolean).join(' ');
+        globalThis.GZ_I18N?.notice?.(t(SAYS[detail?.error || code] || SAYS.page), detail?.error || (typeof code === 'string' ? code : 'page'));
         for (const a of list) if (a.name === detail?.file) { a.ui.el.setAttribute('data-error', ''); a.ui.sizeEl.textContent = t('Not attached'); }
         ask();
       }
@@ -571,7 +582,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
   });
   frame.handle('submit:step', (m) => { if (waiting && m.run === waiting.run) waiting.step(m.step); });
   frame.handle('submit:held', (m) => { sheet?.held?.(m.text); });
-  frame.handle('submit:unavailable', (m) => P()?.current()?.notify?.(m.action === 'save' ? 'Not saved. Try again in a moment.' : 'Nothing was submitted. Try again in a moment.'));
+  frame.handle('submit:unavailable', (m) => P()?.current()?.notify?.(m.action === 'save' ? 'Not saved. Try again in a moment.' : 'Nothing was submitted. Try again in a moment.', true));
   frame.handle('submit:file', async (m) => {
     const mine = sheet;
     if (!mine?.busy || mine.cancelled || mine.run !== m.run || !Number.isInteger(m.index) || m.index < 0 || !mine.supply) return;
@@ -592,7 +603,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
       ok = !!(api && await Promise.race([api.save(), new Promise((r) => { timer = setTimeout(r, SAVE_WAIT, null); })]));
       ok = ok && P()?.current() === api && api.key() === key && (api.editor?.view?.state.doc ?? null) === (doc ?? null);
     } catch (e) { console.error(e); } finally { clearTimeout(timer); }
-    if (!ok) api?.notify?.('Not saved. Try again in a moment.');
+    if (!ok) api?.notify?.('Not saved. Try again in a moment.', true);
     frame.say({ type: 'submit:saved', request: m.request, ok });
   });
   frame.on('ready', () => {

@@ -198,6 +198,15 @@ const page = ({ on = true, stored = on, live = true, enabled = true, ultra = fal
   return env;
 };
 
+const recordNotices = (page) => {
+  const globals = page.run('globalThis'), messages = [];
+  globals.chrome.i18n = { ...globals.chrome.i18n, getMessage: require('../helpers/notice-locale.cjs') };
+  page.run(read('core/i18n.js'));
+  globals.GZ_DIAG = { log: (_level, message) => messages.push(message) };
+  globals.GZ_CTX.t = (key, vars) => globals.GZ_I18N.t(key, vars, 'en');
+  return messages;
+};
+
 test("the page's scripts can't open Notes or pick a note: a faked click, change or typing is ignored", async () => {
   const P = page();
   await P.seed([{ id: id(1), title: 'Biology notes', course: '7', html: '<p>bio</p>' }, { id: id(2), title: 'Secret history', course: '9', html: '<p>Previously closed private text</p>' }]);
@@ -397,10 +406,37 @@ test('Back up or restore settles the open note, then opens extension-only backup
   assert.equal(P.sent.length, before, 'a synthetic click does not open the extension surface');
 });
 
+test('a refused note save and attachment quota reach diagnostics, while a successful save stays quiet', async () => {
+  const P = page(), notices = recordNotices(P);
+  const runtime = P.run('chrome.runtime'), send = runtime.sendMessage;
+  runtime.sendMessage = (m, reply) => m.op === 'save' || m.op === 'file' ? reply({ ok: false, error: m.op === 'save' ? 'many' : 'full' }) : send(m, reply);
+  await P.openView();
+  P.fire(P.button('New note'), 'click');
+  await settle();
+  const body = P.box().querySelector('.gz-nt-body');
+  body.innerHTML = '<p>private note</p>';
+  P.fire(body, 'input');
+  await wait(800);
+  const refused = 'Too many notes or folders in this account. Empty the trash or delete some first.';
+  assert.equal(P.say(), refused);
+  assert.deepEqual(notices, ['notice: ' + refused + ' (many)']);
+  const input = P.box().querySelectorAll('input').find((i) => i.type === 'file' && !i.accept);
+  input.files = [{ name: 'private.csv', size: 1, type: 'text/csv', arrayBuffer: async () => new ArrayBuffer(1) }];
+  P.fire(input, 'change');
+  await settle();
+  assert.match(P.say(), /Not enough room/);
+  assert.equal(notices.at(-1), 'notice: Not enough room: notes keep up to {size} of pictures and files on this device. (full)');
+  runtime.sendMessage = send;
+  P.fire(body, 'input');
+  await wait(800);
+  assert.equal(P.sent.filter((m) => m.op === 'save').length, 1);
+  assert.equal(notices.length, 2);
+});
+
 // WID-1 on the page: serialize() ran the same sanitizer, so a note past its budget was cut before it was ever sent, and
 // the worker saw a short note and answered ok. The text in the editor looked complete; reopening it was shorter.
 test('a note too big for the sanitizer is not saved cut: the page says so, sends nothing, and leaves what is typed', async () => {
-  const P = page();
+  const P = page(), notices = recordNotices(P);
   await P.openView();
   P.fire(P.button('New note'), 'click');
   await settle();
@@ -420,6 +456,7 @@ test('a note too big for the sanitizer is not saved cut: the page says so, sends
   P.fire(body, 'input');
   await until(() => /too long to save/.test(P.say()));
   assert.equal(saves().length, 1, 'no save of a cut note');
+  assert.deepEqual(notices, ['notice: This note is too long to save. Split it into two notes. (big)']);
   assert.ok(body.innerHTML === huge, 'the editor still holds all of it');
   const downloads = P.blobs.length;
   for (const action of ['Duplicate', 'Export as Markdown', 'Export as HTML']) {
@@ -577,7 +614,7 @@ test('Export as HTML exports the note it was pressed in, whatever is opened mean
 });
 
 test('uploads: a file over the limit is refused before it is read, and nothing is sent once the view has closed', async () => {
-  const P = page();
+  const P = page(), notices = recordNotices(P);
   await P.openView();
   P.fire(P.button('New note'), 'click');
   await settle();
@@ -588,6 +625,12 @@ test('uploads: a file over the limit is refused before it is read, and nothing i
   await settle();
   assert.equal(read, false, 'not read');
   assert.match(P.say(), /Attachments can be up to 20 MB/);
+  assert.deepEqual(notices, ['notice: Attachments can be up to {size}. (big)']);
+  input.files = [{ name: 'private.csv', size: 10, type: 'text/csv', arrayBuffer: async () => { throw new Error('read'); } }];
+  P.fire(input, 'change');
+  await settle();
+  assert.equal(P.say(), "Couldn't read private.csv.");
+  assert.equal(notices.at(-1), "notice: Couldn't read {name}. (read)");
   // Closed while a file is read: it never reaches the worker.
   const bytes = later();
   input.files = [{ name: 'lab.csv', size: 10, type: 'text/csv', arrayBuffer: () => bytes }];

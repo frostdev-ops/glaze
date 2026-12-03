@@ -277,9 +277,9 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
   // controller (a newer read or closing the dialog ends AI too); files: pictures read. → the result to review; when AI
   // didn't finish, Glaze's own with aiSaid, a few words on why.
   const withAI = async (r, text, { read, say, stop, shown = '', files = [] }) => {
-    if (text.length > L.MAX) return { ...r, aiSaid: t('That syllabus is too long for AI. This is what Glaze read.') };
     const w = await aiWhere(read.signal).catch(() => null);
     if (!w || w.to !== shown || read.signal.aborted) return r;
+    if (text.length > L.MAX) return { ...r, aiSaid: t('That syllabus is too long for AI. This is what Glaze read.') };
     const ctl = asking = new AbortController();
     const off = () => ctl.abort();
     read.signal.addEventListener('abort', off, { once: true });
@@ -344,9 +344,15 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
   };
   const status = () => attr(make('p', { className: 'gz-syl-status' }), { role: 'status' });
 
+  const readFailure = (box, say, ctl, err) => {
+    if (dlg !== box || !box.open || reading !== ctl || !allowed(opened.cid)) return;
+    if (ctl.signal.aborted || err?.cancelled) { say.textContent = t('Stopped.'); return; }
+    say.textContent = err?.mine ? err.message : t("Glaze couldn't read that file.");
+    globalThis.GZ_I18N?.notice?.(say.textContent, 'read');
+  };
   // pageNow: read Canvas's Syllabus page at once (the course page's own button, with AI on).
   const source = (pageNow) => {
-    const say = status();
+    const box = dlg, say = status();
     const file = make('input', { type: 'file', id: 'gz-syl-file', accept: '.pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.docx,.pptx,.html,.htm,.txt,.md,application/pdf,image/*' });
     const paste = make('textarea', { id: 'gz-syl-paste', rows: 8 });
     // Stop ends AI's reading alone while it reads (Glaze's own reading is then reviewed), else the file's.
@@ -374,7 +380,7 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
         const r = await withAI(await reviewed(text, ocr, ctl.signal), text, { read: ctl, say, stop, shown, files: f ? [f] : [] });
         if (ctl.signal.aborted) return;
         review(r, text);
-      } catch (e) { if (reading === ctl) say.textContent = e?.cancelled ? t('Stopped.') : e?.mine ? e.message : t("Glaze couldn't read that file."); }
+      } catch (e) { readFailure(box, say, ctl, e); }
       finally { if (reading === ctl) { reading = null; stop.hidden = true; } }
     };
     paste.addEventListener('paste', (e) => {
@@ -499,7 +505,7 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
           const parts = [];
           for (const x of texts) if (typeof x === 'string' && typeof parts.at(-1) === 'string') parts[parts.length - 1] += x; else parts.push(x);
           const text = parts.map((x) => (typeof x === 'string' ? D.html(x) : x.text).trim()).filter(Boolean).join('\n\n');
-          if (!text) { say.textContent = why?.mine ? why.message : t("Glaze couldn't read that file."); return; }
+          if (!text) return readFailure(mine, say, ctl, why);
           // The pictures' OCR as one (planner/page/import.js note and doubt): pages, blank pages and unsure lines added up,
           // confidence by page.
           const n = ocrs.reduce((k, o) => k + o.pages, 0);
@@ -507,7 +513,7 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
           const r = await withAI(await reviewed(text, ocr, signal), text, { read: ctl, say, stop, shown, files });
           check();
           review(r, text);
-        } catch (e) { if (reading === ctl) say.textContent = signal.aborted ? t('Stopped.') : t("Glaze couldn't read that file."); }
+        } catch (e) { readFailure(mine, say, ctl, e); }
         finally { if (reading === ctl) { reading = null; stop.hidden = true; } }
       };
       box.append(make('label', { htmlFor: 'gz-syl-doc', textContent: t('A document in this course') }), sel, button(t('Read this document'), 'doc', (e) => { if (e.isTrusted) read(); }));
@@ -628,10 +634,10 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
     const save = async () => {
       say.textContent = '';
       for (const el of dlg.querySelectorAll('[aria-invalid]')) el.removeAttribute('aria-invalid');
-      const bad = (el, msg) => { el.setAttribute('aria-invalid', 'true'); el.focus(); say.textContent = msg; return null; };
+      const bad = (el, msg) => { el.setAttribute('aria-invalid', 'true'); el.focus(); (say.textContent = msg, globalThis.GZ_I18N?.notice?.(say.textContent, 'invalid')); return null; };
       await need('planner/gradecalc.js', () => globalThis.GZ_GRADECALC).catch(() => {});
       const C = globalThis.GZ_GRADECALC;
-      if (!C) { say.textContent = t('Not saved. Try again in a moment.'); return; }
+      if (!C) { (say.textContent = t('Not saved. Try again in a moment.'), globalThis.GZ_I18N?.notice?.(say.textContent, 'load')); return; }
       const sc = scale.value.trim() ? C.parseScheme(scale.value) : [];
       if (!sc) return bad(scale, t('Write a scale as letters and their lowest percent: A 93, A- 90, B+ 87.'));
       const ws = L.parseWeights(weights.value);
@@ -650,9 +656,9 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
         hours: times(hours).map(strip), meetings: times(meets).map(strip), dates: ds.map(({ row, task, ...d }) => d), scale: sc, weights: ws, at: Date.now() });
       if (!out) { say.textContent = t('There is nothing to save.'); return; }
       // Refused when the page has moved to another course since this review began (Ultra moves in one document).
-      if (w !== who || w.cid !== cidHere()) { say.textContent = t('Not saved: this page now shows another course.'); return; }
+      if (w !== who || w.cid !== cidHere()) { (say.textContent = t('Not saved: this page now shows another course.'), globalThis.GZ_I18N?.notice?.(say.textContent, 'course changed')); return; }
       const res = await send({ type: 'glaze:syllabus', key: w.key, rec: out, at: out.at });
-      if (!res?.ok) { say.textContent = t('Not saved. Try again in a moment.'); return; }
+      if (!res?.ok) { (say.textContent = t('Not saved. Try again in a moment.'), globalThis.GZ_I18N?.notice?.(say.textContent, res?.error)); return; }
       if (w === who) rec = L.tidy(res.rec);
       const notes = [];
       const scaleSaid = useScale.checked && sc.length ? await gpaScale(C, sc, w) : '';
@@ -681,6 +687,7 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
       make('div', { className: 'gz-syl-actions' }, button(t('Save'), 'save', save, 'gz-syl-main'), back, button(t('Cancel'), 'cancel', () => dlg.close())),
       say);
     if (r.aiSaid) say.textContent = r.aiSaid;
+    if (r.aiSaid && r.aiSaid !== t('Stopped.')) globalThis.GZ_I18N?.notice?.(r.aiSaid, 'ai');
     first(name);
   };
 

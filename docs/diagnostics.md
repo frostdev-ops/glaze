@@ -21,7 +21,7 @@ task, course name or grade.
 | `features` | AI (on, mode, feature switches, the models chosen, each connection by kind and whether it has a key, the last ten calls' outcomes), Rime (update check, models on disk), Google (connected, how, Drive sync and Calendar status and last problem), sharing (sessions, relay host), mods (id, version, on, kind, permissions), agent access (on, link state, app count), Writer and planner counts | what was in play |
 | `storage` | per area, the key count and bytes per key group (the key up to its first `:`), bytes in use; IndexedDB database names | quota and corruption |
 | `background` | the worker's kind and uptime, registered content scripts (id, matches), alarms | the worker's state |
-| `page` | only when the report is about a school page: LMS, origin, route (`/courses/:id/assignments/:id`), `frame` (`embedded`: Settings opened as a page of that site; `tab`: the school tab Settings came from), frame count, viewport, scheme, Glaze's marks there (`data-gz-*` attributes, `gz-` parts, Glaze's own frames), and, only when the student ticks **Include the layout of …** (off by default), `outline`: the page's elements as nested `[tag, id, classes, role, children]`, no text | what the page looked like to Glaze |
+| `page` | only when the report is about a school page: LMS, origin, route (`/courses/:id/assignments/:id`), `frame` (`embedded`: Settings opened as a page of that site; `tab`: the school tab Settings came from), frame count, viewport, scheme, Glaze's marks there (`data-gz-*` attributes, `gz-` parts, Glaze's own frames), and, only when the student ticks **Include the layout of …** (off by default), `outline`: the page's elements as nested `[tag, id, classes, role, children]`. Known structural selectors retain their shape with digit runs replaced by `#` | what the page looked like to Glaze |
 | `logs` | Glaze's own errors, warnings and notes from the local log (below), newest last, with Glaze's file addresses as package paths | what failed |
 | `trimmed` | what was cut to fit 1 MiB: `logs` (the number of oldest entries), `outline` (`depth N` or `dropped`) | |
 
@@ -65,8 +65,11 @@ Errors alone don't explain most problems: a refusal a student sees is no error, 
   then each snapshot (JSON, at most 32 KB; a throw becomes `{ error }`) goes into `sections.page.state` (the school
   page's top frame), `sections.page.frameStates` (its framed pages) or `sections.background.state` (the worker).
   Snapshots hold ids, counts, flags and reasons, never page text, field values or names.
-- Every message Glaze shows about something it couldn't do is logged too:
-  `GZ_DIAG.log('warn', 'notice: <the English text>')`, with the rule that refused in the message.
+- When a feature displays a failure, its helper calls `globalThis.GZ_I18N?.notice?.(text, why)`. The warn entry contains
+  the packaged English template and, when recognized, the rule or HTTP status. Rendered values stay on screen.
+  Unrecognized text contributes only its length. Success and progress messages stay out of the log.
+- English pages check template membership through the browser’s default locale. After changing translation keys,
+  run `node tools/build/notice-vocabulary.js` and sync the Safari resources.
 - `info` entries (routine changes worth knowing later) stay in memory: they're written with the next warning or error,
   or when a report flushes the page, never on their own.
 

@@ -164,11 +164,10 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
       cache = c;
       if (answer && GZ_ULTRA.page.publish) return GZ_ULTRA.page.publish(answer, c).then((r) => { if (r?.cache && cache === c) cache = r.cache; });
       return keep(c, due);
-    }, (e) => {
+    }, () => {
       if (g !== gen) return;
-      if (!cache) return fail(e);
-      failed(e, true);
-      note(ultra ? t("Couldn't refresh your To Do from Blackboard.") : t("Couldn't refresh your To Do from Canvas."));
+      if (!cache) return fail();
+      note(ultra ? t("Couldn't refresh your To Do from Blackboard.") : t("Couldn't refresh your To Do from Canvas."), 'refresh');
     }).finally(() => { if (g !== gen) return; setBusy(false); if (typing()) drawn = ''; else render(true); }));
   };
   // The courses the Dashboard list shows: active ones Canvas lets the student into. canvasCourses() answers [] both
@@ -195,7 +194,7 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
       const kept = !!r?.ok;
       if (g0 !== gen) return kept;
       if (kept) data = L.clean(r.data);
-      note(kept ? ok : t("Couldn't save that on this device, so nothing changed."));
+      note(kept ? ok : t("Couldn't save that on this device, so nothing changed."), !kept && (r?.error || true));
       render(true);
       return kept;
     });
@@ -208,24 +207,11 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
 
   // ---- drawing ------------------------------------------------------------------------------------------------
   const setBusy = (on) => box?.setAttribute('aria-busy', String(on));
-  const note = (text) => { if (line) line.textContent = text; };
+  // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
+  const note = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail); if (line) line.textContent = text; };
   // Typing in the list: a pass that isn't the student's own doing waits, so nothing typed is lost.
   const typing = () => !!box?.contains(document.activeElement) && document.activeElement.matches('input:not([type="checkbox"]), textarea, select');
-  let lastFail = null; // { at, why, list: whether the list was drawn }
-  const failed = (error, list) => {
-    let why = 'failed';
-    // Fetch and JSON errors can quote private URLs and response bodies.
-    const message = error?.message;
-    if (typeof message === 'string' && message.length <= 10) {
-      const status = /^(?:HTTP )?([1-5]\d\d)$/.exec(message);
-      if (status) why = `HTTP ${status[1]}`;
-      else if (message === 'no profile' || message === 'stale') why = message;
-    }
-    lastFail = { at: Date.now(), why, list };
-  };
-  const fail = (e) => {
-    failed(e, false);
-    globalThis.GZ_DIAG?.log('warn', `Better To Do: gave the site's own list back (${lastFail.why})`);
+  const fail = () => {
     dead = true;
     const m = mounted;
     mounted = null;
@@ -547,7 +533,7 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
       // Refused, or no answer to read: Canvas may or may not have it, so the list asks Canvas again.
       el.checked = !want;
       el.disabled = false;
-      note(t("Canvas didn't confirm that, so your list is checking with Canvas again."));
+      note(t("Canvas didn't confirm that, so your list is checking with Canvas again."), 'unconfirmed');
       refresh(true);
       return;
     }
@@ -568,7 +554,7 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
     const k = el.closest('[data-key]')?.dataset.key;
     if (act === 'add') { form = form ? null : { cid: here() }; render(true); if (form) box.querySelector('[data-focus="form title"]')?.focus(); return; }
     if (act === 'cancel') { form = null; render(true); box.querySelector('[data-focus="add"]')?.focus(); return; }
-    if (act === 'ics') { ctx.need('planner/page/calexport.js', () => globalThis.GZ_CAL_UI).then(() => GZ_CAL_UI.open(), () => note(t("Couldn't make the calendar. Try again in a moment."))); return; }
+    if (act === 'ics') { ctx.need('planner/page/calexport.js', () => globalThis.GZ_CAL_UI).then(() => GZ_CAL_UI.open(), () => note(t("Couldn't make the calendar. Try again in a moment."), 'load')); return; }
     if (act === 'all') { open.add(`group:${el.dataset.group}`); render(true); return; }
     if (!k) return;
     if (act === 'more') { if (open.has(k)) open.delete(k); else open.add(k); render(true); return; }
@@ -614,7 +600,7 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
       const [date, time] = (f.querySelector('input[type="datetime-local"]').value || '').split('T');
       const at = L.typed(date, time, who.tz);
       const min = Math.round(+f.querySelector('input[type="number"]').value);
-      if (!at || !(min >= 5 && min <= 600)) return note(t('Pick a start and a length from 5 to 600 minutes.'));
+      if (!at || !(min >= 5 && min <= 600)) return note(t('Pick a start and a length from 5 to 600 minutes.'), 'range');
       save([['addSession', k, { at, min }]]);
     } else if (f.dataset.act === 'saveTask') {
       const v = Object.fromEntries(new FormData(f));
@@ -704,8 +690,8 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
         ctx.canvasCourses().then((l) => { if (g === gen) { coursesIn(l); render(true); } }, () => {});
       }
       await refresh(ultra);
-    } catch (e) {
-      if (g === gen) fail(e);
+    } catch {
+      if (g === gen) fail();
     }
   };
   // Where the list goes: right before this. Canvas: the Dashboard's widget, or its native list on course homes (and if
@@ -856,10 +842,6 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
   // The command palette's entries while the list is on the page.
   const cmds = () => (box && who && sure ? [{ label: t('Add task'), hint: 'Glaze', group: 'Glaze', run: add }] : []);
 
-  const count = (rows) => Array.isArray(rows) ? rows.length : 0;
-  globalThis.GZ_DIAG?.state?.('todo', () => ({ site: ultra ? 'ultra' : 'canvas', mounted: !!box, dock: !!mounted, dead, asleep, student: !!who, sure, fetching: !!fetching,
-    cache: cache && { age: Number.isFinite(cache.at) ? Date.now() - cache.at : null, items: count(cache.items), grading: count(cache.grading), ...(cache.complete === false && { complete: false }), ...(cache.partial && { partial: true }) },
-    tasks: count(data.tasks), lastFail }));
   return { sync, add, cmds, mount, unmount, suspend, resume };
 })();
 

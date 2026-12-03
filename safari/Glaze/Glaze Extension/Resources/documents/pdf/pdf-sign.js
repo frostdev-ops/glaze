@@ -156,7 +156,7 @@ var GZ_PDF_SIGN = globalThis.GZ_PDF_SIGN || (() => {
         const next = f ? await createImageBitmap(f).catch(() => null) : null;
         if (closed || reading !== imageRead) { next?.close?.(); return; }
         bitmap = next;
-        if (f && !next) said.textContent = t('That picture could not be read.');
+        if (f && !next) (said.textContent = t('That picture could not be read.'), globalThis.GZ_I18N?.notice?.(said.textContent, 'decode'));
         ready();
       });
       const panes = { draw: h('div', { class: 'gq-sign-pane' }, pad, again), name: h('div', { class: 'gq-sign-pane', hidden: true }, name), image: h('div', { class: 'gq-sign-pane', hidden: true }, file, said) };
@@ -184,9 +184,9 @@ var GZ_PDF_SIGN = globalThis.GZ_PDF_SIGN || (() => {
           else if (tab === 'name') { label = name.value.trim(); data = editor.getFromText(label, { fontFamily: 'cursive', fontStyle: 'normal', fontWeight: '400' }); }
           else { try { data = editor.getFromImage(bitmap); } finally { releasePicture(); ready(); } }
         } catch (e) { console.error(e); }
-        if (!data) { said.textContent = t('That picture could not be read.'); return; }
+        if (!data) { (said.textContent = t('That picture could not be read.'), globalThis.GZ_I18N?.notice?.(said.textContent, 'decode')); return; }
         const at = Date.now(), kind = tab, id = `${at.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-        try { editor.addSignature(data, HEIGHT, label, id); } catch (e) { console.error(e); said.textContent = t('That picture could not be read.'); return; }
+        try { editor.addSignature(data, HEIGHT, label, id); } catch (e) { console.error(e); (said.textContent = t('That picture could not be read.'), globalThis.GZ_I18N?.notice?.(said.textContent, 'signature')); return; }
         finish(true);
         // Kept for next time as its outlines (pdf.js's newCurves): a refused write leaves the mark on the page.
         encode({ outlines: data.newCurves, areContours: data.areContours, thickness: data.thickness, width: data.width, height: data.height })
