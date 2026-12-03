@@ -378,3 +378,16 @@ test('Writer captures its opening text before the first focus query', () => {
   ed.textContent = 'Original';
   assert.deepEqual(ask(), []);
 });
+
+test('Writer work that has not reached the native Canvas editor still protects the course', async () => {
+  const writer = await require('../helpers/writer-canvas-page.cjs')({ fixture: 'inbox', helper: 'fail' });
+  const { g, ask } = inFrame();
+  g.c.GZ_WRITER = writer.ctx.GZ_WRITER;
+  writer.emit({ type: 'change', html: '<p>Unsent</p>', text: 'Unsent' });
+  assert.equal(writer.box().editor.value, '');
+  assert.deepEqual(ask(), [{ kind: 'writer-unmirrored', n: 1 }]);
+  writer.helper('ok');
+  writer.emit({ type: 'change', html: '<p>Unsent</p>', text: 'Unsent' });
+  assert.equal(writer.box().editor.value, 'Unsent');
+  assert.deepEqual(ask(), [], 'the private write failure has cleared');
+});

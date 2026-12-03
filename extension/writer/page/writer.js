@@ -891,7 +891,8 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     globalThis.GZ_DRAFT_UI?.write({ type: 'input', target: box.editor }); // drafts keep what it holds from now
   };
   const dropAll = () => { for (const box of [...boxes.values()]) { if (box.unsynced && sameBox(box) && box.frame?.isConnected && !sync(box, box.latest)) { remember(box); continue; } drop(box); } };
-  addEventListener('beforeunload', (e) => { if ([...boxes.values()].some((box) => box.unsynced && box.snapshot?.text)) { e.preventDefault(); e.returnValue = ''; } });
+  const unmirrored = () => [...boxes.values()].filter((box) => box.unsynced && box.snapshot?.text).length;
+  addEventListener('beforeunload', (e) => { if (unmirrored()) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('pagehide', () => { for (const box of boxes.values()) remember(box); });
   chrome.storage.onChanged.addListener((c, area) => {
     if (area === 'sync' && (c.enabled?.newValue === false || c.enhance?.newValue?.writer === false)) dropAll();
@@ -963,7 +964,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (A().attemptAt(at.path) && !at.attempt) return;
     for (const b of A().boxes(document, at, (ed) => boxes.has(ed) || declined.has(ed) || Date.now() - (failed.get(ed) || 0) < 60000)) mount(b);
   };
-  return { pass, drop: dropAll, pinCurrent, current };
+  return { pass, drop: dropAll, pinCurrent, current, unmirrored };
 })();
 
 GZ_WRITER;

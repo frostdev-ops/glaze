@@ -2240,6 +2240,8 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       if (!alive(a)) { into.delete(a); continue; }
       n.set('embed', (n.get('embed') || 0) + 1);
     }
+    const unmirrored = globalThis.GZ_WRITER?.unmirrored?.();
+    if (unmirrored) n.set('writer-unmirrored', unmirrored);
     for (const [kind, c] of n) out.push({ kind, n: c });
     return out;
   };
