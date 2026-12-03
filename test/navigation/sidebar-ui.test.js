@@ -1119,3 +1119,15 @@ test('diagnostics: the sidebar\'s state names its mode, account confirmation and
   assert.equal(f.why, 'no account');
   assert.ok(q.diag.logs.some(([l, m]) => l === 'warn' && m === 'Sidebar: not drawn on this page, tried again in a minute (no account)'), JSON.stringify(q.diag.logs));
 });
+
+test('sidebar startup reports a fixed reason when its loader rejects with private text', async () => {
+  const p = page();
+  const privateText = 'Draft by Ada Student at https://school.example/essay?token=private';
+  p.c.GZ_CTX.need = async () => { throw new Error(privateText); };
+  assert.equal(await p.side.ready(), false);
+  const snapshot = p.diag.states.sidebar();
+  assert.equal(snapshot.why, 'startup');
+  assert.ok(p.diag.logs.some(([level, message]) => level === 'warn' && message.endsWith('(startup)')));
+  assert.ok(!JSON.stringify([snapshot, p.diag.logs]).includes(privateText));
+  assert.ok([...p.timers.values()].some(({ ms }) => ms === 60000));
+});

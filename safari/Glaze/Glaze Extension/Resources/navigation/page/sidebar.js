@@ -258,6 +258,7 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
   // Who is signed in: the page's account reader (content.js GZ_CTX.account), the uid the worker checks the key against.
   // On Ultra the account last confirmed on this site answers first (courses/ultra.js page.known), so the dock draws before
   // /users/me does; sync confirms it, and for another account starts again. Nothing is written for an unconfirmed one.
+  const NO_ACCOUNT = Symbol('no account');
   let confirmedAccount = '';
   const account = async () => (confirmedAccount = String((await ctx.account()) ?? ''));
   let seen = null;
@@ -271,7 +272,7 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
     const uid = await first();
     const k = S.key(LMS, location.origin, uid);
     if (g !== epoch) return false;
-    if (!k) throw new Error('no account');
+    if (!k) throw NO_ACCOUNT;
     // Two reads side by side: one key each, as every reader of the record asks for it.
     const [r, hr] = await Promise.all([get(k), ultra ? get(HELD) : null]);
     if (g !== epoch) return false;
@@ -296,7 +297,7 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
     return (starting ||= start().then((ok) => { if (g === epoch) failed = false; return ok; }, (e) => {
       if (g !== epoch) return false;
       failed = true;
-      failedWhy = String(e?.message || e).slice(0, 80);
+      failedWhy = e === NO_ACCOUNT ? 'no account' : 'startup';
       globalThis.GZ_DIAG?.log('warn', `Sidebar: not drawn on this page, tried again in a minute (${failedWhy})`);
       retryTimer = setTimeout(() => { if (g === epoch) { starting = null; failed = false; } }, 60000);
       return false;
