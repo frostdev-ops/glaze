@@ -373,8 +373,9 @@ const FIRST_PAINT_HINT = { ultra: 280, canvas: 339, moodle: 339 };
 const FRAME_TABS = { ultra: 118, canvas: 69, moodle: 69 };
 // Glaze's own error log (diagnostic reports, a named raise under the owner's 2026-10-19 approval, 2026-12-03): diagnostics/capture.js
 // heads every site's first script, so Glaze's own errors and warnings from the first line on are kept for a report; it reads no
-// storage and keeps no timer until there is something to keep. 4,627 bytes on every site. Measured against 7c7587422.
-const DIAG_CAPTURE = 4627;
+// storage and keeps no timer until there is something to keep. 4,627 bytes on every site. Measured against 7c7587422. Feature
+// state for a report (GZ_DIAG.state, read only when a report is built) and info entries held until a write: 832 more.
+const DIAG_CAPTURE = 4627 + 832;
 // Each site's first script is the manifest's: Ultra's, Canvas's, and MoodleCloud's, which is what background/background.js registers
 // for other Moodle hosts: Canvas's without its part.
 const entry = (has) => m.content_scripts.find(has).js;

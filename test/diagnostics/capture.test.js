@@ -217,7 +217,7 @@ test('the background writes diag:bg through the store, merging with what is kept
   p.D.log('error', 'new');
   await p.advance(1000);
   assert.deepEqual(p.local['diag:bg'].entries.map(({ m, n }) => [m, n]), [['again', 3], ['new', undefined]]);
-  for (let i = 0; i < 250; i++) p.D.log('info', `b${i}`);
+  for (let i = 0; i < 250; i++) p.D.log('warn', `b${i}`); // info alone is never written (contract §4)
   await p.advance(30000);
   const kept = p.local['diag:bg'].entries;
   assert.equal(kept.length, 200);
@@ -634,7 +634,7 @@ test('info entries stay in memory: no write of their own, written with a later w
   await p.fire('pagehide', {});
   assert.deepEqual(p.writes, [], 'info alone writes nothing');
   assert.equal(p.timers.length, 0, 'and starts no timer');
-  assert.deepEqual(p.D.entries().map((e) => e.m), ['frame dirty']);
+  assert.deepEqual(plain(p.D.entries().map((e) => e.m)), ['frame dirty']);
   p.D.log('warn', 'notice: refused');
   await p.advance(1000);
   assert.equal(p.writes.length, 1);
