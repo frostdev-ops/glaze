@@ -164,9 +164,10 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
       cache = c;
       if (answer && GZ_ULTRA.page.publish) return GZ_ULTRA.page.publish(answer, c).then((r) => { if (r?.cache && cache === c) cache = r.cache; });
       return keep(c, due);
-    }, () => {
+    }, (e) => {
       if (g !== gen) return;
-      if (!cache) return fail();
+      if (!cache) return fail(e);
+      failed(e, true);
       note(ultra ? t("Couldn't refresh your To Do from Blackboard.") : t("Couldn't refresh your To Do from Canvas."));
     }).finally(() => { if (g !== gen) return; setBusy(false); if (typing()) drawn = ''; else render(true); }));
   };
@@ -210,7 +211,11 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
   const note = (text) => { if (line) line.textContent = text; };
   // Typing in the list: a pass that isn't the student's own doing waits, so nothing typed is lost.
   const typing = () => !!box?.contains(document.activeElement) && document.activeElement.matches('input:not([type="checkbox"]), textarea, select');
-  const fail = () => {
+  let lastFail = null; // { at, why, list: whether the list was drawn }
+  const failed = (why, list) => { lastFail = { at: Date.now(), why: String(why?.message || why || 'failed').slice(0, 80), list }; };
+  const fail = (e) => {
+    failed(e, false);
+    globalThis.GZ_DIAG?.log('warn', `Better To Do: gave the site's own list back (${lastFail.why})`);
     dead = true;
     const m = mounted;
     mounted = null;
@@ -689,8 +694,8 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
         ctx.canvasCourses().then((l) => { if (g === gen) { coursesIn(l); render(true); } }, () => {});
       }
       await refresh(ultra);
-    } catch {
-      if (g === gen) fail();
+    } catch (e) {
+      if (g === gen) fail(e);
     }
   };
   // Where the list goes: right before this. Canvas: the Dashboard's widget, or its native list on course homes (and if
@@ -841,6 +846,9 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
   // The command palette's entries while the list is on the page.
   const cmds = () => (box && who && sure ? [{ label: t('Add task'), hint: 'Glaze', group: 'Glaze', run: add }] : []);
 
+  globalThis.GZ_DIAG?.state('todo', () => ({ site: ultra ? 'ultra' : 'canvas', mounted: !!box, dock: !!mounted, dead, asleep, student: !!who, sure, fetching: !!fetching,
+    cache: cache && { age: Date.now() - cache.at, items: cache.items?.length ?? 0, grading: cache.grading?.length ?? 0, ...(cache.complete === false && { complete: false }), ...(cache.partial && { partial: true }) },
+    tasks: data.tasks?.length ?? 0, lastFail }));
   return { sync, add, cmds, mount, unmount, suspend, resume };
 })();
 

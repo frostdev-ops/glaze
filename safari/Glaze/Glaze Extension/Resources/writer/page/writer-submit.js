@@ -36,6 +36,7 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
   const written = new WeakSet(); // boxes a run has written into
   const imports = new WeakMap();
   let passing = null, running = false, active = null, down = null, giving = false, X = null;
+  let last = null; // the last run's end: { at, ok, error, files }
   const pause = (ms) => new Promise((r) => setTimeout(r, ms));
   const until = async (fn, ms, every = 100, valid = () => true) => { const end = Date.now() + ms; for (;;) { if (!valid()) return null; const v = fn(); if (v) return v; if (Date.now() >= end) return null; await pause(every); } };
   const squash = (s) => String(s || '').replace(/\s+/g, ' ').trim();
@@ -262,6 +263,8 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
     const fail = (error) => {
       if (releasedDialog?.isConnected && box.sheetDialog === releasedDialog && box.lifted && !releasedDialog.open) releasedDialog.showModal();
       say(box, { type: 'submit:done', run: m.run, ok: false, error, file, retained: [...(attached.get(box)?.keys() || [])] });
+      last = { at: Date.now(), ok: false, error: String(error), files: attached.get(box)?.size || 0 };
+      globalThis.GZ_DIAG?.log('warn', `Writer submit: stopped before Submit (${error})`);
       return false;
     };
     if (running || box.saved || submitted.has(box) || !Number.isSafeInteger(m.run) || m.run <= Math.max(runs.get(box) || 0, cancelled.get(box) || 0)) return fail('busy');
@@ -386,6 +389,7 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
       pass(b);
       confirming(box, { key, user, token, version, text: heldOf(box), rows: new Map([...(alone ? [] : [name]), ...files.map((f) => f.name)].map((n) => [n, attached.get(box)?.get(n)?.row])) });
       say(box, { type: 'submit:done', run: m.run, ok: true });
+      last = { at: Date.now(), ok: true, files: attached.get(box)?.size || 0 };
       return true;
     } catch (e) { console.error(e); return fail('page'); } finally {
       running = false; if (active === transaction) active = null;
@@ -518,6 +522,7 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
   };
   // armed(box): this step has the box's Ultra buttons (writer/page/writer.js holds a press until it does).
   const press = (box, b, type = 'click') => { if (live().has(box) && box.full && ownerOf(b) === box) act(box, b, { type, preventDefault() {}, stopImmediatePropagation() {} }); };
+  globalThis.GZ_DIAG?.state('writerSubmit', () => ({ running, armed: armed.size, giving, last }));
   return { hear, press, handIn, passing: (button) => button === passing, armed: (box) => live().has(box) };
 })();
 

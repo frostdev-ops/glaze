@@ -229,7 +229,8 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
     const mine = new Map(); // run id → AbortController
     const confirms = new Map(); // parked calls (ai/loop.js), for this port only
     let closed = false;
-    const close = () => { if (closed) return; closed = true; for (const c of mine.values()) c.abort(new DOMException('Closed', 'AbortError')); mine.clear(); confirms.clear(); };
+    ports++;
+    const close = () => { if (closed) return; closed = true; ports--; for (const c of mine.values()) c.abort(new DOMException('Closed', 'AbortError')); mine.clear(); confirms.clear(); };
     const post = (m) => { if (closed) return; try { port.postMessage(m); } catch { close(); } };
     // A model on this computer can be silent past Chrome's 30-second worker idle cutoff (the Prompt API's, and Glaze's own
     // engine reading a long prompt). An open port alone does not keep it alive (Chrome 114+); messages do. Keep only an
@@ -467,7 +468,21 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
   // (to: the dialog says where the text goes). No path, model or key, and nothing fetched.
   // Where a connection that goes over the network sends: its address's host and port, never its path; '' on this device.
   const dest = (use) => { if (!use.p.origin) return ''; try { return new URL(use.cfg.base).host; } catch { return new URL(use.p.origin(use.cfg).replace(/\*$/, '')).host; } };
+  // What a report shows (diagnostics/capture.js GZ_DIAG.state 'ai'): ports open, runs under way by feature, and each
+  // feature's last status answer.
+  let ports = 0;
+  const said = new Map();
   const status = async (m, env) => {
+    const r = await statusNow(m, env);
+    if (typeof m.feature === 'string' && FEATURE.test(m.feature) && (said.has(m.feature) || said.size < 40)) said.set(m.feature, { at: Date.now(), on: !!r.on, allowed: !!r.allowed, ...(r.ready !== undefined && { ready: !!r.ready }), ...(r.why && { why: r.why }), ...(r.reason && { reason: String(r.reason).slice(0, 40) }), ...(r.provider && { provider: r.provider }) });
+    return r;
+  };
+  globalThis.GZ_DIAG?.state('ai', () => {
+    const now = Date.now(), runs = {};
+    for (const k of inflight.keys()) { const f = k.split('|')[1]; runs[f] = (runs[f] || 0) + 1; }
+    return { ports, runs, admitted: admitted.size, lastMinute: (starts.get('') || []).filter((t) => now - t < 60000).length, status: Object.fromEntries(said) };
+  });
+  const statusNow = async (m, env) => {
     if (typeof m.feature !== 'string' || !FEATURE.test(m.feature)) return { on: false, allowed: false, why: 'request' };
     const { s, all } = await view(env);
     const on = s.on && await env.enabled();

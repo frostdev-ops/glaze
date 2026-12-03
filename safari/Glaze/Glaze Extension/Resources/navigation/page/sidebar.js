@@ -185,7 +185,7 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
 
   // ---- state --------------------------------------------------------------------------------------------------------
   let S = null; // navigation/sidebar.js
-  let on = false, starting = null, failed = false, active = false;
+  let on = false, starting = null, failed = false, active = false, failedWhy = '';
   let key = '', rec = null, flying = 0, reads = 0, lost = false, epoch = 0;
   let family = '', course = '', gen = 0, route = '', seenRoute = '', nativeView = null;
   let host = null; // { el, page, own }: the column dressed now
@@ -293,9 +293,11 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
   const ready = () => {
     if (!enabled()) return Promise.resolve(false);
     const g = epoch;
-    return (starting ||= start().then((ok) => { if (g === epoch) failed = false; return ok; }, () => {
+    return (starting ||= start().then((ok) => { if (g === epoch) failed = false; return ok; }, (e) => {
       if (g !== epoch) return false;
       failed = true;
+      failedWhy = String(e?.message || e).slice(0, 80);
+      globalThis.GZ_DIAG?.log('warn', `Sidebar: not drawn on this page, tried again in a minute (${failedWhy})`);
       retryTimer = setTimeout(() => { if (g === epoch) { starting = null; failed = false; } }, 60000);
       return false;
     }));
@@ -1570,6 +1572,10 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
   };
   // To Do's scope here: the account's choice, else the settings' (navigation/sidebar.js shown).
   const scope = () => (rec && S ? S.shown(rec, cfg()).todoScope : 'follow');
+  globalThis.GZ_DIAG?.state('sidebar', () => ({ on, enabled: enabled(), active, failed, ...(failed && { why: failedWhy }), asleep, mode, drawer, forced, family,
+    course: !!course, account: !key ? 'none' : S?.parse(key)?.uid && S.parse(key).uid === confirmedAccount ? 'confirmed' : 'unconfirmed', host: host ? (host.own ? 'glaze' : 'native') : null,
+    drawn: drawnCount, flying, lost, absorbed: absorbed.length, record: rec ? { mig: !!rec.mig, open: rec.open !== false, width: Number.isFinite(rec.width) ? rec.width : null,
+      dock: (Array.isArray(rec.dock) ? rec.dock : []).slice(0, 40).map((x) => ({ id: String(x?.id).split(':')[0].slice(0, 40), ...(x?.gone && { gone: true }), ...(x?.fold && { fold: true }) })) } : null }));
   return { enabled, scope, sync, ready, cover, asleep: () => asleep, active: () => active, failed: () => failed, rec: () => rec, op, host: hostOf, context, on: on_, say, status, drawn, menu, add: () => { if (mode === 'none' || (mode === 'drawer' && !drawer)) { forced = mode === 'none'; openDrawer(document.activeElement); } openAdd(true); } };
 })();
 

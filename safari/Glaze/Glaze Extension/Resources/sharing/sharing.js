@@ -597,16 +597,17 @@ var GZ_SHARING = globalThis.GZ_SHARING || (() => {
   // It sends a heartbeat every 25 s (which also keeps Chrome's service worker awake while the socket is open, Chrome
   // 116+); 60 s of silence means a dead connection. Reconnects with backoff until close().
   const live = (srv, sids, ring, { WebSocket: W = globalThis.WebSocket } = {}) => {
-    let ws, closed = false, wait = 1000, timer, quiet;
+    let ws, closed = false, wait = 1000, timer, quiet, opens = 0, drops = 0;
     const hush = () => { clearTimeout(quiet); quiet = setTimeout(() => ws?.close(), 60000); };
     const connect = () => {
       ws = new W(`${srv.replace(/^http/, 'ws')}/live`);
-      ws.onopen = () => { wait = 1000; hush(); ws.send(JSON.stringify({ sub: sids })); };
+      ws.onopen = () => { opens++; wait = 1000; hush(); ws.send(JSON.stringify({ sub: sids })); };
       ws.onmessage = (e) => { hush(); let m; try { m = JSON.parse(e.data); } catch { return; } if (typeof m?.s === 'string') ring(m); };
-      ws.onclose = () => { clearTimeout(quiet); if (!closed) timer = setTimeout(connect, (wait = Math.min(wait * 2, 60000)) * (0.5 + Math.random() / 2)); };
+      ws.onclose = () => { drops++; clearTimeout(quiet); if (!closed) timer = setTimeout(connect, (wait = Math.min(wait * 2, 60000)) * (0.5 + Math.random() / 2)); };
     };
     connect();
-    return { close: () => { closed = true; clearTimeout(timer); clearTimeout(quiet); ws?.close(); } };
+    return { close: () => { closed = true; clearTimeout(timer); clearTimeout(quiet); ws?.close(); },
+      state: () => ({ open: ws?.readyState === 1, opens, drops, wait }) };
   };
 
   return { SERVER, LIMIT, ADAPTERS, b64, unb64, keys, supported, server, link, parse, seal, open, merge, view, edit, flat, everything, create, createBound, join, exportKeys, importKeys, session, live };
