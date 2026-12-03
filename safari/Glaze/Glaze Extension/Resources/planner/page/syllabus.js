@@ -344,9 +344,15 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
   };
   const status = () => attr(make('p', { className: 'gz-syl-status' }), { role: 'status' });
 
+  const readFailure = (box, say, ctl, err) => {
+    if (dlg !== box || !box.open || reading !== ctl || !allowed(opened.cid)) return;
+    if (ctl.signal.aborted || err?.cancelled) { say.textContent = t('Stopped.'); return; }
+    say.textContent = err?.mine ? err.message : t("Glaze couldn't read that file.");
+    globalThis.GZ_I18N?.notice?.(say.textContent, 'read');
+  };
   // pageNow: read Canvas's Syllabus page at once (the course page's own button, with AI on).
   const source = (pageNow) => {
-    const say = status();
+    const box = dlg, say = status();
     const file = make('input', { type: 'file', id: 'gz-syl-file', accept: '.pdf,.png,.jpg,.jpeg,.webp,.heic,.heif,.docx,.pptx,.html,.htm,.txt,.md,application/pdf,image/*' });
     const paste = make('textarea', { id: 'gz-syl-paste', rows: 8 });
     // Stop ends AI's reading alone while it reads (Glaze's own reading is then reviewed), else the file's.
@@ -374,7 +380,7 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
         const r = await withAI(await reviewed(text, ocr, ctl.signal), text, { read: ctl, say, stop, shown, files: f ? [f] : [] });
         if (ctl.signal.aborted) return;
         review(r, text);
-      } catch (e) { if (reading === ctl) say.textContent = e?.cancelled ? t('Stopped.') : e?.mine ? e.message : t("Glaze couldn't read that file."); }
+      } catch (e) { readFailure(box, say, ctl, e); }
       finally { if (reading === ctl) { reading = null; stop.hidden = true; } }
     };
     paste.addEventListener('paste', (e) => {
@@ -499,7 +505,7 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
           const parts = [];
           for (const x of texts) if (typeof x === 'string' && typeof parts.at(-1) === 'string') parts[parts.length - 1] += x; else parts.push(x);
           const text = parts.map((x) => (typeof x === 'string' ? D.html(x) : x.text).trim()).filter(Boolean).join('\n\n');
-          if (!text) { say.textContent = why?.mine ? why.message : t("Glaze couldn't read that file."); return; }
+          if (!text) return readFailure(mine, say, ctl, why);
           // The pictures' OCR as one (planner/page/import.js note and doubt): pages, blank pages and unsure lines added up,
           // confidence by page.
           const n = ocrs.reduce((k, o) => k + o.pages, 0);
@@ -507,7 +513,7 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
           const r = await withAI(await reviewed(text, ocr, signal), text, { read: ctl, say, stop, shown, files });
           check();
           review(r, text);
-        } catch (e) { if (reading === ctl) say.textContent = signal.aborted ? t('Stopped.') : t("Glaze couldn't read that file."); }
+        } catch (e) { readFailure(mine, say, ctl, e); }
         finally { if (reading === ctl) { reading = null; stop.hidden = true; } }
       };
       box.append(make('label', { htmlFor: 'gz-syl-doc', textContent: t('A document in this course') }), sel, button(t('Read this document'), 'doc', (e) => { if (e.isTrusted) read(); }));
