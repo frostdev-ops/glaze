@@ -25,7 +25,7 @@ const load = ({ href = 'https://school.instructure.com/courses/12/assignments/34
   const document = { visibilityState: 'visible', addEventListener: (t, f) => (doc[t] ||= []).push(f), querySelector: (s) => (head.includes(s) ? {} : null) };
   const ctx = vm.createContext({
     console: { error: (...a) => printed.push(['error', ...a]), warn: (...a) => printed.push(['warn', ...a]), log() {} },
-    chrome: { runtime: { getURL: (p = '') => base + p, onMessage: { addListener: (f) => onMessage.push(f) }, onStartup: { addListener() {} }, onInstalled: { addListener() {} } },
+    chrome: { runtime: { id: 'fixture', getURL: (p = '') => base + p, onMessage: { addListener: (f) => onMessage.push(f) }, onStartup: { addListener() {} }, onInstalled: { addListener() {} } },
       storage: { local: area, onChanged: { addListener() {} } } },
     ...(href && { location: new URL(href), document }),
     addEventListener: (t, f) => (win[t] ||= []).push(f),
@@ -42,9 +42,9 @@ const load = ({ href = 'https://school.instructure.com/courses/12/assignments/34
   };
   const fire = async (type, e) => { for (const f of win[type] || []) f(e); await settle(); };
   const hide = async () => { document.visibilityState = 'hidden'; for (const f of doc.visibilitychange || []) f(); await settle(); };
-  const send = (m) => new Promise((resolve) => {
+  const send = (m, sender = { id: 'fixture' }) => new Promise((resolve) => {
     let open = false;
-    for (const f of onMessage) if (f(m, { id: 'x' }, resolve) === true) open = true;
+    for (const f of onMessage) if (f(m, sender, resolve) === true) open = true;
     if (!open) resolve('no answer');
   });
   return { ctx, D: ctx.GZ_DIAG, local, writes, reads, printed, timers, clock, advance, fire, hide, send, settle, run: (code) => vm.runInContext(code, ctx) };
@@ -425,4 +425,25 @@ test('retrying a failed prune cannot count the same background batch twice', asy
   area.remove = remove;
   assert.equal(await p.D.flush(), true);
   assert.deepEqual(p.local['diag:bg'].entries.map(e => e.n || 1), [1]);
+});
+
+const connectPage = (page, worker) => {
+  const C = worker.ctx.chrome;
+  worker.run('GZ_DIAG_STORE').watch(C);
+  page.ctx.chrome.runtime.sendMessage = (message) => worker.send(structuredClone(message), {
+    id: C.runtime.id, url: page.ctx.location.href, ...(page.ctx.location.protocol === 'https:' && { tab: { id: 1 } })
+  });
+};
+
+test('the runtime-only offscreen document persists through the background', async () => {
+  const worker = load({ href: null, store: true });
+  const page = load({ href: own('ai/local/host.html') });
+  connectPage(page, worker);
+  delete page.ctx.chrome.storage;
+  page.D.log('error', 'engine stopped');
+  assert.deepEqual(plain(await page.send({ type: 'glaze:diag-flush' })), { ok: true });
+  const keys = pageKeys(worker.local);
+  assert.equal(keys.length, 1);
+  assert.equal(worker.local[keys[0]].ctx, 'offscreen');
+  assert.deepEqual(worker.local[keys[0]].entries.map(e => e.m), ['engine stopped']);
 });

@@ -44,6 +44,14 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
   });
   // The browser's starts and installs (where keys can be listed cheaply), and a page's first write.
   const watch = (C) => {
+    C.runtime.onMessage?.addListener((m, sender, reply) => {
+      if (m?.type !== 'glaze:diag-page') return;
+      if (sender.id !== C.runtime.id || sender.tab || sender.url !== C.runtime.getURL('ai/local/host.html') ||
+          !/^diag:p:[a-z2-7]{12}$/.test(m.key) || !m.entries?.length || m.entries.length > 100) { reply({ ok: false }); return; }
+      serial(() => C.storage.local.set({ [m.key]: { v: 1, ctx: 'offscreen', started: m.started, entries: m.entries } }))
+        .then(() => reply({ ok: true }), () => reply({ ok: false }));
+      return true;
+    });
     const prune = (quick) => { commit(C.storage.local, [], Date.now(), quick).catch(() => {}); };
     C.runtime.onStartup.addListener(() => prune(true));
     C.runtime.onInstalled.addListener(() => prune(true));
