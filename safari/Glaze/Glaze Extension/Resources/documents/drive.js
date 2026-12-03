@@ -671,7 +671,7 @@ var GZ_DRIVE = globalThis.GZ_DRIVE || (() => {
         // On an assignment it goes on to Blackboard's upload (writer-import.js), which takes only a name a file can have.
         const got = await client().open(f.id, takes), name = fileName(got.name);
         bring(name === got.name ? got : new File([got], name, { type: got.type }));
-      } catch (e) { const w = says(fail(e)); if (w) api?.notify?.(w); }
+      } catch (e) { const w = says(fail(e)); if (w) api?.notify?.(w, true); }
     } }] : []);
     return { home, items, connected: () => connected, picker: () => picker };
   })();

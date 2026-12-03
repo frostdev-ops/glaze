@@ -62,7 +62,7 @@ var GZ_WRITER_KINDS = globalThis.GZ_WRITER_KINDS || (() => {
     const surface = {
       // A spreadsheet's file always waits for the .xlsx writer (sheet-kind.js fileOf): .xlsm when its record says so.
       kind: () => id, key: () => key, ext: () => (id === 'sheet' ? (ext === '.xlsm' ? '.xlsm' : '.xlsx') : ext), context: () => paper.context(), paper: () => paper.paper(), compact: () => false, blank: () => false, importing: () => busy,
-      pages: () => v?.pages?.() || null, notify: (m) => { globalThis.GZ_I18N?.notice?.(t(m)); return v?.say?.(t(m)); }, focus: paper.focus, focused: paper.focused, resume: () => {}, look: () => null,
+      pages: () => v?.pages?.() || null, notify: (m, fail) => { const text = t(m); if (fail) globalThis.GZ_I18N?.notice?.(text); return v?.say?.(text); }, focus: paper.focus, focused: paper.focused, resume: () => {}, look: () => null,
       version: async (reason = 'submit', { attached = null } = {}) => {
         if (!await surface.save()) return null;
         if (typeof k.version === 'function') return k.version(key, reason, { attached }).catch((e) => { console.error(e); return null; });
@@ -133,11 +133,11 @@ var GZ_WRITER_KINDS = globalThis.GZ_WRITER_KINDS || (() => {
       progress.end();
       if (shown) { await unmount(); const s = await mount(id, key, paper); if (!s) { frame.say({ type: 'native', reason: 'kind' }); throw new Error('no viewer'); } paper.take(s); }
       else if (!await paper.hand(rec)) throw new Error('no viewer');
-      if (rec?.notice) shown?.surface.notify(rec.notice);
+      if (rec?.notice) shown?.surface.notify(rec.notice, true);
     } catch (e) {
       console.error(e);
       paper.release();
-      (shown?.surface || paper).notify?.(said(k, e));
+      (shown?.surface || paper).notify?.(said(k, e), true);
     } finally { busy = false; arriving?.arriving?.(null); arriving = null; }
   };
   // A Word file over a viewer: the record a paper again (its kind's fields cleared), then the file opens as a paper does.
@@ -151,7 +151,7 @@ var GZ_WRITER_KINDS = globalThis.GZ_WRITER_KINDS || (() => {
       // The paper importer validates and writes the Word document in one import save. A refusal leaves this file intact.
       if (!await paper.importFile(f, { full: true, fromKind: true })) { paper.take(surface); return; }
       await unmount();
-    } catch (e) { console.error(e); paper.take(surface); surface.notify('Not saved. Try again in a moment.'); }
+    } catch (e) { console.error(e); paper.take(surface); surface.notify('Not saved. Try again in a moment.', true); }
     finally { el.inert = false; busy = false; }
   };
 
@@ -167,7 +167,7 @@ var GZ_WRITER_KINDS = globalThis.GZ_WRITER_KINDS || (() => {
       paper.hold();
       const r = await store().save(paper.key(), { kind: id, doc: null, words: 0, ...(k.empty?.() || {}) }, { reason: 'import' });
       if (!await paper.hand(r.paper)) throw new Error('no viewer');
-    } catch (e) { console.error(e); paper.release(); paper.notify('Not saved. Try again in a moment.'); } finally { busy = false; }
+    } catch (e) { console.error(e); paper.release(); paper.notify('Not saved. Try again in a moment.', true); } finally { busy = false; }
   };
   const choice = (paper) => {
     if (offers().length < 2 || !paper.blank() || paper.kind?.() !== 'paper' || document.querySelector('.gk-choose')) return null;

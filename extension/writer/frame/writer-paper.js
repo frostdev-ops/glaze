@@ -1847,7 +1847,7 @@ var GZ_WRITER_PAPER = globalThis.GZ_WRITER_PAPER || (() => {
     };
     const api = {
       editor: ed, key: () => key, format: () => format, look, paper: () => paper, context: () => ctx,
-      docx, save, notify: (message) => toast(t(message), null, null, true), version: (reason = 'submit', { attached = null } = {}) => save(reason, undefined, attached), focus: setFocus, refresh: hooks, zoom: setZoom, importFile, importing: () => importing,
+      docx, save, notify: (message, fail) => toast(t(message), null, null, fail), version: (reason = 'submit', { attached = null } = {}) => save(reason, undefined, attached), focus: setFocus, refresh: hooks, zoom: setZoom, importFile, importing: () => importing,
       // What the submit sheet attaches (writer-submit.js): the paper as its .docx. kind: 'paper', as another kind's surface
       // says its own (writer-kinds.js).
       kind: () => 'paper', file: async () => { const out = await docx(); return { bytes: out.bytes, mime: out.type || GZ_WRITER_SUBMIT_LIB.MIME, ext: '.docx' }; },

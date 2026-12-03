@@ -147,7 +147,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     for (let i = 0; i < 50 && !api.context?.()?.assignment && opening === openings && P()?.current() === api; i++) await new Promise((r) => setTimeout(r, 200));
     if (sheet || opening !== openings || P()?.current() !== api || api.importing?.() || frame.mode() !== 'paper' || frame.kind() !== 'assignment') return;
     if (!file && compact !== !!api.compact?.()) return;
-    if (file) { const error = L().fileError(file); if (error) { api.notify?.(error); return; } }
+    if (file) { const error = L().fileError(file); if (error) { api.notify?.(error, true); return; } }
     globalThis.GZ_WRITER_IMPORT?.close();
     // other: a kind's viewer (writer-kinds.js), its file the one built.
     const kindId = api.kind?.() || 'paper', other = !file && kindId !== 'paper', only = !file && compact;
@@ -572,7 +572,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
   });
   frame.handle('submit:step', (m) => { if (waiting && m.run === waiting.run) waiting.step(m.step); });
   frame.handle('submit:held', (m) => { sheet?.held?.(m.text); });
-  frame.handle('submit:unavailable', (m) => P()?.current()?.notify?.(m.action === 'save' ? 'Not saved. Try again in a moment.' : 'Nothing was submitted. Try again in a moment.'));
+  frame.handle('submit:unavailable', (m) => P()?.current()?.notify?.(m.action === 'save' ? 'Not saved. Try again in a moment.' : 'Nothing was submitted. Try again in a moment.', true));
   frame.handle('submit:file', async (m) => {
     const mine = sheet;
     if (!mine?.busy || mine.cancelled || mine.run !== m.run || !Number.isInteger(m.index) || m.index < 0 || !mine.supply) return;
@@ -593,7 +593,7 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
       ok = !!(api && await Promise.race([api.save(), new Promise((r) => { timer = setTimeout(r, SAVE_WAIT, null); })]));
       ok = ok && P()?.current() === api && api.key() === key && (api.editor?.view?.state.doc ?? null) === (doc ?? null);
     } catch (e) { console.error(e); } finally { clearTimeout(timer); }
-    if (!ok) api?.notify?.('Not saved. Try again in a moment.');
+    if (!ok) api?.notify?.('Not saved. Try again in a moment.', true);
     frame.say({ type: 'submit:saved', request: m.request, ok });
   });
   frame.on('ready', () => {
