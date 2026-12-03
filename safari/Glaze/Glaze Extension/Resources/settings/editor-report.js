@@ -4,13 +4,13 @@
 // school tab the student came from), then build. The dialog shows all of it; only Send posts it, from this page, to
 // frostdev.io (API), and Save file keeps it as a file with no server. A sent report's reference and delete token stay in
 // storage.local diag:sent, newest first, for Delete. Firefox asks for technicalAndInteraction data collection in Send's
-// click; a Settings frame has no permissions API there, so it opens Settings' own tab with the draft in storage.session
-// (diagDraft). Every word reaches the page as textContent. Extension options page only (mount); the rest for node tests.
+// click. A framed editor hands its redacted draft to one worker-opened tab before sending. Every word reaches the page as textContent. Extension options page only (mount); the rest for node tests.
 var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
   const API = 'https://frostdev.io/glaze/reports/api/';
-  const SENT = 'diag:sent', DRAFT = 'diagDraft', KEEP = 20;
+  const SENT = 'diag:sent', KEEP = 20;
   const COLLECT = { data_collection: ['technicalAndInteraction'] };
   const REF = /^gr_[a-z2-7]{12}$/, TOKEN = /^[A-Za-z0-9_-]{43}$/;
+  const receipt = (v) => typeof v?.ref === 'string' && REF.test(v.ref) && typeof v.token === 'string' && TOKEN.test(v.token);
   const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 
   // What the server said, as it said it: its error, then each problem.
@@ -33,7 +33,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
   const submit = async (report, { fetch }) => {
     const r = await post(fetch, 'submit', report);
     if (r.network) return { ok: false, network: true };
-    if (r.status === 201 && r.json?.ok === true && REF.test(r.json.ref) && TOKEN.test(r.json.token)) return { ok: true, ref: r.json.ref, token: r.json.token };
+    if (r.status === 201 && r.json?.ok === true && receipt(r.json)) return { ok: true, ref: r.json.ref, token: r.json.token };
     return { ok: false, error: said(r.json, r.status) };
   };
   // → { ok: true } once the server holds no such report (deleted now, or not there: 404 says both alike).
@@ -43,7 +43,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     if ((r.status === 200 && r.json?.ok === true) || r.status === 404) return { ok: true };
     return { ok: false, error: said(r.json, r.status) };
   };
-  const sentList = (raw) => (Array.isArray(raw) ? raw : []).filter((x) => isObj(x) && REF.test(x.ref) && TOKEN.test(x.token) && Number.isFinite(x.sent))
+  const sentList = (raw) => (Array.isArray(raw) ? raw : []).filter((x) => receipt(x) && Number.isFinite(x.sent) && Number.isFinite(new Date(x.sent).getTime()))
     .map((x) => ({ ref: x.ref, token: x.token, sent: x.sent })).slice(0, KEEP);
   const record = (raw, entry) => [entry, ...sentList(raw).filter((x) => x.ref !== entry.ref)].slice(0, KEEP);
   // The GitHub issue's address with the sent report's reference in its body.
@@ -87,7 +87,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     const s = isObj(report.sections) ? report.sections : {};
     const parts = [
       el('p', { className: 'rp-said', textContent: report.summary || '' }),
-      fold('Glaze', true, tree({ ...report.glaze, created: report.created, ...(report.contact && { contact: report.contact }) })),
+      fold('Glaze', true, tree({ schema: report.schema, ...report.glaze, created: report.created, ...(report.contact && { contact: report.contact }) })),
     ];
     for (const name of [...SECTIONS, ...Object.keys(s).filter((k) => !SECTIONS.includes(k))]) {
       if (!Object.hasOwn(s, name)) continue;
@@ -110,14 +110,26 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     const status = $('report-status'), dialog = $('report-dialog'), body = $('report-body'), error = $('report-error'), send = $('report-send');
     const list = $('report-sent'), link = $('report-link');
     if (!form || !dialog) return;
+    const baseIssue = link.href;
+    const unsaved = new Map(), removed = new Set();
     const firefox = location.protocol === 'moz-extension:';
     let ctx = null, report = null, busy = false;
     const say = (text) => { status.textContent = text; };
     const ask = (m) => Promise.resolve().then(() => chrome.runtime.sendMessage({ type: 'glaze:diag-report', ...m })).catch(() => null);
 
+    // All receipt writes run in top-level Settings, which shares this extension-origin lock across tabs.
+    const changeSent = (change) => navigator.locks.request(SENT, async () => {
+      const { [SENT]: raw } = await chrome.storage.local.get(SENT);
+      await chrome.storage.local.set({ [SENT]: change(sentList(raw)) });
+    });
+
     // Which page the report is about, each time the section shows.
+    let contextRequest = 0;
     const context = async () => {
+      const request = ++contextRequest;
       const r = await ask({ op: 'context' });
+      if (request !== contextRequest) return;
+      if (ctx?.page?.origin !== r?.page?.origin || ctx?.tab !== r?.tab) tick.checked = false;
       ctx = r?.ok ? r : null;
       const host = ctx?.page?.origin ? new URL(ctx.page.origin).host : '';
       pageRow.hidden = !host;
@@ -140,7 +152,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
       if (contact.value && !contact.checkValidity()) { say(t('That email address doesn’t look right.')); contact.focus(); return; }
       busy = true; say(t('Gathering…'));
       try {
-        const r = await ask({ op: 'build', summary: summary.value, contact: contact.value.trim(), outline: !pageRow.hidden && tick.checked, tab: ctx?.tab ?? null, env: env() });
+        const r = await ask({ op: 'build', summary: summary.value, contact: contact.value.trim(), outline: !pageRow.hidden && tick.checked, tab: ctx?.tab ?? null, origin: ctx?.page?.origin, env: env() });
         if (!r?.ok || !isObj(r.report)) { say(t('Glaze couldn’t gather the report.')); return; }
         report = r.report;
         body.replaceChildren(...render(report, { t, when }));
@@ -153,47 +165,66 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
 
     $('report-save').addEventListener('click', () => {
       if (!report) return;
-      const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+      const url = URL.createObjectURL(new Blob([JSON.stringify(report)], { type: 'application/json' }));
       const a = Object.assign(document.createElement('a'), { href: url, download: `glaze-report-${report.created.slice(0, 19).replace(/[:T]/g, '-')}.json` });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     });
 
-    const keepDraft = () => Promise.resolve().then(() => chrome.storage.session.set({ [DRAFT]: { summary: summary.value, contact: contact.value, outline: tick.checked, at: Date.now() } })).catch(() => {});
     send.addEventListener('click', async () => {
       if (!report || send.disabled) return;
-      // Firefox: the student's yes to technical data first, while the click still counts.
-      if (firefox) {
-        if (typeof chrome.permissions?.request === 'function') {
+      const reviewed = report;
+      send.disabled = true;
+      busy = true;
+      try {
+        if (ownTabAt) {
+          if (await ownTabAt('#about/glaze', { kind: 'report', summary: reviewed.summary, contact: reviewed.contact || '' })) dialog.close();
+          else error.textContent = t('Glaze couldn’t gather the report.');
+          return;
+        }
+        if (firefox) {
+          if (typeof chrome.permissions?.request !== 'function') {
+            error.textContent = t('Firefox didn’t allow sending it.');
+            return;
+          }
           let yes = false;
           try { yes = await chrome.permissions.request(COLLECT); } catch { /* refused */ }
           if (!yes) { error.textContent = t('Firefox didn’t allow sending it.'); return; }
-        } else if (!ctx?.collect && ownTabAt) { await keepDraft(); dialog.close(); ownTabAt('#about/glaze'); return; }
-      }
-      send.disabled = true; error.textContent = t('Sending…');
-      try {
-        const r = await submit(report, { fetch: (u, i) => fetch(u, i) });
+        }
+        if (!dialog.open || report !== reviewed) return;
+        error.textContent = t('Sending…');
+        const r = await submit(reviewed, { fetch: (u, i) => fetch(u, i) });
         if (!r.ok) { error.textContent = r.network ? t('Couldn’t reach frostdev.io.') : r.error; return; }
-        const { [SENT]: raw } = await chrome.storage.local.get(SENT);
-        await chrome.storage.local.set({ [SENT]: record(raw, { ref: r.ref, token: r.token, sent: Date.now() }) });
+        const receipt = { ref: r.ref, token: r.token, sent: Date.now() };
+        try { await changeSent((entries) => record(entries, receipt)); }
+        catch { unsaved.set(r.ref, receipt); }
         dialog.close();
         report = null; summary.value = ''; tick.checked = false;
         $('report-ref').textContent = r.ref;
         $('report-ref-row').hidden = false;
         link.href = issue(link.href, r.ref);
-        say(t('Sent.'));
+        say(t(unsaved.has(r.ref) ? 'Sent. Keep this tab open to delete the report.' : 'Sent.'));
         draw();
-      } finally { send.disabled = false; }
+      } finally { busy = false; send.disabled = false; }
     });
+    dialog.addEventListener('close', () => { report = null; body.replaceChildren(); });
     $('report-cancel').addEventListener('click', () => { report = null; });
     $('report-copy').addEventListener('click', () => {
       Promise.resolve().then(() => navigator.clipboard.writeText($('report-ref').textContent)).then(() => say(t('Copied.')), () => {});
     });
 
     const day = (ms) => when(ms);
+    const clearRef = () => {
+      $('report-ref-row').hidden = true;
+      $('report-ref').textContent = '';
+      link.href = baseIssue;
+    };
+    let draws = 0;
     const draw = async () => {
+      const version = ++draws;
       const { [SENT]: raw } = await chrome.storage.local.get(SENT).catch(() => ({}));
-      const sent = sentList(raw);
+      if (version !== draws) return;
+      const sent = [...unsaved.values(), ...sentList(raw).filter((x) => !unsaved.has(x.ref) && !removed.has(x.ref))];
       $('report-sent-title').hidden = !sent.length;
       list.replaceChildren(...sent.map((x) => {
         const li = document.createElement('li');
@@ -202,13 +233,15 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
         const del = Object.assign(document.createElement('button'), { type: 'button', textContent: t('Delete') });
         del.setAttribute('aria-label', t('Delete {name}', { name: x.ref }));
         del.addEventListener('click', async () => {
+          if (ownTabAt) { await ownTabAt('#about/glaze'); return; }
           del.disabled = true;
           try {
             const r = await remove(x.ref, x.token, { fetch: (u, i) => fetch(u, i) });
             if (!r.ok) { say(r.network ? t('Couldn’t reach frostdev.io.') : r.error); return; }
-            const { [SENT]: now } = await chrome.storage.local.get(SENT);
-            await chrome.storage.local.set({ [SENT]: sentList(now).filter((y) => y.ref !== x.ref) });
-            if ($('report-ref').textContent === x.ref) $('report-ref-row').hidden = true;
+            unsaved.delete(x.ref);
+            try { await changeSent((entries) => entries.filter((y) => y.ref !== x.ref)); }
+            catch { removed.add(x.ref); }
+            if ($('report-ref').textContent === x.ref) clearRef();
             say(t('Deleted.'));
             draw();
           } finally { del.disabled = false; }
@@ -218,16 +251,13 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
       }));
     };
     draw();
-    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[SENT]) draw(); });
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area !== 'local' || !ch[SENT]) return;
+      const ref = $('report-ref').textContent;
+      if (ref && sentList(ch[SENT].oldValue).some((x) => x.ref === ref) && !sentList(ch[SENT].newValue).some((x) => x.ref === ref)) clearRef();
+      draw();
+    });
 
-    // A draft a Settings frame left for this tab (Firefox, above).
-    Promise.resolve().then(() => chrome.storage.session?.get(DRAFT)).then((got) => {
-      const d = got?.[DRAFT];
-      if (!isObj(d)) return;
-      chrome.storage.session.remove(DRAFT).catch(() => {});
-      if (!(Date.now() - d.at < 10 * 60e3)) return;
-      summary.value = String(d.summary || '').slice(0, 4000); contact.value = String(d.contact || '').slice(0, 120); tick.checked = d.outline === true;
-    }).catch(() => {});
   };
 
   return { API, SENT, KEEP, COLLECT, submit, remove, sentList, record, issue, render, mount };

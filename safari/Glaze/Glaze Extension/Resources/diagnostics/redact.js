@@ -4,44 +4,45 @@
 // holds (course names, papers, notes, tasks, memories) → [text], outside the summary they wrote. Settings values pass only
 // when safe (value). route() is a page's path with its ids as :id. Classic script for the worker; module.exports for node.
 var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
-  const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
-  const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()[\]{}]+/gi;
+  const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*/g;
+  const URL_RE = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\/)[^\s"'<>]+/gi;
   // 24+ of a token's characters, with a digit and a letter among them: a key or a token, not a long name or host.
-  const TOKEN = /(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}/g;
+  const TOKEN = /[A-Za-z0-9_-]{24,}/g;
   // A field whose name says it holds a secret; the storage section's own names (bytes, count) never match.
-  const SECRET_KEY = /(^|[^a-z])(api[-_]?key|key|keys|secret|token|tokens|password|passphrase|refresh|bearer|authorization|cookie|pairing|pair|credential|private)s?$|apikey|accesstoken|refreshtoken|idtoken|deletetoken|editkey|sharekey/i;
+  const SECRET_KEY = /(^|[^a-z])(api[-_]?key|key|keys|secret|token|tokens|password|passphrase|refresh|bearer|authorization|cookie|pairing|pair|credential|private)s?$|apikey|accesstoken|refreshtoken|idtoken|deletetoken|editkey|sharekey|(?:secret|password|token|privatekey|credential)s?$/i;
   const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   // A URL without its query and fragment.
-  const bare = (u) => u.replace(/[?#].*$/, '');
+  const bare = (u) => u.split(/[?#]/, 1)[0].replace(/(:\/\/)[^/]*@/, '$1');
   // One string, scrubbed. o: { secrets: RegExp|null, texts: RegExp|null, email: keep emails }.
   const scrub = (s, o = {}) => {
-    let out = String(s);
+    let out = String(s).replace(URL_RE, bare).replace(/\b(Bearer|Basic)\s+\S+/gi, '$1 [secret]');
     if (o.secrets) out = out.replace(o.secrets, '[secret]');
     if (o.texts) out = out.replace(o.texts, '[text]');
-    out = out.replace(URL_RE, bare);
     if (!o.email) out = out.replace(EMAIL, '[email]');
-    return out.replace(TOKEN, '[token]');
+    return out.replace(TOKEN, (word) => /\d/.test(word) && /[a-z]/i.test(word) ? '[token]' : word);
   };
   // Exact strings, longest first, as one pattern; shorter than `min` they say too little to look for.
   const pattern = (list, min) => {
     const words = [...new Set((list || []).filter((x) => typeof x === 'string').map((x) => x.trim()).filter((x) => x.length >= min))]
-      .sort((a, b) => b.length - a.length).slice(0, 4000);
+      .sort((a, b) => b.length - a.length);
     return words.length ? new RegExp(words.map(escape).join('|'), 'g') : null;
   };
 
   // The whole report, as a new object. known: { secrets: [strings], texts: [strings] } from the store (report.js known).
-  const report = (r, known = {}) => {
-    const secrets = pattern(known.secrets, 6), texts = pattern(known.texts, 4);
+  const report = (r, known = {}, { schemaKeys = false } = {}) => {
+    const secrets = pattern(known.secrets, 1), texts = pattern(known.texts, 4);
     const walk = (v, key, depth) => {
-      if (typeof v === 'string') return key !== null && SECRET_KEY.test(key) && v ? '[secret]' : scrub(v, { secrets, texts });
+      if (key !== null && SECRET_KEY.test(key) && v && (typeof v === 'string' || typeof v === 'object')) return '[secret]';
+      if (typeof v === 'string') return scrub(v, { secrets, texts });
       if (typeof v === 'number' || typeof v === 'boolean' || v === null) return v;
-      if (depth > 40) return null;
+      // A layout nests both a node and its children array at each of its 40 levels.
+      if (depth > 90) return null;
       if (Array.isArray(v)) return v.map((x) => walk(x, null, depth + 1));
       if (isObj(v)) {
         const out = {};
-        for (const [k, x] of Object.entries(v)) if (x !== undefined) out[scrub(k, { secrets, texts })] = walk(x, k, depth + 1);
+        for (const [k, x] of Object.entries(v)) if (x !== undefined) out[schemaKeys ? k : scrub(k, { secrets, texts })] = walk(x, k, depth + 1);
         return out;
       }
       return null;
@@ -51,7 +52,7 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
     return {
       ...(r.schema !== undefined && { schema: r.schema }),
       summary: scrub(String(r.summary ?? ''), { secrets }),
-      contact: String(r.contact ?? '').replace(TOKEN, '[token]'),
+      contact: /^[^\s@]+@[^\s@]+$/.test(r.contact || '') && scrub(r.contact, { secrets, email: true }) === r.contact ? r.contact : '',
       ...out,
     };
   };
@@ -89,15 +90,17 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
   const secretsIn = (v, key = null, out = [], depth = 0) => {
     if (typeof v === 'string') { if (key !== null && SECRET_KEY.test(key) && v) out.push(v); return out; }
     if (!v || typeof v !== 'object' || depth > 20) return out;
-    for (const [k, x] of Array.isArray(v) ? v.map((x) => [key, x]) : Object.entries(v)) secretsIn(x, k, out, depth + 1);
+    for (const [k, x] of Array.isArray(v) ? v.map((x) => [key, x]) : Object.entries(v)) secretsIn(x, key && SECRET_KEY.test(key) ? key : k, out, depth + 1);
     return out;
   };
 
   // A path with its ids as :id (a number, an Ultra _123_1, a uuid, or any segment with a digit run of 5+ or a long token).
   // A file's or a page's own name (spaces, escapes, a document's extension, a long slug) as :name.
-  const route = (path) => String(path || '/').split(/[?#]/)[0].split('/').map((seg) => (
-    /^\d+$|^_\d+_\d+$|^[0-9a-f]{8}-[0-9a-f-]{27}$|\d{5,}|^[A-Za-z0-9_-]{24,}$|@/i.test(seg) ? ':id'
-      : /%|\s|\.(pdf|docx?|pptx?|xlsx?|txt|rtf|odt|png|jpe?g|gif|zip|mp4|mov)$/i.test(seg) || seg.length > 40 ? ':name' : seg)).join('/').slice(0, 300);
+  const routes = new Set('ultra course courses assignments assignment submissions grades gradebook files folders pages modules announcements discussions discussion_topics calendar dashboard users groups quizzes outline content assessment assessments attempts messages stream activity profile settings learn mod forum assign quiz book resource page view.php index.php user.php course.php login'.split(' '));
+  const route = (path) => String(path || '/').split(/[?#]/, 1)[0].split('/').map((seg) => {
+    if (!seg || routes.has(seg)) return seg;
+    return /^(?:\d+|_\d+_\d+|[0-9a-f]{8}-[0-9a-f-]{27})$/i.test(seg) ? ':id' : ':name';
+  }).join('/').slice(0, 300);
 
   return { EMAIL, TOKEN, SECRET_KEY, scrub, report, value, route, secretsIn };
 })();

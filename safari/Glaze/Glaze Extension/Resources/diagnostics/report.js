@@ -14,8 +14,17 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   const safe = async (f, fallback = null) => { try { return await f(); } catch { return fallback; } };
   const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(r, ms, null))]);
   const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
-  const MODEL = /^[\w.:/@+-]{1,80}$/;
-  const model = (v) => (MODEL.test(str(v)) ? v : v ? '[text]' : '');
+  const MODEL = /^(?:gpt-[0-9]+(?:\.[0-9]+)?(?:-(?:luna|terra|mini|nano|pro|chat|latest))*|o[134](?:-mini|-pro)?|on-device|lfm3-vl-2b-q4_k_m|mmproj-lfm3-vl-2b-f16|openai\/gpt-oss-(?:20|120)b)$/;
+  const model = (v) => MODEL.test(str(v)) ? v : v ? 'custom' : '';
+  const choice = (words) => { const allowed = new Set(words.split(' ')); return (v) => allowed.has(v) ? v : (v == null || v === '') ? undefined : 'other'; };
+  const fields = (v, spec) => Object.fromEntries(Object.entries(spec).filter(([k]) => v?.[k] !== undefined).map(([k, read]) => [k, read(v[k])]));
+  const bool = (v) => typeof v === 'boolean' ? v : undefined;
+  const tierOf = (v) => v === 'auto' ? v : num(v);
+  const featureNames = ['syllabus', 'completion', 'writing', 'ask'];
+  const status = choice('ok auth quota denied timeout failed invalid cancelled pending error ready running completed account busy setup connect host network stale offline current installed updated refused paused permission disconnected connected connecting exited old-helper not-installed off replay hash signature changed provider-unavailable request-rejected invalid-response connection-lost');
+  const task = choice('wording chat.compact syllabus.read writer.image writer.outline writer.cite writer.sources writer.decide writer.complete writer.requirements writer.review writer.feedback study.help agent.tools');
+  const permission = choice('courses todo grades nav.read documents documents.read nav.items nav.layout agents network');
+
 
   // ---- glaze: version, browser, engine, system, how it was installed, language, time zone.
   const browserOf = (ua) => {
@@ -82,7 +91,12 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   // ---- the store, read once: every area's keys, and the values the sections count from.
   const keysOf = async (area) => (typeof area?.getKeys === 'function' ? area.getKeys() : Object.keys(await area.get(null)));
   // Key → its group: up to the first ':', '|' or space (what follows is an origin, a user or a course).
-  const prefixOf = (k) => k.split(/[:|\s]/)[0] || k;
+  const groups = new Set('ai aiCalls aiModelUpdates canvas moodle ultra diag draft todo notes notesIdx classes writerPaper writerPapers writerVersions writerSheet writerPresets rimeMemory rimeMaterial mcp mcpCalls mcpLink mcpDocSalt google driveSync gcal mods mod modAuthor shareOn shareRelay seenCourses seenGrades gradescope gpaTerms remind syllabus settingsAction landed courseLooks courses looks enabled preset presets colors look bg nav motion'.split(' '));
+  const databases = new Set('glaze-docs glaze-media glaze-notes glaze-backup-staging glaze-ai glaze-sharing glaze-mcp glaze-mcp-settings'.split(' '));
+  const prefixOf = (k) => {
+    const p = k.split(/[:|\s]/, 1)[0];
+    return groups.has(p) ? p : 'other';
+  };
   const storage = async (c) => {
     const out = {};
     for (const name of ['local', 'sync', 'session']) {
@@ -99,7 +113,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
           size = 0;
           for (let i = 0; i < list.length; i += 25) {
             const got = await safe(() => area.get(list.slice(i, i + 25)), {});
-            for (const [k, v] of Object.entries(got || {})) size += k.length + (JSON.stringify(v)?.length || 0);
+            for (const [k, v] of Object.entries(got || {})) size += new TextEncoder().encode(k).byteLength + bytes(v);
           }
         }
         sized[p] = { count: list.length, bytes: size };
@@ -108,18 +122,47 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       out[name] = { keys: keys.length, ...(Number.isFinite(inUse) && { bytes: inUse }), groups: sized };
     }
     const dbs = await safe(() => within(globalThis.indexedDB?.databases?.(), 1000));
-    if (Array.isArray(dbs)) out.indexedDB = dbs.map((d) => str(d?.name)).filter(Boolean).sort();
+    if (Array.isArray(dbs)) out.indexedDB = dbs.map((d) => str(d?.name)).filter((name) => databases.has(name)).sort();
+    return out;
+  };
+
+  // Only schema-declared fields can contribute values. A short sidebar title is still student text.
+  const settings = (raw) => {
+    const spec = typeof GZ_SPEC !== 'undefined' ? GZ_SPEC : require('../content/defaults.js').GZ_SPEC;
+    const countOnly = (v) => isObj(v) ? { '[other keys]': Object.keys(v).length }
+      : Array.isArray(v) ? `[list, ${v.length} items]` : typeof v === 'string' ? `[text, ${v.length} chars]` : null;
+    const field = (v, rule) => {
+      if (isObj(rule) && isObj(v)) return group(v, rule);
+      if (rule === 'bool' && typeof v === 'boolean') return v;
+      if (Array.isArray(rule) && (rule.includes(v) || (typeof rule[0] === 'number' && Number.isFinite(v)))) return v;
+      if (rule === 'hex' && /^#[0-9a-f]{6}$/i.test(str(v))) return v;
+      return countOnly(v);
+    };
+    const group = (v, rules) => Object.fromEntries(Object.entries(rules).filter(([k]) => Object.hasOwn(v, k))
+      .map(([k, [, rule]]) => [k, field(v[k], rule)]));
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (Object.hasOwn(spec, k) && isObj(v)) out[k] = group(v, spec[k]);
+      else if (['enabled', 'footer'].includes(k) && typeof v === 'boolean') out[k] = v;
+      else if (k === 'version' && Number.isFinite(v)) out[k] = v;
+      else if (k === 'courses' && isObj(v)) out.courses = group(v, {
+        names: [], colors: [], tinted: [], looks: [], harmonize: [null, 'bool'], tint: [null, 'bool'], strength: [null, [0, 100]],
+      });
+      else if (k === 'apiKey') out.apiKey = '[secret]';
+      else if (['links', 'navItems', 'presets', 'courseLooks', 'colors', 'preset'].includes(k)) out[k] = countOnly(v);
+    }
     return out;
   };
 
   // One IndexedDB store's record, or its count, without creating a database that isn't there.
   const idb = async (name, store, op, key) => {
-    const dbs = await safe(() => within(globalThis.indexedDB?.databases?.(), 1000));
-    if (!Array.isArray(dbs) || !dbs.some((d) => d?.name === name)) return null;
-    return within(new Promise((ok, no) => {
+    if (!globalThis.indexedDB) return null;
+    // Opening an absent database starts an upgrade. Aborting that transaction leaves it absent.
+    let timer;
+    const read = new Promise((ok, no) => {
       const open = globalThis.indexedDB.open(name);
       open.onerror = () => no(open.error);
-      open.onupgradeneeded = () => { open.transaction.abort(); no(new Error('absent')); };
+      open.onupgradeneeded = () => { open.transaction.abort(); ok(null); };
       open.onsuccess = () => {
         const db = open.result;
         try {
@@ -130,13 +173,14 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
           q.onerror = () => { db.close(); no(q.error); };
         } catch (e) { db.close(); no(e); }
       };
-    }), 3000);
+    });
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('database timeout')), 3000); });
+    return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
   };
 
   // ---- features, and the known secrets and texts the redaction looks for.
   const PRESETS = ['openai', 'anthropic', 'gemini', 'openrouter', 'xai', 'mistral', 'groq', 'deepseek', 'device', 'apple', 'local'];
   const connId = (id) => (PRESETS.includes(id) ? id : 'custom');
-  const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
   const hasCode = (m) => !!m?.hooks || ['tiles', 'rail', 'nav', 'background'].some((k) => [].concat(m?.ui?.[k] || []).some((x) => x?.file));
   const features = async (c, known) => {
     const local = c.storage.local;
@@ -150,24 +194,52 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     // AI: the switches and the models chosen, each connection by kind (a custom endpoint as custom), whether it has a key,
     // and the last calls' outcomes.
     const ai = await get('ai');
-    const vault = await safe(() => idb('glaze-ai', 'vault', 'get', 'connections'));
+    const vault = await idb('glaze-ai', 'vault', 'get', 'connections');
     const conns = isObj(vault) ? Object.entries(vault) : [];
-    for (const [, v] of conns) if (isObj(v)) secret(v.key, v.apiKey, v.token, v.base && connId(v.provider) === 'custom' ? v.base : '');
-    const use = (m) => (isObj(m) ? { use: connId(str(m.use)), model: model(m.model), ...(m.effort !== undefined && { effort: R.value(m.effort) }) } : undefined);
+    for (const [id, v] of conns) if (isObj(v)) {
+      secret(v.key, v.apiKey, v.token);
+      if (v.base && connId(id) === 'custom') {
+        secret(v.base);
+        try { secret(new URL(v.base).host); } catch { /* malformed endpoint */ }
+      }
+    }
+    const privateKeys = (await keysOf(local)).filter((k) => /^modChannelOwn:[a-z2-7]{16}$/.test(k));
+    const privateLocal = await local.get(['diag:sent', 'google', 'driveSync', 'modAuthor', 'mcpInstance', ...privateKeys]);
+    const { google, driveSync: drive, modAuthor: author } = privateLocal;
+    secret(google?.sub, drive?.token, author?.d, author?.k);
+    for (const entry of Array.isArray(privateLocal['diag:sent']) ? privateLocal['diag:sent'] : []) secret(entry?.token);
+    const session = await c.storage.session?.get(['mcpDocSalt', 'googlePick']);
+    secret(session?.mcpDocSalt, session?.googlePick?.state, session?.googlePick?.sub, privateLocal.mcpInstance);
+    secret(await idb('glaze-mcp-settings', 'settings', 'get', 'mcpInstance'));
+    const apps = await idb('glaze-mcp', 'apps', 'all');
+    for (const app of Array.isArray(apps) ? apps : []) {
+      if (/^[a-z2-7]{16}$/.test(str(app?.id))) secret(app.id);
+      text(app?.exe, app?.name);
+    }
+    const sessions = await idb('glaze-sharing', 'sessions', 'all');
+    const channelKeys = await idb('glaze-sharing', 'vault', 'all');
+    for (const collection of [sessions, channelKeys, privateKeys.map((k) => privateLocal[k])]) {
+      for (const entry of Array.isArray(collection) ? collection : []) {
+        const st = entry?.st || entry;
+        secret(st?.seed, st?.secret, st?.pub, st?.del, st?.key, st?.sid);
+      }
+    }
+    known.complete = true;
+    const use = (m) => (isObj(m) ? { use: connId(str(m.use)), model: model(m.model), ...(m.effort !== undefined && { effort: choice('none minimal low medium high')(m.effort) }) } : undefined);
     const calls = await get('aiCalls');
     out.ai = {
-      on: ai?.on === true, mode: R.value(ai?.mode), features: isObj(ai?.features) ? R.value(ai.features) : {},
-      model: use(ai?.model), models: isObj(ai?.models) ? Object.fromEntries(Object.entries(ai.models).map(([k, m]) => [k, use(m)])) : {},
-      memory: ai?.memory === true, updates: ai?.updates !== false,
-      connections: conns.map(([id, v]) => ({ id: connId(id), provider: R.value(str(v?.provider)), key: !!(v?.key || v?.apiKey),
-        ...(v?.base && { endpoint: /^https?:\/\/(localhost|127\.|\[::1\])/.test(v.base) ? 'this computer' : 'remote' }),
-        ...(v?.model && { model: model(v.model) }), ...(v?.tier !== undefined && { tier: R.value(v.tier) }) })),
-      calls: (Array.isArray(calls) ? calls : []).slice(-10).map((r) => ({ ...pick(r, ['task', 'feature', 'state', 'category', 'status', 'startedAt', 'ms', 'steps']),
-        provider: connId(str(r?.provider)), model: model(r?.model) })).map((r) => R.value(r)),
+      on: ai?.on === true, mode: ai?.mode === 'advanced' ? 'advanced' : 'simple', features: fields(ai?.features, Object.fromEntries(featureNames.map((k) => [k, bool]))),
+      model: use(ai?.model), models: isObj(ai?.models) ? Object.fromEntries(featureNames.filter((k) => isObj(ai.models[k])).map((k) => [k, use(ai.models[k])])) : {},
+      memory: ai?.memory !== false, updates: ai?.updates !== false,
+      connections: conns.map(([id, v]) => ({ id: connId(id), provider: connId(v?.provider), key: !!(v?.key || v?.apiKey),
+        ...(v?.base && { endpoint: /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(v.base) ? 'this computer' : 'remote' }),
+        ...(v?.model && { model: model(v.model) }), ...(v?.tier !== undefined && { tier: tierOf(v.tier) }) })),
+      calls: (Array.isArray(calls) ? calls : []).slice(-10).map((r) => ({ ...fields(r, { task, feature: choice(featureNames.join(' ')), state: status, category: status, status: num, startedAt: num, ms: num, steps: num }),
+        provider: connId(str(r?.provider)), model: model(r?.model) })),
     };
     // Rime: the update check, and what the model folder holds.
     const updates = await get('aiModelUpdates');
-    const rime = { updates: isObj(updates) ? pick(updates, ['checked', 'listed', 'result']) : null };
+    const rime = { updates: isObj(updates) ? fields(updates, { checked: num, listed: num, result: status }) : null };
     await safe(async () => {
       const top = await (await globalThis.navigator?.storage?.getDirectory?.())?.getDirectoryHandle('glaze-models');
       if (!top) return;
@@ -176,31 +248,29 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
         if (name === '~rime') rime.downloaded = true;
         if (h.kind !== 'directory' || models.length >= 10) continue;
         for await (const [tag, t] of h.entries()) {
+          if (models.length >= 10) break;
           if (t.kind !== 'directory') continue;
           const ready = await safe(() => t.getFileHandle('ready').then(() => true), false);
-          models.push({ id: model(name), tag: model(tag), ready });
+          models.push({ id: model(name), tag: /^[a-f0-9]{16}-\d{1,12}$/.test(tag) ? tag : 'other', ready });
         }
       }
       rime.models = models;
     });
     const tier = conns.find(([id]) => id === 'local')?.[1]?.tier;
-    if (tier !== undefined) rime.tier = R.value(tier);
+    if (tier !== undefined) rime.tier = tierOf(tier);
     out.rime = rime;
     // Google: connected or not, how, and each sync's state and last problem.
-    const google = await get('google'), drive = await get('driveSync'), gcal = await get('gcal');
-    secret(google?.sub, drive?.token);
+    const gcal = await get('gcal');
     text(google?.email, drive?.account, gcal?.owner);
+    const calendarLast = (last) => isObj(last)
+      ? Object.values(last).reduce((latest, at) => Number.isFinite(at) && (latest === undefined || at > latest) ? at : latest, undefined)
+      : num(last);
     out.google = {
-      connected: !!google, ...(google && { flow: R.value(google.flow) }),
-      drive: isObj(drive) ? R.value(pick(drive, ['on', 'off', 'last', 'problem', 'fails', 'busy'])) : null,
-      calendar: isObj(gcal) ? { connected: !!gcal.cal, ...R.value(pick(gcal, ['at', 'last', 'error'])) } : null,
+      connected: !!google, ...(google && { flow: choice('native chrome web')(google.flow) }),
+      drive: isObj(drive) ? fields(drive, { on: bool, off: bool, last: num, problem: status, fails: num, busy: (v) => bool(v) ?? num(v) }) : null,
+      calendar: isObj(gcal) ? { connected: !!gcal.cal, ...fields(gcal, { at: num, last: calendarLast, error: status }) } : null,
     };
     // Share sessions: how many, and the relay's host; their keys and delete tokens only as strings to look for.
-    const sessions = await safe(() => idb('glaze-sharing', 'sessions', 'all'), []);
-    for (const r of Array.isArray(sessions) ? sessions : []) {
-      const st = r?.st || r;
-      secret(st?.seed, st?.secret, st?.pub, st?.del, st?.key, st?.sid);
-    }
     const { shareRelay } = await safe(() => c.storage.sync.get('shareRelay'), {}) || {};
     let relay = 'share.frostdev.io';
     try { if (shareRelay) relay = new URL(shareRelay).host; } catch { relay = '[text]'; }
@@ -209,25 +279,20 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const ids = await get('mods');
     const mods = [];
     for (const id of (Array.isArray(ids) ? ids : []).slice(0, 50)) {
-      if (!/^[a-z2-7]{16}$/.test(id)) continue;
+      if (typeof id !== 'string' || !/^[a-z2-7]{16}$/.test(id)) continue;
       const rec = await get(`mod:${id}`);
       if (!isObj(rec)) continue;
       const perms = (Array.isArray(rec.manifest?.permissions) ? rec.manifest.permissions : []).map((p) => str(p?.id || p)).filter(Boolean);
-      mods.push({ id, version: model(rec.version || rec.manifest?.version), enabled: rec.enabled !== false, kind: hasCode(rec.manifest) ? 'code' : 'declarative',
-        source: R.value(rec.source), permissions: perms.map((p) => model(p)), granted: Object.keys(isObj(rec.grants) ? rec.grants : {}).filter((g) => rec.grants[g] === true).map((g) => model(g)),
+      mods.push({ id, version: str(rec.version || rec.manifest?.version).match(/^\d{1,10}\.\d{1,10}\.\d{1,10}(?=$|[-+])/)?.[0] || 'other', enabled: rec.enabled !== false, kind: hasCode(rec.manifest) ? 'code' : 'declarative',
+        source: choice('file code link gallery dev builder')(rec.source), permissions: perms.map(permission), granted: Object.keys(isObj(rec.grants) ? rec.grants : {}).filter((g) => rec.grants[g] === true).map(permission),
         ...(rec.dev && { dev: true }), ...(rec.blocked && { blocked: true }) });
     }
-    const author = await get('modAuthor');
-    secret(author?.d, author?.k);
     out.mods = mods;
     // Agent access: on or off (both its switch and the consent the worker keeps), its link's state, and how many apps.
     const mcp = await get('mcp');
     const consent = await safe(() => idb('glaze-mcp-settings', 'settings', 'get', 'on'));
-    const apps = await safe(() => idb('glaze-mcp', 'apps', 'all'), []);
     const link = (await safe(() => c.storage.session.get('mcpLink'), {}))?.mcpLink;
-    const salt = (await safe(() => c.storage.session.get('mcpDocSalt'), {}))?.mcpDocSalt;
-    secret(typeof salt === 'string' ? salt : '');
-    out.agents = { on: mcp?.on === true && (consent === true || consent?.on === true || consent?.value === true), link: str(link?.state) ? R.value(link.state) : null,
+    out.agents = { on: mcp?.on === true && consent === true, link: str(link?.state) ? status(link.state) : null,
       apps: (Array.isArray(apps) ? apps : []).filter((a) => isObj(a) && !(isObj(a.declined) && a.declined.pair !== undefined)).length };
     // Writer and the planner: how many of each, never what they say (their titles only as text to look for).
     const papers = await get('writerPapers');
@@ -239,7 +304,20 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       if (k.startsWith('notesIdx:')) for (const n of Object.values(isObj(v?.notes) ? v.notes : {})) { notes++; text(n?.title, n?.folder, n?.course); }
       if (k.startsWith('classes:')) for (const cl of Array.isArray(v?.courses) ? v.courses : []) { classes++; text(cl?.name, cl?.code); }
     }
-    out.writer = { papers: count('writerPaper:'), versions: count('writerVersions:'), sheets: count('writerSheet:'), drafts: count('drafts') };
+    // Histories migrated to glaze-docs are merged with their legacy rows by version id.
+    const paperKeys = keys.filter((k) => k.startsWith('writerPaper:')).map((k) => k.slice('writerPaper:'.length));
+    let versions = 0;
+    for (const key of paperKeys) {
+      const current = await idb('glaze-docs', 'files', 'get', 'v:' + key);
+      const legacy = await get('writerVersions:' + key);
+      const ids = new Set();
+      for (const list of [current, legacy]) {
+        if (Array.isArray(list)) for (const entry of list) if (typeof entry?.id === 'string') ids.add(entry.id);
+      }
+      versions += ids.size;
+    }
+    const sheets = Array.isArray(papers) ? papers.filter((p) => p?.kind === 'sheet').length : 0;
+    out.writer = { papers: paperKeys.length, versions, sheets, drafts: count('draft:') - count('draft:pending:') };
     out.planner = { tasks, notes, classes, dashNotes: count('notes:'), gpaTerms: count('gpaTerms:'), reminders: count('remind:'), syllabi: count('syllabus:') };
     out.memory = { records: count('rimeMemory:'), material: count('rimeMaterial:') };
     // Course names Glaze has seen and the student's nicknames: only as text to look for.
@@ -254,22 +332,38 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   };
 
   // ---- sites, permissions, background.
+  const webOrigin = (input) => {
+    try { const url = new URL(input); return /^https?:$/.test(url.protocol) ? url.origin : ''; } catch { return ''; }
+  };
+  const matchPattern = (s) => {
+    if (s === '<all_urls>' || s === '*://*/*') return s;
+    const origin = webOrigin(s);
+    if (!origin) return '';
+    const path = new URL(s).pathname;
+    return origin + (['/ultra', '/ultra/*'].includes(path) ? path : '/*');
+  };
+  const scriptId = (s) => {
+    if (['gz-gcal', 'gz-notes-home', 'gz-pearson', 'gz-pearson-launch', 'gz-gradescope', 'gz-detect'].includes(s)) return s;
+    const lms = /^(canvas:|moodle:|ultra:)/.exec(str(s))?.[0] || '';
+    const origin = webOrigin(str(s).slice(lms.length));
+    return origin ? lms + origin : 'other';
+  };
   const sites = async (c) => {
     const got = await safe(() => c.storage.local.get(['canvas', 'moodle', 'ultra']), {}) || {};
-    const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => x.replace(/\/\*$/, '')) : []);
+    const list = (v) => (Array.isArray(v) ? v.map(webOrigin).filter(Boolean) : []);
     return { canvas: list(got.canvas), moodle: list(got.moodle), ultra: list(got.ultra) };
   };
   const permissions = async (c) => {
     const p = await safe(() => c.permissions.getAll(), {}) || {};
-    return { permissions: p.permissions || [], origins: p.origins || [], ...(p.data_collection && { data_collection: p.data_collection }) };
+    return { permissions: p.permissions || [], origins: (p.origins || []).map(matchPattern).filter(Boolean), ...(p.data_collection && { data_collection: p.data_collection }) };
   };
   const background = async (c, env) => {
     const scripts = await safe(() => c.scripting.getRegisteredContentScripts(), []) || [];
     const alarms = await safe(() => c.alarms.getAll(), []) || [];
     return {
       kind: env.kind || 'worker', uptime: Number.isFinite(env.started) ? Math.max(0, (env.now?.() ?? Date.now()) - env.started) : undefined,
-      contentScripts: scripts.map((s) => ({ id: s.id, matches: s.matches || [] })),
-      alarms: alarms.map((a) => ({ name: a.name, at: a.scheduledTime, ...(a.periodInMinutes && { every: a.periodInMinutes }) })),
+      contentScripts: scripts.map((s) => ({ id: scriptId(s.id), matches: (s.matches || []).map(matchPattern).filter(Boolean) })),
+      alarms: alarms.map((a) => ({ name: str(a.name).startsWith('gz-rime:wake:') ? 'gz-rime:wake' : choice('gz-models:check gz-models:daily gz-models:start gz-rime:tick')(a.name), at: a.scheduledTime, ...(a.periodInMinutes && { every: a.periodInMinutes }) })),
     };
   };
 
@@ -279,7 +373,8 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   const contextTab = async (s, c, siteOf) => {
     const school = async (tab) => (tab && typeof tab.url === 'string' ? await safe(() => siteOf(tab)) : null);
     if (s.frameId > 0) return s.tab && (await school(s.tab)) ? s.tab : null;
-    const tabs = await safe(() => c.tabs.query(Number.isInteger(s.tab?.windowId) ? { windowId: s.tab.windowId } : {}), []) || [];
+    if (!Number.isInteger(s.tab?.windowId) || s.tab.windowId < 0) return null;
+    const tabs = await safe(() => c.tabs.query({ windowId: s.tab.windowId }), []) || [];
     const found = [];
     for (const t of tabs) if (t.id !== s.tab?.id && await school(t)) found.push(t);
     return found.find((t) => t.id === s.tab?.openerTabId)
@@ -292,7 +387,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const target = { tabId: tab.id, allFrames: true };
     const ran = await safe(async () => {
       try { await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); } catch { target.allFrames = false; await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); }
-      return c.scripting.executeScript({ target, func: (o) => globalThis.GZ_DIAG_PAGE?.read(o) ?? null, args: [outline === true] });
+      return c.scripting.executeScript({ target, func: (o, origin) => location.origin === origin ? globalThis.GZ_DIAG_PAGE?.read(o) ?? null : null, args: [outline === true, site.origin] });
     }, null);
     const results = (Array.isArray(ran) ? ran : []).filter((r) => isObj(r?.result));
     const top = results.find((r) => r.frameId === 0)?.result || results.find((r) => r.result.top)?.result;
@@ -305,12 +400,16 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
         return all;
       };
       out.glaze = { root: top.glaze?.root || [], marks: merge('marks'), parts: merge('parts'), frames: merge('frames') };
-      if (top.outline) { out.outline = top.outline; out.outlineNodes = top.outlineNodes; if (top.outlineCut) out.outlineCut = true; }
+      if (outline && top.outline) { out.outline = top.outline; out.outlineNodes = top.outlineNodes; if (top.outlineCut) out.outlineCut = true; }
     } else out.unread = true;
     return out;
   };
 
   // ---- logs: every open school tab and extension page writes what it holds now (C's 'glaze:diag-flush'), then the store.
+  const contexts = new Set('background settings popup welcome writer papers reader quick offscreen preview page:canvas page:ultra page:moodle page:other'.split(' '));
+  // A message and stack as C's capture kept them, Glaze's own file addresses as package paths; the last pass (redact.js)
+  // still takes every known secret and student text, email, query and token out of them before anyone sees them.
+  const local = (v, base, max) => str(v).slice(0, max).split(base).join('/');
   const logs = async (c, siteOf) => {
     const tabs = await safe(() => c.tabs.query({}), []) || [];
     const waits = [];
@@ -329,9 +428,11 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       if (!isObj(rec) || !Array.isArray(rec.entries)) continue;
       const ctx = k === 'diag:bg' ? 'background' : str(rec.ctx) || 'other';
       for (const e of rec.entries) {
-        if (!isObj(e) || !Number.isFinite(e.t)) continue;
-        out.push({ t: e.t, l: ['error', 'warn', 'info'].includes(e.l) ? e.l : 'info', c: str(e.c) || ctx, m: str(e.m).slice(0, 2000),
-          ...(e.s && { s: str(e.s).slice(0, 4000) }), ...(Number.isInteger(e.n) && e.n > 1 && { n: e.n }) });
+        if (!isObj(e) || !Number.isFinite(e.t) || !Number.isFinite(new Date(e.t).getTime())) continue;
+        const base = c.runtime.getURL(''), stack = local(e.s, base, 4000);
+        const context = contexts.has(e.c) ? e.c : contexts.has(ctx) ? ctx : 'other';
+        out.push({ t: e.t, l: ['error', 'warn', 'info'].includes(e.l) ? e.l : 'info', c: context, m: local(e.m, base, 2000),
+          ...(stack && { s: stack }), ...(Number.isInteger(e.n) && e.n > 1 && { n: e.n }) });
       }
     }
     return out.sort((a, b) => a.t - b.t);
@@ -345,13 +446,19 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const s = r.sections || (r.sections = {});
     let size = bytes(r);
     if (size <= limit) return r;
-    const trimmed = {};
+    const trimmed = s.trimmed = {};
     if (Array.isArray(s.logs) && s.logs.length) {
-      let over = size - limit, drop = 0;
+      trimmed.logs = 0;
+      let over = bytes(r) - limit, drop = 0;
       while (over > 0 && drop < s.logs.length) over -= bytes(s.logs[drop++]) + 1;
       s.logs = s.logs.slice(drop);
       trimmed.logs = drop;
       size = bytes(r);
+      while (size > limit && s.logs.length) {
+        s.logs.shift();
+        trimmed.logs++;
+        size = bytes(r);
+      }
     }
     if (size > limit && s.page?.outline) {
       for (let d = deepest(s.page.outline) - 1; d >= 0 && size > limit; d--) {
@@ -363,17 +470,17 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     }
     // Last, whole sections, the largest first, never the header.
     while (size > limit) {
-      const [name] = Object.entries(s).filter(([k]) => k !== 'trimmed').sort((a, b) => bytes(b[1]) - bytes(a[1]))[0] || [];
+      const [name] = Object.entries(s).filter(([k]) => k !== 'trimmed' && !trimmed.sections?.includes(k)).sort((a, b) => bytes(b[1]) - bytes(a[1]))[0] || [];
       if (!name) break;
       s[name] = { trimmed: true };
       (trimmed.sections ||= []).push(name);
       size = bytes(r);
     }
-    s.trimmed = trimmed;
+    if (size > limit) throw new RangeError('Report exceeds size limit');
     return r;
   };
 
-  const clip = (v, max) => str(v).replace(/\r\n?/g, '\n').trim().slice(0, max);
+  const input = (v) => str(v).replace(/\r\n?/g, '\n').trim();
   const isFirefox = (c) => new URL(c.runtime.getURL('')).protocol === 'moz-extension:';
   // Settings' two asks. m: { op: 'context' } → { ok, tab, page: { lms, origin } | null, collect }; { op: 'build', summary,
   // contact, outline, tab, env } → { ok, report }. s: the sender (Settings: its own tab, or the frame that claimed its ticket).
@@ -387,7 +494,8 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       return { ok: true, tab: site ? tab.id : null, page: site ? { lms: site.kind, origin: site.origin } : null, collect };
     }
     if (m?.op !== 'build') return { ok: false, error: 'op' };
-    const summary = clip(m.summary, SUMMARY), contact = clip(m.contact, CONTACT);
+    const summary = input(m.summary), contact = input(m.contact);
+    if (summary.length > 2 * SUMMARY || contact.length > CONTACT) return { ok: false, error: 'length' };
     if (!summary) return { ok: false, error: 'summary' };
     // The tab Settings named, only when it is the one context gives now.
     let tab = null;
@@ -402,14 +510,21 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     await run('environment', () => environment(m.env, nav));
     await run('permissions', () => permissions(c));
     await run('sites', () => sites(c));
-    await run('settings', async () => { const all = await c.storage.sync.get(null); known.secrets.push(...R.secretsIn(all)); return R.value(all); });
+    try {
+      const all = await c.storage.sync.get(null);
+      R.secretsIn(all, null, known.secrets);
+      sections.settings = settings(all);
+    } catch { return { ok: false, error: 'redaction' }; }
     await run('features', () => features(c, known));
+    if (!known.complete) return { ok: false, error: 'redaction' };
     await run('storage', () => storage(c));
     await run('background', () => background(c, env));
-    if (tab && site) await run('page', () => page(c, tab, site, { outline: m.outline === true, framed: s.frameId > 0 }));
+    if (tab && site && (!m.origin || site.origin === m.origin)) await run('page', () => page(c, tab, site, { outline: m.outline === true && m.origin === site.origin, framed: s.frameId > 0 }));
     await run('logs', () => logs(c, siteOf));
     const report = { schema: 1, summary, contact, created: new Date(env.now?.() ?? Date.now()).toISOString(), glaze: await glaze(c, nav), sections };
-    return { ok: true, report: fit(R.report(report, known)) };
+    const clean = R.report(report, known, { schemaKeys: true });
+    clean.summary = clean.summary.slice(0, SUMMARY);
+    return { ok: true, report: fit(clean) };
   };
 
   return { LIMIT, COLLECT, answer, fit, bytes, contextTab, prefixOf, browserOf, engineOf };

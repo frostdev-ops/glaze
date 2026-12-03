@@ -3208,6 +3208,7 @@
   "Firefox didn’t allow sending it.": "Firefox no permitió enviarlo.",
   "Sending…": "Enviando…",
   "Couldn’t reach frostdev.io.": "No se pudo conectar con frostdev.io.",
+  "Sent. Keep this tab open to delete the report.": "Enviado. Mantén esta pestaña abierta para poder eliminar el informe.",
   "Sent.": "Enviado.",
   "Site navigation colors": "Colores de la navegación del sitio",
   "Glaze stops syncing on this device.": "Glaze deja de sincronizar en este dispositivo.",
