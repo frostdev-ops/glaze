@@ -422,9 +422,11 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const words = typeof GZ_I18N !== 'undefined' ? GZ_I18N : require('../core/i18n.js');
     const known = key => /^\[text, [1-9]\d{0,8} chars\]$/.test(key) || words.knownKey(key);
     const body = message.slice('notice: '.length);
+    if (words.noticeStatus(body)) return null;
     if (known(body)) return message; // A template can itself end in parentheses.
     const split = body.endsWith(')') ? body.lastIndexOf(' (') : -1;
     const key = split < 0 ? body : body.slice(0, split);
+    if (words.noticeStatus(key)) return null;
     const reason = split < 0 ? '' : words.noticeReason(body.slice(split + 2, -1));
     return `notice: ${known(key) ? key : `[text, ${key.length} chars]`}${reason}`;
   };
@@ -448,11 +450,11 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       for (const e of rec.entries) {
         if (!isObj(e) || !Number.isFinite(e.t) || !Number.isFinite(new Date(e.t).getTime())) continue;
         const base = c.runtime.getURL(''), message = local(e.m, base, 2000);
-        // Older Writer clients tagged these successful operations as failures.
-        if (message === 'notice: Reading…' || message === 'notice: The picture was made smaller to fit the paper.') continue;
         const notice = message.startsWith('notice: '), stack = !notice && local(e.s, base, 4000);
+        const safeMessage = notice ? storedNotice(message) : message;
+        if (safeMessage === null) continue;
         const context = contexts.has(e.c) ? e.c : contexts.has(ctx) ? ctx : 'other';
-        out.push({ t: e.t, l: ['error', 'warn', 'info'].includes(e.l) ? e.l : 'info', c: context, m: notice ? storedNotice(message) : message,
+        out.push({ t: e.t, l: ['error', 'warn', 'info'].includes(e.l) ? e.l : 'info', c: context, m: safeMessage,
           ...(stack && { s: stack }), ...(Number.isInteger(e.n) && e.n > 1 && { n: e.n }) });
       }
     }

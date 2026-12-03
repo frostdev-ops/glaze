@@ -306,7 +306,7 @@ test('the manifest name and description are localized and fit the stores', () =>
 });
 
 test('the browser can identify exactly the packaged English templates for notices', () => {
-  const { name, description, notice_reasons, ...messages } = JSON.parse(read('_locales/en/messages.json'));
+  const { name, description, notice_reasons, notice_status, ...messages } = JSON.parse(read('_locales/en/messages.json'));
   const keys = [];
   for (const [id, { message }] of Object.entries(messages)) {
     assert.doesNotMatch(message.replaceAll('$$', ''), /\$/, 'literal dollars in native locale messages must be doubled');
@@ -316,6 +316,7 @@ test('the browser can identify exactly the packaged English templates for notice
       keys.push(key);
     }
   }
+  for (const status of notice_status.message.split('\n')) assert.ok(Object.hasOwn(LANGS.de, status), status);
   const english = Object.keys(LANGS.de).sort();
   assert.equal(keys.length, english.length, 'regenerate with node tools/build/notice-vocabulary.js');
   assert.deepEqual(keys.sort(), english);

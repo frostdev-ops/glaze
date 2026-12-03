@@ -108,6 +108,7 @@ var GZ_I18N = (() => {
       : globalThis.chrome?.i18n?.getMessage?.(id);
     return new Set(words?.split('\n'));
   });
+  const noticeStatus = (key) => nativeWords('notice_status').has(key);
   const knownKey = (key) => {
     const catalogue = CODES.map(code => globalThis.GZ_LANGS?.[code]).find(Boolean);
     return catalogue ? Object.hasOwn(catalogue, key) : nativeWords('notice_templates_' + key.charCodeAt(0) % 64).has(key);
@@ -124,6 +125,7 @@ var GZ_I18N = (() => {
     try {
       if (typeof text !== 'string' || !text || typeof globalThis.GZ_DIAG?.log !== 'function') return;
       const key = said.get(text) ?? text;
+      if (noticeStatus(key)) return;
       const template = knownKey(key) ? key : `[text, ${text.length} chars]`;
       globalThis.GZ_DIAG.log('warn', `notice: ${template}${noticeReason(why)}`);
     } catch { /* A disposed extension context must still display its message. */ }
@@ -153,7 +155,7 @@ var GZ_I18N = (() => {
     delete d.documentElement.dataset.i18nPending;
   };
 
-  return { EN, CODES, file, t, notice, knownKey, noticeReason, locale, num, pct, ui, page };
+  return { EN, CODES, file, t, notice, knownKey, noticeReason, noticeStatus, locale, num, pct, ui, page };
 })();
 
 if (typeof module !== 'undefined') {

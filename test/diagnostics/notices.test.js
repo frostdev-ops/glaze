@@ -67,3 +67,15 @@ test('an unknown translated key stays private in every language', () => {
     assert.deepEqual(logged(() => I.notice(I.t(key, {}, tag))), [['warn', `notice: [text, ${key.length} chars]`]]);
   }
 });
+
+test('a shared hook cannot record a known success or progress template as a failure', () => {
+  for (const lang of ['en', 'de']) {
+    const entries = logged(() => {
+      for (const key of ['Saved', 'Copied.', 'Reading…', '{n} replaced', 'The picture was made smaller to fit the paper.']) {
+        I.notice(I.t(key, { n: 5 }, lang), 'write');
+      }
+      I.notice(I.t('Not saved', {}, lang), 'write');
+    });
+    assert.deepEqual(entries, [['warn', 'notice: Not saved (write)']]);
+  }
+});
