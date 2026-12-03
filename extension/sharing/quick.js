@@ -70,18 +70,22 @@
   darkMQ.addEventListener('change', paintLook);
   paintLook();
 
-  const say = (k, vars, err = false) => { $('#status').textContent = k ? t(k, vars) : ''; $('#status').classList.toggle('error', err); if (err) globalThis.GZ_I18N?.notice?.($('#status').textContent); };
+  const say = (k, vars, err = false, report = err) => {
+    $('#status').textContent = k ? t(k, vars) : '';
+    $('#status').classList.toggle('error', err);
+    if (report) globalThis.GZ_I18N?.notice?.($('#status').textContent);
+  };
   let port, serial = 0, started = false;
   const pending = new Map();
   const lock = () => { for (const b of document.querySelectorAll('button')) b.disabled = dead || (b.id !== 'settings' && (ownTab || busy || !started || !watcher)); };
-  const expire = () => {
+  const expire = (report = true) => {
     if (dead) return;
     dead = true; state = null; key = ''; note = ''; lookRevision++; clearTimeout(lookTimer); clearTimeout(startTimer);
     $('#invite').value = ''; answer?.(false);
     for (const p of pending.values()) { clearTimeout(p.timer); p.reject(new Error('sender')); }
     pending.clear(); watcher?.disconnect();
     try { port?.disconnect(); } catch {}
-    lock(); say('Close this panel and open Share again.', undefined, true);
+    lock(); say('Close this panel and open Share again.', undefined, true, report);
   };
   const request = (m) => new Promise((resolve, reject) => {
     if (dead || !port) return reject(new Error('sender'));
@@ -213,7 +217,7 @@
   });
 
   const startTimer = setTimeout(expire, 10000);
-  say('Open this from Notes.', undefined, true);
+  say('Open this from Notes.', undefined, true, false);
   lock();
   addEventListener('message', (e) => {
     if (started || dead || e.data?.type !== 'glaze:quick-start' || !/^[0-9a-f]{32}$/.test(e.data.ticket || '')) return;
@@ -238,6 +242,6 @@
       }, expire);
     } catch { expire(); }
   });
-  addEventListener('pagehide', expire); // BFCache restoration never revives a consumed ticket
+  addEventListener('pagehide', () => expire(false)); // BFCache restoration never revives a consumed ticket
   addEventListener('online', () => { if (!dead && started) { try { port.postMessage({ online: true }); } catch { return expire(); } load().catch(expire); } });
 })();

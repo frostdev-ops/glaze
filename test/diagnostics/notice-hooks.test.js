@@ -60,7 +60,7 @@ const cases = [
     { $ }, ['warn notice: This memory changed. Reload it before saving. (conflict)']],
   ['Settings → Look background: say', 'settings/editor-xbg.js', 'const say = (box, text, fail) =>', `say(box, t('Checking the file…')); say(box, t('Couldn’t read that file.'), 'read');`,
     { box }, ['warn notice: Couldn’t read that file. (read)']],
-  ['share panel: say', 'sharing/quick.js', 'const say = (k, vars, err = false) =>', `say('Copied.'); say('Could not copy the invite. Try again.', {}, true);`,
+  ['share panel: say', 'sharing/quick.js', 'const say = (k, vars, err = false, report = err) =>', `say('Copied.'); say('Could not copy the invite. Try again.', {}, true);`,
     { $ }, ['warn notice: Could not copy the invite. Try again.']],
   ['Settings → sharing: say', 'sharing/sessions-ui.js', 'const say = (k, err = false) =>', `say('Saved'); say('Could not finish. Your local copies are kept. Try again.', 'HTTP 503');`,
     { $ }, ['warn notice: Could not finish. Your local copies are kept. Try again. (HTTP 503)']],
