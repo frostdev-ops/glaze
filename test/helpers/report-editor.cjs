@@ -11,7 +11,7 @@ const element = () => ({
   setAttribute() {}, focus() {}, checkValidity() { return true; },
   showModal() { this.open = true; }, close() { this.open = false; this.fire('close'); },
 });
-const editor = async ({ request, collect = false, firefox = true, ownTabAt = null, fetch, storage, message } = {}) => {
+const editor = async ({ request, collect = false, firefox = true, ownTabAt = null, fetch, storage, locks = { request: (_, fn) => fn() }, message } = {}) => {
   const nodes = new Map();
   const get = (id) => { if (!nodes.has(id)) nodes.set(id, element()); return nodes.get(id); };
   const document = { getElementById: get, createElement: element, createTextNode: (textContent) => ({ textContent }) };
@@ -25,7 +25,7 @@ const editor = async ({ request, collect = false, firefox = true, ownTabAt = nul
     storage: { local: { get: async () => ({}), set: async () => {} }, session: { get: async () => ({}), set: async () => {}, remove: async () => {} }, onChanged: { addListener() {} }, ...storage },
     permissions: request && { request },
   };
-  const ctx = { module: {}, document, chrome, fetch, location: { protocol: firefox ? 'moz-extension:' : 'chrome-extension:' }, URL, screen: {}, innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({ matches: false }) };
+  const ctx = { module: {}, document, chrome, fetch, navigator: { locks }, location: { protocol: firefox ? 'moz-extension:' : 'chrome-extension:' }, URL, screen: {}, innerWidth: 1000, innerHeight: 800, devicePixelRatio: 1, matchMedia: () => ({ matches: false }) };
   vm.runInNewContext(source, ctx);
   ctx.module.exports.mount({ t: (v) => v, when: String, ownTabAt });
   await new Promise(setImmediate);

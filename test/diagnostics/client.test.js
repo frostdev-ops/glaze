@@ -87,3 +87,15 @@ test('a frame hands a redacted draft to its own Settings tab without publishing 
   assert.equal(writes.length, 0);
   assert.deepEqual(JSON.parse(JSON.stringify(actions)), [['#about/glaze', { kind: 'report', summary: '[secret]', contact: '' }]]);
 });
+
+
+test('two Settings tabs retain both deletion receipts when sends finish together', async () => {
+  const { editor } = require('../helpers/report-editor.cjs');
+  const { area } = require('../helpers/diag-env.cjs');
+  const local = area({});
+  const locks = { tail: Promise.resolve(), request(name, fn) { const job = this.tail.then(fn); this.tail = job.catch(() => {}); return job; } };
+  const refs = [REF, 'gr_zzzzzzzzzzzz'];
+  const tabs = await Promise.all(refs.map((ref) => editor({ firefox: false, storage: { local }, locks, fetch: stub(201, { ok: true, ref, token: TOKEN }) })));
+  await Promise.all(tabs.map((get) => get('report-send').fire('click')));
+  assert.deepEqual(local.data[E.SENT].map((r) => r.ref).sort(), refs);
+});

@@ -114,6 +114,12 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     const say = (text) => { status.textContent = text; };
     const ask = (m) => Promise.resolve().then(() => chrome.runtime.sendMessage({ type: 'glaze:diag-report', ...m })).catch(() => null);
 
+    // All receipt writes run in top-level Settings, which shares this extension-origin lock across tabs.
+    const changeSent = (change) => navigator.locks.request(SENT, async () => {
+      const { [SENT]: raw } = await chrome.storage.local.get(SENT);
+      await chrome.storage.local.set({ [SENT]: change(sentList(raw)) });
+    });
+
     // Which page the report is about, each time the section shows.
     let contextRequest = 0;
     const context = async () => {
@@ -186,8 +192,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
         error.textContent = t('Sending…');
         const r = await submit(reviewed, { fetch: (u, i) => fetch(u, i) });
         if (!r.ok) { error.textContent = r.network ? t('Couldn’t reach frostdev.io.') : r.error; return; }
-        const { [SENT]: raw } = await chrome.storage.local.get(SENT);
-        await chrome.storage.local.set({ [SENT]: record(raw, { ref: r.ref, token: r.token, sent: Date.now() }) });
+        await changeSent((entries) => record(entries, { ref: r.ref, token: r.token, sent: Date.now() }));
         dialog.close();
         report = null; summary.value = ''; tick.checked = false;
         $('report-ref').textContent = r.ref;
@@ -220,8 +225,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
           try {
             const r = await remove(x.ref, x.token, { fetch: (u, i) => fetch(u, i) });
             if (!r.ok) { say(r.network ? t('Couldn’t reach frostdev.io.') : r.error); return; }
-            const { [SENT]: now } = await chrome.storage.local.get(SENT);
-            await chrome.storage.local.set({ [SENT]: sentList(now).filter((y) => y.ref !== x.ref) });
+            await changeSent((entries) => entries.filter((y) => y.ref !== x.ref));
             if ($('report-ref').textContent === x.ref) $('report-ref-row').hidden = true;
             say(t('Deleted.'));
             draw();
