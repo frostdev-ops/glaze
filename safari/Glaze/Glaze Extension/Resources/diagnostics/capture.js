@@ -28,11 +28,8 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
   };
   let busy, dirty, timer = 0, last = 0, writes = 0;
   const started = Date.now();
-  let key;
-  const write = async () => {
-    clearTimeout(timer);
-    timer = 0;
-    if (!dirty || (!bg && writes > 19)) return;
+  let key, pending;
+  const save = async () => {
     dirty = false; last = Date.now(); writes++;
     try {
       if (!bg) {
@@ -44,6 +41,14 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
         await GZ_DIAG_STORE.commit(C.storage.local, add).catch((e) => { q.unshift(...add); throw e; });
       } else throw 0;
     } catch { dirty = bg; }
+  };
+  const write = () => {
+    clearTimeout(timer);
+    timer = 0;
+    if (pending) return dirty ? pending.then(write) : pending;
+    if (!dirty || (!bg && writes > 19)) return Promise.resolve();
+    pending = save().finally(() => { pending = null; });
+    return pending;
   };
   const log = (l, m, s, args) => {
     if (busy || !['error', 'warn', 'info'].includes(l)) return;

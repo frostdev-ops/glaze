@@ -371,3 +371,28 @@ test('URL scrubbing covers relative references, legal path punctuation and URL c
     }
   }
 });
+
+test('a live flush waits for a batch already in storage and orders later writes behind it', async () => {
+  const p = load();
+  const area = p.ctx.chrome.storage.local, set = area.set, calls = [];
+  let finish;
+  area.set = async value => {
+    const snapshot = structuredClone(value);
+    calls.push(snapshot);
+    if (calls.length === 1) await new Promise(resolve => { finish = resolve; });
+    return set(snapshot);
+  };
+  p.D.log('info', 'one');
+  const first = p.D.flush();
+  let answered = false;
+  const live = p.send({ type: 'glaze:diag-flush' }).then(() => { answered = true; });
+  await p.settle();
+  assert.equal(answered, false);
+  p.D.log('info', 'two');
+  const second = p.D.flush();
+  await p.settle();
+  assert.equal(calls.length, 1);
+  finish();
+  await Promise.all([first, live, second]);
+  assert.deepEqual(p.local[pageKeys(p.local)[0]].entries.map(e => e.m), ['one', 'two']);
+});
