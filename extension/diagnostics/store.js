@@ -1,0 +1,55 @@
+// What Glaze keeps of its own errors (diagnostics/capture.js), in storage.local: the background's diag:bg and a page's
+// diag:p:<id>. Kept 7 days, the newest 60 pages, 512 KB for every diag:* key together. Pruned when the browser starts, when a
+// page starts a record, and with each diag:bg write; only diag:bg and diag:p:* are ever changed (diag:sent is the report's).
+// Classic script for the worker; module.exports for node.
+var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
+  const BG = 'diag:bg', PAGE = 'diag:p:', AGE = 7 * 864e5, PAGES = 60, BYTES = 512 << 10, MAX = 200;
+  const ours = (k) => k === BG || k.startsWith(PAGE);
+  const keysOf = async (area) => (typeof area.getKeys === 'function' ? area.getKeys() : Object.keys(await area.get(null)));
+  const bytes = (k, v) => new TextEncoder().encode(JSON.stringify({ [k]: v })).length;
+  const newest = (rec) => Math.max(rec.started || 0, ...rec.entries.map((e) => e.t));
+  let turn = Promise.resolve();
+  const serial = (f) => (turn = turn.then(f, f));
+  // add: the background's entries not stored yet, oldest first.
+  const commit = (area, add = [], now = Date.now()) => serial(async () => {
+    const mine = (await keysOf(area)).filter((k) => k.startsWith('diag:'));
+    const got = mine.length ? await area.get(mine) : {};
+    const fresh = (list) => (Array.isArray(list) ? list.filter((e) => e && typeof e === 'object' && e.t >= now - AGE) : []);
+    const bg = fresh(got[BG]?.entries).map((e) => ({ ...e }));
+    for (const e of add) {
+      const p = bg[bg.length - 1];
+      if (p && p.l === e.l && p.c === e.c && p.m === e.m) Object.assign(p, { t: e.t, n: (p.n || 1) + (e.n || 1) });
+      else bg.push({ ...e });
+    }
+    bg.splice(0, bg.length - MAX);
+    const pages = mine.filter((k) => k.startsWith(PAGE)).map((k) => ({ k, rec: { ...got[k], entries: fresh(got[k]?.entries) } }))
+      .filter((p) => p.rec.entries.length).sort((a, b) => newest(b.rec) - newest(a.rec)).slice(0, PAGES);
+    const size = new Map(mine.filter((k) => !ours(k)).map((k) => [k, bytes(k, got[k])]));
+    for (const p of pages) size.set(p.k, bytes(p.k, p.rec));
+    const total = () => [...size.values()].reduce((n, b) => n + b, 0) + (bg.length ? bytes(BG, { v: 1, entries: bg }) : 0);
+    while (total() > BYTES && pages.length) size.delete(pages.pop().k);
+    while (total() > BYTES && bg.length) bg.shift();
+    const set = {}, drop = [];
+    const keep = (k, v) => { if (JSON.stringify(v) !== JSON.stringify(got[k])) set[k] = v; };
+    if (bg.length) keep(BG, { v: 1, entries: bg }); else if (BG in got) drop.push(BG);
+    for (const p of pages) keep(p.k, p.rec);
+    for (const k of mine) if (k.startsWith(PAGE) && !pages.some((p) => p.k === k)) drop.push(k);
+    if (Object.keys(set).length) await area.set(set);
+    if (drop.length) await area.remove(drop);
+  });
+  const reset = (area) => serial(async () => {
+    const drop = (await keysOf(area)).filter(ours);
+    if (drop.length) await area.remove(drop);
+  });
+  const C = globalThis.chrome;
+  if (C?.runtime?.onStartup && C.storage?.local) {
+    const prune = () => { commit(C.storage.local).catch(() => {}); };
+    C.runtime.onStartup.addListener(prune);
+    C.runtime.onInstalled?.addListener(prune);
+    C.storage.onChanged?.addListener((c, area) => {
+      if (area === 'local' && Object.keys(c).some((k) => k.startsWith(PAGE) && c[k].newValue && !c[k].oldValue)) prune();
+    });
+  }
+  return { commit, reset };
+})();
+if (typeof module !== 'undefined') module.exports = GZ_DIAG_STORE;

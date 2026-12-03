@@ -38,6 +38,7 @@
 		F2A000050001000000000000 /* core in Resources */ = {isa = PBXBuildFile; fileRef = F2A000050000000000000000 /* core */; };
 		F2A000060001000000000000 /* courses in Resources */ = {isa = PBXBuildFile; fileRef = F2A000060000000000000000 /* courses */; };
 		F2A000070001000000000000 /* documents in Resources */ = {isa = PBXBuildFile; fileRef = F2A000070000000000000000 /* documents */; };
+		F2A000180001000000000000 /* diagnostics in Resources */ = {isa = PBXBuildFile; fileRef = F2A000180000000000000000 /* diagnostics */; };
 		F2A000080001000000000000 /* looks in Resources */ = {isa = PBXBuildFile; fileRef = F2A000080000000000000000 /* looks */; };
 		F2A000090001000000000000 /* mods in Resources */ = {isa = PBXBuildFile; fileRef = F2A000090000000000000000 /* mods */; };
 		F2A000100001000000000000 /* navigation in Resources */ = {isa = PBXBuildFile; fileRef = F2A000100000000000000000 /* navigation */; };
@@ -72,6 +73,7 @@
 		F2A000050002000000000000 /* core in Resources */ = {isa = PBXBuildFile; fileRef = F2A000050000000000000000 /* core */; };
 		F2A000060002000000000000 /* courses in Resources */ = {isa = PBXBuildFile; fileRef = F2A000060000000000000000 /* courses */; };
 		F2A000070002000000000000 /* documents in Resources */ = {isa = PBXBuildFile; fileRef = F2A000070000000000000000 /* documents */; };
+		F2A000180002000000000000 /* diagnostics in Resources */ = {isa = PBXBuildFile; fileRef = F2A000180000000000000000 /* diagnostics */; };
 		F2A000080002000000000000 /* looks in Resources */ = {isa = PBXBuildFile; fileRef = F2A000080000000000000000 /* looks */; };
 		F2A000090002000000000000 /* mods in Resources */ = {isa = PBXBuildFile; fileRef = F2A000090000000000000000 /* mods */; };
 		F2A000100002000000000000 /* navigation in Resources */ = {isa = PBXBuildFile; fileRef = F2A000100000000000000000 /* navigation */; };
@@ -164,6 +166,7 @@
 		F2A000050000000000000000 /* core */ = {isa = PBXFileReference; lastKnownFileType = folder; name = core; path = Resources/core; sourceTree = "<group>"; };
 		F2A000060000000000000000 /* courses */ = {isa = PBXFileReference; lastKnownFileType = folder; name = courses; path = Resources/courses; sourceTree = "<group>"; };
 		F2A000070000000000000000 /* documents */ = {isa = PBXFileReference; lastKnownFileType = folder; name = documents; path = Resources/documents; sourceTree = "<group>"; };
+		F2A000180000000000000000 /* diagnostics */ = {isa = PBXFileReference; lastKnownFileType = folder; name = diagnostics; path = Resources/diagnostics; sourceTree = "<group>"; };
 		F2A000080000000000000000 /* looks */ = {isa = PBXFileReference; lastKnownFileType = folder; name = looks; path = Resources/looks; sourceTree = "<group>"; };
 		F2A000090000000000000000 /* mods */ = {isa = PBXFileReference; lastKnownFileType = folder; name = mods; path = Resources/mods; sourceTree = "<group>"; };
 		F2A000100000000000000000 /* navigation */ = {isa = PBXFileReference; lastKnownFileType = folder; name = navigation; path = Resources/navigation; sourceTree = "<group>"; };
@@ -287,6 +290,7 @@
 				F2A000050000000000000000 /* core */,
 				F2A000060000000000000000 /* courses */,
 				F2A000070000000000000000 /* documents */,
+				F2A000180000000000000000 /* diagnostics */,
 				F2A000080000000000000000 /* looks */,
 				F2A000090000000000000000 /* mods */,
 				F2A000100000000000000000 /* navigation */,
@@ -476,6 +480,7 @@
 				F2A000050001000000000000 /* core in Resources */,
 				F2A000060001000000000000 /* courses in Resources */,
 				F2A000070001000000000000 /* documents in Resources */,
+				F2A000180001000000000000 /* diagnostics in Resources */,
 				F2A000080001000000000000 /* looks in Resources */,
 				F2A000090001000000000000 /* mods in Resources */,
 				F2A000100001000000000000 /* navigation in Resources */,
@@ -521,6 +526,7 @@
 				F2A000050002000000000000 /* core in Resources */,
 				F2A000060002000000000000 /* courses in Resources */,
 				F2A000070002000000000000 /* documents in Resources */,
+				F2A000180002000000000000 /* diagnostics in Resources */,
 				F2A000080002000000000000 /* looks in Resources */,
 				F2A000090002000000000000 /* mods in Resources */,
 				F2A000100002000000000000 /* navigation in Resources */,

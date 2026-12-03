@@ -49,14 +49,15 @@ const load = ({ href = 'https://school.instructure.com/courses/12/assignments/34
   });
   return { ctx, D: ctx.GZ_DIAG, local, writes, reads, printed, timers, clock, advance, fire, hide, send, settle, run: (code) => vm.runInContext(code, ctx) };
 };
+const plain = (x) => JSON.parse(JSON.stringify(x)); // across the vm's realm
 const pageKeys = (local) => Object.keys(local).filter((k) => k.startsWith('diag:p:'));
 const own = (f) => `${BASE}${f}`;
 
 test('console.error and console.warn still print, and are kept with their context', () => {
   const p = load({ globals: { GZ_SITE_CANVAS: {} } });
   p.run("console.error('Glaze: failed', 3); console.warn('slow', { a: 1 })");
-  assert.deepEqual(p.printed, [['error', 'Glaze: failed', 3], ['warn', 'slow', { a: 1 }]]);
-  assert.deepEqual(p.D.entries().map(({ l, c, m }) => ({ l, c, m })), [
+  assert.deepEqual(plain(p.printed), [['error', 'Glaze: failed', 3], ['warn', 'slow', { a: 1 }]]);
+  assert.deepEqual(plain(p.D.entries().map(({ l, c, m }) => ({ l, c, m }))), [
     { l: 'error', c: 'page:canvas', m: 'Glaze: failed 3' }, { l: 'warn', c: 'page:canvas', m: 'slow {"a":1}' }]);
   assert.equal(p.D.entries()[0].t, p.clock.now);
 });
@@ -90,7 +91,7 @@ test('uncaught errors and rejections are kept only from Glaze\'s own files on a 
   await p.fire('unhandledrejection', { reason: { message: 'r', stack: `Error: r\n    at ${own('core/page.js')}:2:3` } });
   await p.fire('unhandledrejection', { reason: { message: 'page r', stack: 'Error: page r\n    at https://cdn.example/x.js:1:1' } });
   await p.fire('unhandledrejection', { reason: 'just a string' });
-  assert.deepEqual(p.D.entries().map((e) => e.m), ['Uncaught TypeError: a', 'Unhandled rejection: r']);
+  assert.deepEqual(plain(p.D.entries().map((e) => e.m)), ['Uncaught TypeError: a', 'Unhandled rejection: r']);
 });
 
 test('Safari\'s stacks name the extension in lower case while getURL keeps the case', async () => {
@@ -106,7 +107,7 @@ test('in Glaze\'s own pages every uncaught error and rejection is Glaze\'s', asy
   const p = load({ href: own('options.html') });
   await p.fire('error', { message: 'x', filename: '' });
   await p.fire('unhandledrejection', { reason: 'plain' });
-  assert.deepEqual(p.D.entries().map((e) => e.m), ['x', 'Unhandled rejection: plain']);
+  assert.deepEqual(plain(p.D.entries().map((e) => e.m)), ['x', 'Unhandled rejection: plain']);
 });
 
 test('messages and stacks are scrubbed and cut when captured', () => {
@@ -126,7 +127,7 @@ test('repeats collapse into one entry with a count', () => {
   for (let i = 0; i < 3; i++) p.D.log('warn', 'same');
   p.D.log('error', 'same');
   p.D.log('warn', 'same');
-  assert.deepEqual(p.D.entries().map(({ l, m, n }) => [l, m, n]), [['warn', 'same', 3], ['error', 'same', undefined], ['warn', 'same', undefined]]);
+  assert.deepEqual(plain(p.D.entries().map(({ l, m, n }) => [l, m, n ?? null])), [['warn', 'same', 3], ['error', 'same', null], ['warn', 'same', null]]);
 });
 
 test('a page keeps its newest 100 entries; other levels are ignored', () => {
@@ -187,10 +188,10 @@ test('a page writes at most 20 times per load', async () => {
 test('glaze:diag-flush writes what is pending now and answers ok', async () => {
   const p = load();
   assert.equal(await p.send({ type: 'other' }), 'no answer');
-  assert.deepEqual(await p.send({ type: 'glaze:diag-flush' }), { ok: true });
+  assert.deepEqual(plain(await p.send({ type: 'glaze:diag-flush' })), { ok: true });
   assert.equal(p.writes.length, 0, 'nothing pending, nothing written');
   p.D.log('error', 'now');
-  assert.deepEqual(await p.send({ type: 'glaze:diag-flush' }), { ok: true });
+  assert.deepEqual(plain(await p.send({ type: 'glaze:diag-flush' })), { ok: true });
   assert.equal(p.writes.length, 1);
   assert.equal(p.local[pageKeys(p.local)[0]].entries[0].m, 'now');
 });
@@ -282,9 +283,9 @@ test('no diag:* key goes into Google Drive sync', () => {
 
 test('no diag:* key goes into Back up… or comes back from a Restore', async () => {
   const B = require('../../extension/background/backup.js');
-  const entries = B.pack({ settings: { enabled: true, 'diag:sent': [1] }, tasks: { tasks: {}, pets: {} }, local: { 'diag:bg': { v: 1, entries: [] }, 'diag:p:abcabcabcabc': { v: 1 }, 'diag:sent': [] } });
+  const entries = B.pack({ settings: { enabled: true, look: 'mocha', 'diag:sent': [1] }, tasks: { tasks: {}, pets: {} }, local: { 'diag:bg': { v: 1, entries: [] }, 'diag:p:abcabcabcabc': { v: 1 }, 'diag:sent': [] } });
   for (const e of entries) assert.ok(!new TextDecoder().decode(e.data).includes('diag:'), e.name);
-  const file = { name: 'glaze-settings.json', size: 100, type: 'application/json', text: async () => JSON.stringify({ enabled: true, theme: 'mocha', 'diag:bg': { v: 1, entries: [] } }) };
+  const file = { name: 'glaze-settings.json', size: 100, type: 'application/json', text: async () => JSON.stringify({ enabled: true, look: 'mocha', 'diag:bg': { v: 1, entries: [] } }) };
   const plan = await B.read(file);
   assert.equal(plan.kind, 'settings');
   assert.ok(!Object.keys(plan.cats.settings).some((k) => k.startsWith('diag:')));
