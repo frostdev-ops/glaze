@@ -633,7 +633,9 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       const work = workIn(f);
       return work.length ? [`${k} ${role} ${kinds(work)}`] : [];
     });
-    diag('warn', `notice: Close a course tab before opening another to keep your unsaved work. (${rule}: ${counts}; unsaved: ${held.join(', ') || 'none'})`);
+    // The notice keeps only its rule (a report keeps known reasons alone); the counts and frames go beside it.
+    diag('warn', `notice: Close a course tab before opening another to keep your unsaved work. (${rule})`);
+    diag('warn', `coursetabs: refused (${rule}: ${counts}; unsaved: ${held.join(', ') || 'none'})`);
   };
   // The command palette asked for on this page (content.js's Ctrl+K, open: Glaze's bar's Search) while a tab's frame is
   // on screen: the frame's own, for the course or page shown, with the keyboard in it ('palette'). A frame whose Glaze

@@ -224,7 +224,9 @@ test('four frames holding typed text still refuse a fifth course, in the same wo
   assert.equal(a.said(), true, NOTICE);
   assert.deepEqual(a.frames().sort(), [2, 3, 4, 5].map(course), 'no frame holding text is let go');
   const notice = a.logs.find(([l, m]) => l === 'warn' && m.startsWith(`notice: ${NOTICE}`));
-  assert.match(notice?.[1] || '', /\(room: 4 of LIVE 4 frames; unsaved: _2_1 live textarea, _3_1 live textarea, _4_1 live textarea, _5_1 live textarea\)$/);
+  assert.equal(notice?.[1], `notice: ${NOTICE} (room)`, 'the notice keeps its rule alone');
+  const refusal = a.logs.find(([l, m]) => l === 'warn' && m.startsWith('coursetabs: refused'));
+  assert.equal(refusal?.[1], 'coursetabs: refused (room: 4 of LIVE 4 frames; unsaved: _2_1 live textarea, _3_1 live textarea, _4_1 live textarea, _5_1 live textarea)');
   const st = a.state();
   assert.deepEqual(st.frames.map((f) => [f.cid, f.dirty, f.held]), [2, 3, 4, 5].map((i) => [course(i), true, [{ kind: 'textarea', n: 1 }]]));
   // Asked each time: once the text is sent, the frames make room again.

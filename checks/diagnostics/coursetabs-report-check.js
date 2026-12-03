@@ -68,6 +68,8 @@ const report = async (opts, name) => {
   return r.report;
 };
 const notices = (r, since = 0) => (r.sections.logs || []).filter((e) => e.l === 'warn' && e.t >= since && e.m.startsWith(`notice: ${NOTICE}`));
+// What the refusal held, logged beside the notice (the notice itself keeps only its rule).
+const refusals = (r, since = 0) => (r.sections.logs || []).filter((e) => e.l === 'warn' && e.t >= since && e.m.startsWith('coursetabs: refused ('));
 const states = (r) => r.sections.page?.state?.coursetabs;
 (async () => {
   let ctx;
@@ -146,7 +148,7 @@ const states = (r) => r.sections.page?.state?.coursetabs;
     ok(st && Array.isArray(st.frames), 'the report carries the course tabs\' state');
     ok(st?.caps?.LIVE === 4, 'the state names the cap of live frames (4)');
     if (owner.refused) {
-      ok(notices(a).some((e) => /\(room: 4 of LIVE 4 frames/.test(e.m)), 'the report\'s log names the refusal and the rule that made it (room, 4 of 4)');
+      ok(notices(a).some((e) => e.m === `notice: ${NOTICE} (room)`) && refusals(a).some((e) => /\(room: 4 of LIVE 4 frames/.test(e.m)), 'the report\'s log names the refusal and the rule that made it (room, 4 of 4)');
       const live = (st?.frames || []).filter((f) => f.role === 'live');
       for (const [i, cid] of cids.slice(1, 5).entries()) {
         const f = live.find((x) => x.cid === cid);
@@ -175,7 +177,7 @@ const states = (r) => r.sections.page?.state?.coursetabs;
     const tb = states(b);
     const hold = (tb?.frames || []).filter((f) => f.role === 'live' && f.dirty === true);
     ok(hold.length === 4 && cids.slice(1, 5).every((cid) => hold.some((f) => f.cid === cid && f.held?.some((h) => h.kind === 'textarea'))), `the report names the four frames holding text (${JSON.stringify(hold.map((f) => [f.cid, f.held || f.why]))})`);
-    ok(notices(b, since).some((e) => /\(room: 4 of LIVE 4 frames/.test(e.m) && cids.slice(1, 5).every((cid) => e.m.includes(cid))), 'the logged refusal lists the frames holding work');
+    ok(refusals(b, since).some((e) => /\(room: 4 of LIVE 4 frames/.test(e.m) && cids.slice(1, 5).every((cid) => e.m.includes(cid))), 'the logged refusal lists the frames holding work');
     const text = JSON.stringify([a, b]);
     ok(!/My answer|Draft title|week 3|Synthetic course/.test(text), 'neither report holds the typed text or a course name');
     ok(!errors.length, `no page errors${errors.length ? ': ' + errors.join(' | ') : ''}`);
