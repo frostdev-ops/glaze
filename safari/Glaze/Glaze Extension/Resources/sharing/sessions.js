@@ -535,7 +535,8 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
       const mine = generation;
       if (!ports || !await enabled()) return stop();
       try {
-        const rs = await all(), status = {};
+        const records = await all(), rs = records.filter((r) => r?.st), status = {};
+        if (records.length !== rs.length) status.unknown = records.length - rs.length;
         for (const r of rs) {
           if (mine !== generation || !ports) return;
           if (!stuck(r)) await update(r).catch(() => {});
@@ -544,7 +545,7 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
         }
         if (mine !== generation || !ports) return;
         await listen(rs, mine);
-        if (mine === generation && ports) refreshed = { at: now(), sessions: rs.length, status };
+        if (mine === generation && ports) refreshed = { at: now(), sessions: records.length, status };
       } finally {
         if (mine === generation && ports) { clearTimeout(timer); timer = setTimeout(() => serial(refresh).catch(() => {}), 60000); }
       }

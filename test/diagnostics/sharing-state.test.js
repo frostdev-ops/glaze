@@ -71,3 +71,19 @@ test('a backup restore keeps the live sharing broker registered', async (t) => {
   assert.equal(live.ports, 1);
   assert.deepEqual(read(), live);
 });
+
+test('a damaged record leaves healthy sessions synced, subscribed and counted in the completed refresh', async (t) => {
+  let requests = 0;
+  class WebSocket { close() {} }
+  const { worker, records, read, settle } = device(t, { WebSocket, now: () => 0, permission: async () => true,
+    fetch: async () => { requests++; throw new Error('network'); } });
+  records.push({}, { st: Sharing.create('collection') });
+  worker.connect();
+  await settle();
+  assert.equal(requests, 1);
+  const { sockets, refreshed } = read();
+  assert.deepEqual({ sockets, refreshed }, {
+    sockets: [{ sessions: 1, open: false, opens: 0, drops: 0, wait: 1000 }],
+    refreshed: { at: 0, sessions: 2, status: { unknown: 1, 'offline:network': 1 } },
+  });
+});
