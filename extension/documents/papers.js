@@ -894,7 +894,7 @@
     // What has been in Trash past 30 days goes as the page opens, once the worker takes its writes.
     claimed().then(() => st.purge()).catch((e) => console.error(e));
     await Promise.all([refresh(), look.surfaces]);
-    if (error) say(error, 'open');
+    if (error) say(t(error), 'open');
     main.hidden = false;
     tell('ready');
     motion().shown('home');
@@ -924,7 +924,7 @@
           if (e?.code !== 'codecs') throw e;
           console.error(e);
           history.replaceState(null, '', 'papers.html');
-          await home(t('That file could not be read.'));
+          await home('That file could not be read.');
           return;
         }
       }
