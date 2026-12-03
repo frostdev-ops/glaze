@@ -83,3 +83,13 @@ test('read() carries the features\' state registered in this frame', () => {
     assert.equal(P.read(false).state, undefined, 'no capture, no state');
   } finally { for (const k of ['location', 'chrome', 'window', 'innerWidth', 'innerHeight', 'matchMedia', 'document', 'GZ_DIAG']) delete globalThis[k]; }
 });
+
+test('reinjecting the report reader replaces a previously loaded outline policy', () => {
+  const fs = require('node:fs'), vm = require('node:vm');
+  const root = node('DIV', { id: 'JaneDoe', cls: ['ng-scope'] });
+  const ctx = vm.createContext({ GZ_DIAG_PAGE: { outline: el => ({ tree: [el.tagName, el.id] }) } });
+  vm.runInContext(fs.readFileSync(require.resolve('../../extension/diagnostics/page.js'), 'utf8'), ctx);
+  const tree = ctx.GZ_DIAG_PAGE.outline(root).tree;
+  assert.equal(tree[1], '');
+  assert.equal(tree[2], 'ng-scope');
+});

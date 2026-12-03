@@ -2,7 +2,7 @@
 // (scripting.executeScript, the isolated world), then GZ_DIAG_PAGE.read(outline) in each. Never any text: the viewport, the
 // color scheme, which of Glaze's parts are on the page (its data-gz-* marks, its gz- ids and classes, its own frames), and,
 // only when the student ticks it, the page's structure as nested [tag, id, classes, role, children].
-var GZ_DIAG_PAGE = globalThis.GZ_DIAG_PAGE || (() => {
+var GZ_DIAG_PAGE = (() => {
   const MAX_NODES = 6000, MAX_DEPTH = 40, MAX_CLASSES = 8;
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'WBR']);
   // Attribute names, custom element names, IDs and class names can all contain a student's text.
