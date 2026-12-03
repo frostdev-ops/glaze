@@ -45,3 +45,24 @@ test('writerSubmit: idle at first, then the last run\'s end and its code, logged
   assert.ok(p.diag.logs.some(([l, m]) => l === 'warn' && m === 'Writer submit: stopped before Submit (page)'));
   clean(s, ['Rivera', '_900_1']);
 });
+
+test('writer stops pulling boxes once the twenty report slots are full', async () => {
+  const c = content();
+  await c.start();
+  // Model a discussion with many open editors and count the iterator reads made by the report alone.
+  const maps = require('node:vm').runInContext('Map.prototype', c.ctx);
+  const values = maps.values;
+  let visited = 0;
+  maps.values = function* () {
+    for (const box of values.call(this)) {
+      for (let copy = 0; copy < 100; copy++) {
+        visited++;
+        yield box;
+      }
+    }
+  };
+  const s = snap(c.diag, 'writer');
+  assert.equal(s.boxes.length, 20);
+  assert.equal(visited, 20);
+  assert.ok(Buffer.byteLength(JSON.stringify(s)) < 32768);
+});

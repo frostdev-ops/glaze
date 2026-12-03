@@ -966,10 +966,17 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (A().attemptAt(at.path) && !at.attempt) return;
     for (const b of A().boxes(document, at, (ed) => boxes.has(ed) || declined.has(ed) || Date.now() - (failed.get(ed) || 0) < 60000)) mount(b);
   };
-  globalThis.GZ_DIAG?.state('writer', () => ({ on: on(), site: X.site, adapter: !!A(), attempt: told ? told.key.slice(told.key.lastIndexOf('|') + 1) || 'none' : null,
-    tests: tests.size, orphans: orphans.size, gaveBack, boxes: [...boxes.values()].slice(0, 20).map((b) => ({ kind: b.kind, mode: b.mode, frame: !!b.frame?.isConnected, ready: !!b.ready,
-      reopens: b.reopens || 0, recovered: !!b.recovered, unsynced: !!b.unsynced, owns: !!b.owns, sending: !!b.sending, posting: !!b.postSend, flushing: !!b.flushing, held: !!b.held,
-      full: !!b.full, room: !!b.room, paper: !!b.context?.paper, ask: !!b.askBinding })) }));
+  globalThis.GZ_DIAG?.state('writer', () => {
+    const sample = [];
+    for (const b of boxes.values()) {
+      sample.push({ kind: b.kind, mode: b.mode, frame: !!b.frame?.isConnected, ready: !!b.ready,
+        reopens: b.reopens || 0, recovered: !!b.recovered, unsynced: !!b.unsynced, owns: !!b.owns, sending: !!b.sending, posting: !!b.postSend, flushing: !!b.flushing, held: !!b.held,
+        full: !!b.full, room: !!b.room, paper: !!b.context?.paper, ask: !!b.askBinding });
+      if (sample.length === 20) break;
+    }
+    return { on: on(), site: X.site, adapter: !!A(), attempt: told ? told.key.slice(told.key.lastIndexOf('|') + 1) || 'none' : null,
+      tests: tests.size, orphans: orphans.size, gaveBack, boxes: sample };
+  });
   return { pass, drop: dropAll, pinCurrent, current };
 })();
 
