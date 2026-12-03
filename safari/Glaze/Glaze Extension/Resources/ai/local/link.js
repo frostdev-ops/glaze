@@ -12,6 +12,13 @@ var GZ_AI_LOCAL_LINK = globalThis.GZ_AI_LOCAL_LINK || (() => {
   const PAGE = 'ai/local/host.html', WORKER = 'ai/local/host.js', PORT = 'glaze:local';
   const fail = (reason) => Object.assign(new Error(`local host: ${reason}`), { category: 'provider-unavailable', reason });
 
+  // Only protocol literals may enter a report. The original call and host error still reach their recipients.
+  const OPS = ['prepare', 'run', 'warm', 'count', 'remove', 'update', 'release'];
+  const CATEGORIES = ['provider-unavailable', 'request-rejected', 'cancelled'];
+  const REASONS = ['webgpu', 'hardware', 'engine', 'assets', 'pictures', 'context', 'unsupported', 'lost', 'memory',
+    'missing', 'network', 'quota', 'hash', 'removed', 'aborted'];
+  const reportCode = (codes, value) => codes.includes(value) ? value : 'other';
+
   // env: { runtime (chrome.runtime), offscreen? (chrome.offscreen), clients? (ServiceWorker clients), Worker?, keep?() (Firefox: any extension API call),
   // setTimeout?, clearTimeout? }.
   const create = (env) => {
@@ -42,7 +49,11 @@ var GZ_AI_LOCAL_LINK = globalThis.GZ_AI_LOCAL_LINK || (() => {
       const c = calls.get(m?.id);
       if (!c) return;
       if (m.type === 'done') { calls.delete(m.id); c.resolve(m.result); }
-      else if (m.type === 'error') { calls.delete(m.id); failed = { at: Date.now(), op: c.op, category: String(m.error?.category || '').slice(0, 40), reason: String(m.error?.reason || '').slice(0, 40) }; c.reject(Object.assign(new Error('local host'), m.error || {})); }
+      else if (m.type === 'error') {
+        calls.delete(m.id);
+        failed = { at: Date.now(), op: c.op, category: reportCode(CATEGORIES, m.error?.category), reason: reportCode(REASONS, m.error?.reason) };
+        c.reject(Object.assign(new Error('local host'), m.error || {}));
+      }
       else c.onEvent?.(m);
       keep();
     };
@@ -108,7 +119,7 @@ var GZ_AI_LOCAL_LINK = globalThis.GZ_AI_LOCAL_LINK || (() => {
       return new Promise((resolve, reject) => {
         const stop = () => { if (!calls.delete(id)) return; try { p.postMessage({ id, op: 'cancel' }); } catch { /* gone */ } reject(signal.reason); };
         const done = (f) => (v) => { signal?.removeEventListener('abort', stop); f(v); };
-        calls.set(id, { resolve: done(resolve), reject: done(reject), onEvent, op: String(op).slice(0, 30) });
+        calls.set(id, { resolve: done(resolve), reject: done(reject), onEvent, op: reportCode(OPS, op) });
         signal?.addEventListener('abort', stop, { once: true });
         try { p.postMessage({ ...args, id, op }); } catch { calls.delete(id); reject(fail('host')); }
         keep();
