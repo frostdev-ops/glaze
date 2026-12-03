@@ -4,7 +4,7 @@
 // to that language. A value is a string or, for a count, CLDR plural forms ({ one, other, … }) picked
 // by Intl.PluralRules on vars.n. {name} fills from vars (numbers through Intl.NumberFormat);
 // {name|lower} lowercases what fills it. Anything missing falls back to English.
-const GZ_I18N = (() => {
+var GZ_I18N = (() => {
   // English forms for keys that count. The key is the 'other' form.
   const EN = {
     '{n} items · {done} done': { one: '{n} item · {done} done', other: '{n} items · {done} done' },
