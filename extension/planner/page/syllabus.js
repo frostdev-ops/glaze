@@ -277,9 +277,9 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
   // controller (a newer read or closing the dialog ends AI too); files: pictures read. → the result to review; when AI
   // didn't finish, Glaze's own with aiSaid, a few words on why.
   const withAI = async (r, text, { read, say, stop, shown = '', files = [] }) => {
-    if (text.length > L.MAX) return { ...r, aiSaid: t('That syllabus is too long for AI. This is what Glaze read.') };
     const w = await aiWhere(read.signal).catch(() => null);
     if (!w || w.to !== shown || read.signal.aborted) return r;
+    if (text.length > L.MAX) return { ...r, aiSaid: t('That syllabus is too long for AI. This is what Glaze read.') };
     const ctl = asking = new AbortController();
     const off = () => ctl.abort();
     read.signal.addEventListener('abort', off, { once: true });
