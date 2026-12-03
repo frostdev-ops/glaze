@@ -357,3 +357,17 @@ test('school-page errors mentioning a Glaze resource are not attributed to the e
   await p.fire('error', { filename: '', message: 'extension callback', error: { stack: 'Error: callback\n    at paint (' + own('core/page.js:4:1') + ')' } });
   assert.deepEqual(plain(p.D.entries().map(e => e.m)), ['extension callback']);
 });
+
+test('URL scrubbing covers relative references, legal path punctuation and URL credentials', () => {
+  const p = load();
+  for (const url of ['https://u:pw@school.edu/docs/(draft)?key=private#fragment',
+    '/api/files/1?key=private#fragment', '//school.edu/home#fragment', 'view.php?key=private',
+    'https://school.edu/file?name=(draft)&key=private']) {
+    p.run('console.error(new Error(' + JSON.stringify('GET ' + url + ' failed') + '))');
+    const e = p.D.entries().at(-1);
+    for (const field of [e.m, e.s]) {
+      assert.doesNotMatch(field, /private|fragment|u:pw@/);
+      assert.match(field, / failed/);
+    }
+  }
+});

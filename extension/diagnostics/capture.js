@@ -14,7 +14,11 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
   const clip = (x, n) => {
     let s = String(x);
     if (s.length > n * 4) s = s.slice(0, n * 4).replace(/[\w.+@-]+$/, '');
-    return s.replace(/\b[a-z][\w+.-]*:\/\/[^\s'"`()<>]*/gi, (u) => u.replace(/[?#].*/, '')).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
+    return s.replace(/(\/\/)[^/\s?#"<>]*@/g, '$1').replace(/[^\s"<>]+/g, (word) => {
+      const cut = word.search(/[?#]/);
+      return cut > 0 || word.startsWith('?') ? word.slice(0, cut) : word;
+    })
+      .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
       .replace(/[\w-]{24,}/g, '[token]').slice(0, n);
   };
   const list = [], q = [];
