@@ -163,3 +163,9 @@ test('settings report typed switches and counts without exporting labels, link n
   assert.equal(report.sections.settings.sidebar.heading, true);
   assert.equal(report.sections.settings.motion.level, 'subtle');
 });
+
+
+test('school routes remove short page slugs, usernames and file names of every type', () => {
+  assert.equal(R.route('/courses/10/pages/field-journal'), '/courses/:id/pages/:name');
+  assert.doesNotMatch(R.route('/users/pat/files/MyPaper.md'), /pat|MyPaper/);
+});

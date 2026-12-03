@@ -96,9 +96,11 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
 
   // A path with its ids as :id (a number, an Ultra _123_1, a uuid, or any segment with a digit run of 5+ or a long token).
   // A file's or a page's own name (spaces, escapes, a document's extension, a long slug) as :name.
-  const route = (path) => String(path || '/').split(/[?#]/)[0].split('/').map((seg) => (
-    /^\d+$|^_\d+_\d+$|^[0-9a-f]{8}-[0-9a-f-]{27}$|\d{5,}|^[A-Za-z0-9_-]{24,}$|@/i.test(seg) ? ':id'
-      : /%|\s|\.(pdf|docx?|pptx?|xlsx?|txt|rtf|odt|png|jpe?g|gif|zip|mp4|mov)$/i.test(seg) || seg.length > 40 ? ':name' : seg)).join('/').slice(0, 300);
+  const routes = new Set('ultra course courses assignments assignment submissions grades gradebook files folders pages modules announcements discussions discussion_topics calendar dashboard users groups quizzes outline content assessment assessments attempts messages stream activity profile settings learn mod forum assign quiz book resource page view.php index.php user.php course.php login'.split(' '));
+  const route = (path) => String(path || '/').split(/[?#]/, 1)[0].split('/').map((seg) => {
+    if (!seg || routes.has(seg)) return seg;
+    return /^(?:\d+|_\d+_\d+|[0-9a-f]{8}-[0-9a-f-]{27})$/i.test(seg) ? ':id' : ':name';
+  }).join('/').slice(0, 300);
 
   return { EMAIL, TOKEN, SECRET_KEY, scrub, report, value, route, secretsIn };
 })();
