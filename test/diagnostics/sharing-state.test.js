@@ -57,3 +57,17 @@ test('a report keeps the last completed refresh while its successor is running o
   assert.equal(read().refreshed.sessions, 2);
   assert.deepEqual(read().refreshed.status, { gone: 1, offline: 1 });
 });
+
+test('a backup restore keeps the live sharing broker registered', async (t) => {
+  const Backup = require('../../extension/background/backup.js');
+  const { worker, local, read, settle } = device(t);
+  worker.connect();
+  await settle();
+  const live = read();
+  const result = await Backup.atomic([{ action: 'send', value: { op: 'importKeys', keys: [] } }], {
+    local, sync: local, shares: { keys: async () => [] }, sessions: Sessions.make,
+  });
+  assert.deepEqual(result, { ok: true, skipped: 0 });
+  assert.equal(live.ports, 1);
+  assert.deepEqual(read(), live);
+});

@@ -709,7 +709,7 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
         else if (action === 'settings') check(await env.settings(value, areas));
         else if (action === 'send') {
           if (!['notesFile', 'notesImport', 'importKeys'].includes(value.op)) throw fail('bad');
-          session ||= env.sessions({ ...areas, notes: databases.notes, db: databases.shares });
+          session ||= env.sessions({ ...areas, notes: databases.notes, db: databases.shares, diagnostics: null });
           const r = check(await session.handle(value)); skipped += r.skipped || 0;
         } else throw fail('bad');
       }

@@ -88,7 +88,7 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
   // the Look, media). serial: the sessions' own queue, where the worker runs handle() too: one operation at a time. The
   // relay is asked there, never in a broker turn, so a slow relay holds up sharing alone.
   // keptFiles: the worker's store of files kept for Looks' backgrounds (looks/media.js), which a Look share reads and fills.
-  const make = ({ local, sync, notes, keptFiles = null, db = database(), enqueue = (f) => f(), serial = (f) => f(), fetch, WebSocket, relay = C.SERVER, dev = false, permission = (server) => chrome.permissions.contains({ origins: [server + '/*'] }), now = Date.now, offerLook = async () => false, notify = () => {}, healthTimeout = 5000 }) => {
+  const make = ({ local, sync, notes, keptFiles = null, db = database(), enqueue = (f) => f(), serial = (f) => f(), fetch, WebSocket, relay = C.SERVER, dev = false, permission = (server) => chrome.permissions.contains({ origins: [server + '/*'] }), now = Date.now, offerLook = async () => false, notify = () => {}, healthTimeout = 5000, diagnostics = globalThis.GZ_DIAG }) => {
     check(dev || relay === C.SERVER, 'bad');
     let live = new Map(), ctl = new AbortController(), ports = 0, timer = 0, scheduled = false, generation = 0, wanted = new Set(), transfer = null;
     let refreshed = null; // the last refresh: { at, sessions, status: { 'status[:error]': n } } (diagnostics/capture.js GZ_DIAG.state 'sharing')
@@ -734,7 +734,7 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
     };
     // Changes share one waiting turn, their keys gathered for it (none: every session may have changed). Once it
     // starts, the next change asks for another: a write can land while it waits on the relay, and that turn sends it.
-    globalThis.GZ_DIAG?.state('sharing', () => ({ ports, transfer: !!transfer, refreshed,
+    diagnostics?.state('sharing', () => ({ ports, transfer: !!transfer, refreshed,
       sockets: [...live.values()].slice(0, 20).map((socket) => ({ sessions: socket.sids?.length || 0, ...socket.state?.() })) }));
     return { handle, backupNotes, keys, stop, changed: (keys) => {
       if (!ports) return;
