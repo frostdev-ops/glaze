@@ -10,7 +10,7 @@ const fs = require('node:fs');
 // The mounted tab, with storage reads that tests can hold across a change event.
 let ask = () => true; // what window.confirm answers; the question it was asked is in `asked`
 const asked = [];
-const mounted = (mods, data = {}, read = async (k, v) => v, respond = async () => ({ ok: true }), locale) => {
+const mounted = (mods, data = {}, read = async (k, v) => v, respond = async () => ({ ok: true }), locale, globals = {}) => {
   const ids = new Map(), sent = [], logs = [];
   let changed;
   const element = () => ({ children: [], attrs: {}, dataset: {}, checked: false, disabled: false, textContent: '', className: '',
@@ -25,7 +25,7 @@ const mounted = (mods, data = {}, read = async (k, v) => v, respond = async () =
     remove: async (k) => { for (const x of [].concat(k)) delete data[x]; } };
   const chrome = { storage: { local, onChanged: { addListener(f) { changed = f; } } }, runtime: { getManifest: () => ({ sandbox: {} }),
     sendMessage: async (m) => { sent.push(m); return m.op === 'list' ? { ok: true, mods: structuredClone(mods) } : respond(m); } } };
-  const ctx = vm.createContext({ chrome, document, GZ_MODBUNDLE: M, GZ_XPARTS: require('../../extension/looks/lookparts.js'), GZ_MODAPI: require('../../extension/mods/modapi.js'), requestAnimationFrame: (f) => f(), confirm: (q) => { asked.push(q); return ask(q); } });
+  const ctx = vm.createContext({ chrome, document, GZ_MODBUNDLE: M, GZ_XPARTS: require('../../extension/looks/lookparts.js'), GZ_MODAPI: require('../../extension/mods/modapi.js'), requestAnimationFrame: (f) => f(), confirm: (q) => { asked.push(q); return ask(q); }, ...globals });
   if (locale) {
     vm.runInContext(fs.readFileSync(require.resolve(`../../extension/i18n/${locale}.js`), 'utf8'), ctx);
     vm.runInContext(fs.readFileSync(require.resolve('../../extension/core/i18n.js'), 'utf8'), ctx);
@@ -49,6 +49,36 @@ test('a failed author-key write shows German in the editor and logs the English 
   await p.document.getElementById('mod-key-make').listeners.click();
   assert.equal(p.document.getElementById('mod-key-said').textContent, 'Glaze konnte das nicht speichern. Versuche es noch einmal.');
   assert.deepEqual(p.logs, [['warn', 'notice: Glaze couldn’t save that. Try again.']]);
+});
+
+test('Copy channel link distinguishes a denied clipboard write from a missing channel', async () => {
+  const modAuthor = await M.makeKey(), copied = [], link = 'https://relay.example/j#private';
+  let allowed = false;
+  const folder = { async *entries() {
+    for (const [name, text] of [['mod.json', JSON.stringify(view({ author: { name: 'Kai', key: modAuthor.x }, hooks: 'h.js' }))], ['h.js', '1;']]) {
+      yield [name, { kind: 'file', getFile: async () => new Blob([text]) }];
+    }
+  } };
+  const p = mounted([], { modAuthor }, undefined, async (m) => m.op === 'ownLink' ? { ok: true, link } : { ok: true }, 'de', {
+    showDirectoryPicker: async () => folder, TextDecoder, TextEncoder, Uint8Array,
+    navigator: { clipboard: { writeText: async (text) => { if (!allowed) throw Error('denied'); copied.push(text); } } },
+  });
+  const get = (id) => p.document.getElementById(id);
+  const folderReady = new Promise((resolve) => {
+    Object.defineProperty(get('mod-folder-said'), 'textContent', { set(text) { if (text) resolve(); } });
+  });
+  await get('mod-folder').listeners.click();
+  await folderReady;
+  p.logs.length = 0;
+  await get('mod-channel-copy').listeners.click();
+  assert.ok(p.sent.some((m) => m.op === 'ownLink'));
+  assert.equal(get('mod-publish-said').textContent, 'Die Einladung konnte nicht kopiert werden. Versuche es erneut.');
+  assert.deepEqual(p.logs, [['warn', 'notice: Could not copy the invite. Try again.']]);
+  allowed = true;
+  await get('mod-channel-copy').listeners.click();
+  assert.deepEqual(copied, [link]);
+  assert.equal(get('mod-publish-said').textContent, 'Kanal-Link kopiert.');
+  assert.equal(p.logs.length, 1);
 });
 
 test('prompt lines: Glaze words first, the author\'s reason kept apart, new permissions marked', () => {

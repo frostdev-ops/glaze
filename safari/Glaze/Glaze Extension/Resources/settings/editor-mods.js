@@ -503,7 +503,9 @@ var GZ_MODSEDIT = globalThis.GZ_MODSEDIT || (() => {
       let id;
       try { id = (await B().pack(loaded.files, loaded.manifest, key)).id; } catch (e) { return say(publishSaid, why(e), true); }
       const r = await channel({ op: 'ownLink', id });
-      say(publishSaid, r.ok && await copy(r.link) ? t('Copied the channel link.') : t('This mod has no channel yet.'), !r.ok);
+      if (!r.ok) return say(publishSaid, t('This mod has no channel yet.'), true);
+      if (!await copy(r.link)) return say(publishSaid, t('Could not copy the invite. Try again.'), true);
+      say(publishSaid, t('Copied the channel link.'));
     });
     $('mod-key-make').addEventListener('click', () => makeKey().catch((e) => say(keySaid, why(e), true)));
     $('mod-key-save').addEventListener('click', async (e) => {
