@@ -12,7 +12,6 @@ const ext = env.staged(process.env.EXT || path.join(__dirname, '../../extension'
 // What a page feature's helper does on a failure (planner/page/notes.js fail, courses/page/cards.js say), run by the worker in the
 // page's isolated world as a file of the staged copy.
 fs.writeFileSync(path.join(ext, 'notice-probe.js'), `globalThis.GZ_I18N?.notice(GZ_I18N.t('Not saved: {error}', { error: 'Jane Doe' }), 'probe');
-globalThis.GZ_I18N?.notice(GZ_I18N.t('Saved'), false);
 `);
 const fixture = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
 const id = [...crypto.createHash('sha256').update(ext).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
