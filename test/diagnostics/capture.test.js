@@ -30,7 +30,7 @@ const load = ({ href = 'https://school.instructure.com/courses/12/assignments/34
     ...(href && { location: new URL(href), document }),
     addEventListener: (t, f) => (win[t] ||= []).push(f),
     setTimeout: (f, ms) => timers.push({ f, at: clock.now + ms }), clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].f = null; },
-    Date: { now: () => clock.now }, TextEncoder, crypto, structuredClone, ...globals,
+    Date: { now: () => clock.now }, TextEncoder, URL, crypto, structuredClone, ...globals,
   });
   vm.runInContext(read('diagnostics/capture.js'), ctx, { filename: `${base}diagnostics/capture.js` });
   if (store) vm.runInContext(read('diagnostics/store.js'), ctx, { filename: `${base}diagnostics/store.js` });
@@ -47,7 +47,14 @@ const load = ({ href = 'https://school.instructure.com/courses/12/assignments/34
     for (const f of onMessage) if (f(m, sender, resolve) === true) open = true;
     if (!open) resolve('no answer');
   });
-  return { ctx, D: ctx.GZ_DIAG, local, writes, reads, printed, timers, clock, advance, fire, hide, send, settle, run: (code) => vm.runInContext(code, ctx) };
+  const result = { ctx, D: ctx.GZ_DIAG, local, writes, reads, printed, timers, clock, advance, fire, hide, send, settle, run: (code) => vm.runInContext(code, ctx) };
+  if (href && !store) ctx.chrome.runtime.sendMessage = message => {
+    const worker = load({ href: null, base, local, store: true, globals: { Date: ctx.Date } });
+    Object.assign(worker.ctx.chrome.storage.local, { set: value => area.set(value), remove: keys => area.remove(keys) });
+    connectPage(result, worker);
+    return ctx.chrome.runtime.sendMessage(message);
+  };
+  return result;
 };
 const plain = (x) => JSON.parse(JSON.stringify(x)); // across the vm's realm
 const pageKeys = (local) => Object.keys(local).filter((k) => k.startsWith('diag:p:'));
@@ -429,7 +436,7 @@ test('retrying a failed prune cannot count the same background batch twice', asy
 
 const connectPage = (page, worker) => {
   const C = worker.ctx.chrome;
-  worker.run('GZ_DIAG_STORE').watch(C);
+  if (!worker.watching) { worker.run('GZ_DIAG_STORE').watch(C); worker.watching = true; }
   page.ctx.chrome.runtime.sendMessage = (message) => worker.send(structuredClone(message), {
     id: C.runtime.id, url: page.ctx.location.href, ...(page.ctx.location.protocol === 'https:' && { tab: { id: 1 } })
   });
@@ -446,4 +453,44 @@ test('the runtime-only offscreen document persists through the background', asyn
   assert.equal(keys.length, 1);
   assert.equal(worker.local[keys[0]].ctx, 'offscreen');
   assert.deepEqual(worker.local[keys[0]].entries.map(e => e.m), ['engine stopped']);
+});
+
+test('pruning an active page cannot overwrite its concurrent flush', async () => {
+  const local = {}, worker = load({ href: null, store: true, local }), page = load({ local });
+  connectPage(page, worker);
+  page.D.log('warn', 'expired');
+  await page.D.flush();
+  page.clock.now += 8 * DAY;
+  worker.clock.now = page.clock.now;
+  page.D.log('warn', 'recent');
+  await page.D.flush();
+  const area = worker.ctx.chrome.storage.local, get = area.get;
+  let resume;
+  area.get = async k => {
+    const result = await get(k);
+    if (!resume) await new Promise(resolve => { resume = resolve; });
+    return result;
+  };
+  const pruning = worker.run('GZ_DIAG_STORE').commit(area);
+  await worker.settle();
+  page.D.log('warn', 'concurrent');
+  const writing = page.D.flush();
+  await page.settle();
+  resume();
+  await Promise.all([pruning, writing]);
+  assert.deepEqual(local[pageKeys(local)[0]].entries.map(e => e.m), ['recent', 'concurrent']);
+});
+
+test('growth of existing page records respects the total diagnostic byte limit', async () => {
+  const local = {}, worker = load({ href: null, store: true, local });
+  for (let i = 0; i < 3; i++) {
+    const page = load({ local });
+    connectPage(page, worker);
+    page.D.log('info', 'start');
+    await page.D.flush();
+    for (let j = 0; j < 95; j++) page.D.log('info', 'é '.repeat(900) + j);
+    await page.D.flush();
+  }
+  assert.ok(Buffer.byteLength(JSON.stringify(local)) <= 512 * 1024);
+  assert.ok(pageKeys(local).length);
 });

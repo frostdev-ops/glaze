@@ -34,10 +34,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     try {
       if (!bg) {
         key ||= `diag:p:${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => 'abcdefghijklmnopqrstuvwxyz234567'[b & 31]).join('')}`;
-        if (page === 'offscreen') {
-          if (!(await C.runtime.sendMessage({ type: 'glaze:diag-page', key, started, entries: list }))?.ok) throw Error();
-        } else await C.storage.local.set({ [key]: { v: 1, ctx: ctx(), ...(!ext && { origin: loc.origin,
-          route: clip(loc.pathname.replace(/\/(?:_?\d+(?:_\d+)*|[\w-]{20,}|[^/]*\d[^/]*\d[^/]*\d[^/]*)(?=\/|$)/g, '/:id'), 300) }), started, entries: list } });
+        if (!(await C.runtime.sendMessage({ type: 'glaze:diag-page', key, started, ctx: ctx(), entries: list }))?.ok) throw Error();
       } else if (globalThis.GZ_DIAG_STORE) {
         const add = q.splice(0);
         await GZ_DIAG_STORE.commit(C.storage.local, add).catch((e) => { q.unshift(...add); q.splice(0, q.length - 200); throw e; });

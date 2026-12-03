@@ -12,7 +12,7 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
   let turn = Promise.resolve();
   const serial = (f) => (turn = turn.then(f, f));
   // add: the background's entries not stored yet, oldest first.
-  const commit = (area, add = [], now = Date.now(), quick = false) => serial(async () => {
+  const commit = (area, add = [], now = Date.now(), quick = false, page) => serial(async () => {
     const mine = (await keysOf(area, quick)).filter((k) => k.startsWith('diag:'));
     const got = mine.length ? await area.get(mine) : {};
     const fresh = (list) => (Array.isArray(list) ? list.filter((e) => e && typeof e === 'object' && e.t >= now - AGE) : []);
@@ -23,7 +23,9 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
       else bg.push({ ...e });
     }
     bg.splice(0, bg.length - MAX);
-    const pages = mine.filter((k) => k.startsWith(PAGE)).map((k) => ({ k, rec: { ...got[k], entries: fresh(got[k]?.entries) } }))
+    const records = { ...got };
+    if (page) records[page.key] = page.record;
+    const pages = Object.keys(records).filter((k) => k.startsWith(PAGE)).map((k) => ({ k, rec: { ...records[k], entries: fresh(records[k]?.entries) } }))
       .filter((p) => p.rec.entries.length).sort((a, b) => newest(b.rec) - newest(a.rec)).slice(0, PAGES);
     const size = new Map(mine.filter((k) => !ours(k)).map((k) => [k, bytes(k, got[k])]));
     for (const p of pages) size.set(p.k, bytes(p.k, p.rec));
@@ -46,18 +48,32 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
   const watch = (C) => {
     C.runtime.onMessage?.addListener((m, sender, reply) => {
       if (m?.type !== 'glaze:diag-page') return;
-      if (sender.id !== C.runtime.id || sender.tab || sender.url !== C.runtime.getURL('ai/local/host.html') ||
-          !/^diag:p:[a-z2-7]{12}$/.test(m.key) || !m.entries?.length || m.entries.length > 100) { reply({ ok: false }); return; }
-      serial(() => C.storage.local.set({ [m.key]: { v: 1, ctx: 'offscreen', started: m.started, entries: m.entries } }))
+      const { key, ctx, started, entries } = m;
+      let url;
+      try { url = new URL(sender.url); } catch { reply({ ok: false }); return; }
+      const school = sender.tab && /^https?:$/.test(url.protocol);
+      const extensionPage = { '/options.html': 'settings', '/popup.html': 'popup', '/settings/welcome.html': 'welcome', '/writer.html': 'writer',
+        '/papers.html': 'papers', '/reader.html': 'reader', '/sharing/quick.html': 'quick', '/ai/local/host.html': 'offscreen', '/preview.html': 'preview' }[url.pathname];
+      const context = name => school ? /^page:(ultra|canvas|moodle|other)$/.test(name) :
+        !!extensionPage && name === extensionPage && sender.url.startsWith(C.runtime.getURL(''));
+      const allowed = context(ctx) && Array.isArray(entries) && entries.length > 0 && entries.length <= 100 && entries.every(e =>
+        e && Number.isFinite(e.t) && context(e.c) && ['error', 'warn', 'info'].includes(e.l) && typeof e.m === 'string' && e.m.length <= 2000 &&
+        (e.s === undefined || typeof e.s === 'string' && e.s.length <= 4000) && (e.n === undefined || Number.isSafeInteger(e.n) && e.n > 0) &&
+        Object.keys(e).every(k => ['t', 'l', 'c', 'm', 's', 'n'].includes(k)));
+      if (sender.id !== C.runtime.id || !allowed || !/^diag:p:[a-z2-7]{12}$/.test(key) || !Number.isFinite(started)) { reply({ ok: false }); return; }
+      const record = { v: 1, ctx, started, entries };
+      if (school) {
+        record.origin = url.origin;
+        record.route = url.pathname.replace(/\/(?:_?\d+(?:_\d+)*|[\w-]{20,}|[^/]*\d[^/]*\d[^/]*\d[^/]*)(?=\/|$)/g, '/:id')
+          .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]').slice(0, 300);
+      }
+      commit(C.storage.local, [], Date.now(), false, { key, record })
         .then(() => reply({ ok: true }), () => reply({ ok: false }));
       return true;
     });
     const prune = (quick) => { commit(C.storage.local, [], Date.now(), quick).catch(() => {}); };
     C.runtime.onStartup.addListener(() => prune(true));
     C.runtime.onInstalled.addListener(() => prune(true));
-    C.storage.onChanged.addListener((c, area) => {
-      if (area === 'local' && Object.keys(c).some((k) => k.startsWith(PAGE) && c[k].newValue && !c[k].oldValue)) prune(false);
-    });
   };
   return { commit, reset, watch };
 })();
