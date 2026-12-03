@@ -101,9 +101,11 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
         .then(() => reply({ ok: true }), () => reply({ ok: false }));
       return true;
     });
-    const prune = (quick) => { commit(C.storage.local, [], Date.now(), quick).catch(() => {}); };
-    C.runtime.onStartup.addListener(() => prune(true));
-    C.runtime.onInstalled.addListener(() => prune(true));
+    let pruning;
+    const prune = () => pruning ||= commit(C.storage.local, [], Date.now(), true).catch(() => {}).finally(() => { pruning = null; });
+    C.runtime.onStartup.addListener(prune);
+    C.runtime.onInstalled.addListener(prune);
+    prune();
   };
   const saveBackground = async (area, queue) => {
     const batch = queue.splice(0);

@@ -540,3 +540,13 @@ test('an oversized page keeps its newest entries within the UTF-8 budget', async
   assert.match(rec.entries.at(-1).m, /99$/);
   assert.ok(Buffer.byteLength(JSON.stringify(p.local)) <= 512 * 1024);
 });
+
+test('starting a worker prunes old page records even before a browser startup event', async () => {
+  const worker = load({ href: null, store: true, local: {
+    'diag:p:old': { entries: [{ t: 1, m: 'gone' }] },
+    'diag:sent': ['keep'],
+  } });
+  worker.run('GZ_DIAG_STORE').watch(worker.ctx.chrome);
+  await worker.settle();
+  assert.deepEqual(worker.local, { 'diag:sent': ['keep'] });
+});
