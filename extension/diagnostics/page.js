@@ -10,7 +10,8 @@ var GZ_DIAG_PAGE = globalThis.GZ_DIAG_PAGE || (() => {
   const TAGS = words('a abbr address area article aside audio b blockquote body button canvas caption code col colgroup dd details dialog div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr i iframe img input label legend li main math nav ol option p picture pre progress section select small source span strong sub summary sup svg table tbody td textarea tfoot th thead time tr u ul video');
   const ROLES = words('alert application article banner button cell checkbox columnheader combobox complementary contentinfo dialog document feed form grid gridcell group heading img link list listbox listitem log main menu menubar menuitem navigation note option presentation progressbar radio radiogroup region row rowgroup rowheader search separator status switch tab table tablist tabpanel textbox toolbar tooltip tree treeitem');
   const PARTS = words('gz-root gz-w gz-navbar gz-writer gz-wr gz-sidebar gz-tabs gz-card gz-modal gz-panel gz-nav gz-rail gz-dash gz-settings gz-pv gz-rime');
-  const CLASSES = words('card ic-app active disabled hidden selected');
+  // An id or class that reads as code passes, its digits as # (ids of courses, users and items are numbers).
+  const code = (s) => (/^[A-Za-z][\w-]{0,47}$/.test(s) ? s.replace(/\d+/g, '#') : '');
   const MARKS = words('data-gz-dark data-gz-navbar data-gz-writer data-gz-theme data-gz-look data-gz-ready data-gz-page data-gz-sidebar data-gz-tabs data-glaze');
   const FRAMES = words('writer.html options.html papers.html popup.html reader.html quick.html');
   const part = (s) => {
@@ -51,8 +52,8 @@ var GZ_DIAG_PAGE = globalThis.GZ_DIAG_PAGE || (() => {
         }
       }
       const tag = el.tagName.toLowerCase(), role = el.getAttribute('role');
-      const classes = [...(el.classList || [])].slice(0, MAX_CLASSES).map((c) => CLASSES.has(c) ? c : part(c)).filter(Boolean);
-      return [TAGS.has(tag) ? tag : 'element', part(el.id || ''), classes.join(' '), ROLES.has(role) ? role : '', kids];
+      const classes = [...(el.classList || [])].slice(0, MAX_CLASSES).map(code).filter(Boolean);
+      return [TAGS.has(tag) ? tag : 'element', code(el.id || ''), classes.join(' '), ROLES.has(role) ? role : '', kids];
     };
     const tree = walk(root, 0);
     return { tree, nodes: n, cut };
