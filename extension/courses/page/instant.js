@@ -67,7 +67,7 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
     const m = main(x);
     if (!m) { x.waiting = true; return; } // Ultra's main area isn't in yet: check() paints once it is
     x.waiting = false;
-    if (L.failed(m)) return;
+    if (L.failed(m)) { x.failed = true; return; }
     const box = document.createElement('div');
     box.id = 'gz-instant';
     box.setAttribute('aria-hidden', 'true');

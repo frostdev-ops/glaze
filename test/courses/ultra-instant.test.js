@@ -401,6 +401,7 @@ test('a late copy never covers a new route or an existing error', async (t) => {
     await settle();
     assert.equal(!!p.copy(), false, 'the pending frame must not reveal an obsolete copy');
     assert.equal(p.html.dataset.gzInstant, undefined);
+    if (state === 'error') assert.equal(p.diag.instant().visit.failed, true, 'the error blocked the first paint');
   });
 });
 
