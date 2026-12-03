@@ -103,7 +103,7 @@ test('another site\'s embed counts once the student went into it, until it navig
   assert.deepEqual(ask(), [], 'an embed on the page, never gone into, is nothing');
   p.doc.activeElement = tool;
   p.fire({ type: 'blur' }); p.clock.tick(1);
-  assert.deepEqual(ask(), [{ kind: 'embed', host: 'lti.tool.test' }]);
+  assert.deepEqual(ask(), [{ kind: 'embed', n: 1 }], 'the report counts tools without disclosing their potentially personal subdomains');
   tool.load();
   assert.deepEqual(ask(), [], 'navigated: what was in it is gone already');
 });

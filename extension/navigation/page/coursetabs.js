@@ -594,7 +594,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     return el?.isContentEditable ? 'contenteditable' : 'other';
   };
   const diag = (l, m) => { try { globalThis.GZ_DIAG?.log(l, m); } catch { /* never in the way */ } };
-  const kinds = (w) => (w?.length ? w.map((x) => x.host ? `${x.kind} ${x.host}` : `${x.kind}${x.n > 1 ? ` x${x.n}` : ''}`).join(' ') : 'unknown');
+  const kinds = (w) => (w?.length ? w.map((x) => `${x.kind}${x.n > 1 ? ` x${x.n}` : ''}`).join(' ') : 'unknown');
   // A frame's 'edited' (its why checked: event and field kind only), kept as what was done there; unsaved work is asked
   // for when it matters (workIn).
   const edited = (doc, ev, kind) => {
@@ -2176,12 +2176,11 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       const k = writers.has(f) ? 'writer' : f.isContentEditable ? 'contenteditable' : f.localName === 'textarea' ? 'textarea' : `input:${f.type}`;
       n.set(k, (n.get(k) || 0) + 1);
     }
-    for (const [kind, c] of n) out.push({ kind, n: c });
     for (const a of into) {
       if (!a.isConnected) { into.delete(a); continue; }
-      let host = 'blank'; try { host = new URL(a.src).hostname || host; } catch { /* no address */ }
-      out.push({ kind: 'embed', host });
+      n.set('embed', (n.get('embed') || 0) + 1);
     }
+    for (const [kind, c] of n) out.push({ kind, n: c });
     return out;
   };
   if (framed && !preview) {
