@@ -65,6 +65,9 @@ var GZ_DIAG_PAGE = globalThis.GZ_DIAG_PAGE || (() => {
       scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
       glaze: glaze(document),
     };
+    // What Glaze's features in this frame registered for a report (GZ_DIAG.state, diagnostics/capture.js).
+    const state = globalThis.GZ_DIAG?.states?.();
+    if (state && Object.keys(state).length) out.state = state;
     if (withOutline === true && top && document.body) {
       const o = outline(document.body);
       out.outline = o.tree;

@@ -357,12 +357,15 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const p = await safe(() => c.permissions.getAll(), {}) || {};
     return { permissions: p.permissions || [], origins: (p.origins || []).map(matchPattern).filter(Boolean), ...(p.data_collection && { data_collection: p.data_collection }) };
   };
+  // The worker's features' state (GZ_DIAG.state), when any registered.
+  const stateOf = (d) => { let s; try { s = d?.states?.(); } catch { s = null; } return isObj(s) && Object.keys(s).length ? { state: s } : {}; };
   const background = async (c, env) => {
     const scripts = await safe(() => c.scripting.getRegisteredContentScripts(), []) || [];
     const alarms = await safe(() => c.alarms.getAll(), []) || [];
     return {
       kind: env.kind || 'worker', uptime: Number.isFinite(env.started) ? Math.max(0, (env.now?.() ?? Date.now()) - env.started) : undefined,
       contentScripts: scripts.map((s) => ({ id: scriptId(s.id), matches: (s.matches || []).map(matchPattern).filter(Boolean) })),
+      ...stateOf(globalThis.GZ_DIAG),
       alarms: alarms.map((a) => ({ name: str(a.name).startsWith('gz-rime:wake:') ? 'gz-rime:wake' : choice('gz-models:check gz-models:daily gz-models:start gz-rime:tick')(a.name), at: a.scheduledTime, ...(a.periodInMinutes && { every: a.periodInMinutes }) })),
     };
   };
@@ -400,6 +403,9 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
         return all;
       };
       out.glaze = { root: top.glaze?.root || [], marks: merge('marks'), parts: merge('parts'), frames: merge('frames') };
+      if (top.state) out.state = top.state;
+      const framed = results.filter((r) => r.result !== top && isObj(r.result.state) && Object.keys(r.result.state).length).slice(0, 20).map((r) => ({ frame: r.frameId, state: r.result.state }));
+      if (framed.length) out.frameStates = framed;
       if (outline && top.outline) { out.outline = top.outline; out.outlineNodes = top.outlineNodes; if (top.outlineCut) out.outlineCut = true; }
     } else out.unread = true;
     return out;

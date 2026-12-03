@@ -22,11 +22,12 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     const p = a[a.length - 1];
     if (p?.l === e.l && p.c === e.c && p.m === e.m) { p.n = (p.n || 1) + 1; p.t = e.t; } else if (a.push({ ...e }) > (bg ? 200 : 100)) a.shift();
   };
-  let busy, dirty, timer = 0, last = 0, writes = 0;
+  // held: info entries not written yet; they go with the next write, never on their own (contract §4).
+  let busy, dirty, held, timer = 0, last = 0, writes = 0;
   const started = Date.now();
   let key, pending;
   const save = async () => {
-    dirty = false; last = Date.now();
+    dirty = held = false; last = Date.now();
     try {
       if (!bg) {
         key ||= `diag:p:${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => 'abcdefghijklmnopqrstuvwxyz234567'[b & 31]).join('')}`;
@@ -43,6 +44,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     if (!dirty || (!bg && writes >= 20)) return !dirty;
     return pending = save().finally(() => { pending = null; });
   };
+  const flush = () => { if (held) dirty = true; return write(); };
   const log = (l, m, s, args) => {
     if (busy || !['error', 'warn', 'info'].includes(l)) return;
     busy = true;
@@ -55,6 +57,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
       if (s) e.s = clip(s, 4000);
       put(list, e);
       if (bg) put(q, e);
+      if (l === 'info') { held = true; return; }
       dirty = true;
       if (!timer && (bg || writes < 20)) { timer = setTimeout(write, Math.max(1000, last + 30000 - Date.now())); timer.unref?.(); }
     } catch { /* never in the way */ } finally { busy = false; }
@@ -80,9 +83,22 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     root.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') write(); });
     C.runtime.onMessage?.addListener((m, _, reply) => {
       if (m?.type !== 'glaze:diag-flush') return;
-      write().then(ok => reply({ ok }));
+      flush().then(ok => reply({ ok }));
       return true;
     });
   }
-  return { log: (l, m) => log(l, m), entries: () => list.map((e) => ({ ...e })), flush: write };
+  // A feature's state, read only when a report is built: name → fn, each answer JSON, at most 32 KB.
+  const states = new Map();
+  const read = () => {
+    const out = {};
+    for (const [k, f] of states) {
+      try {
+        const j = JSON.stringify(f()), b = j ? new TextEncoder().encode(j).length : 0;
+        out[k] = b > 32768 ? { error: 'too large', bytes: b } : j ? JSON.parse(j) : null;
+      } catch (e) { out[k] = { error: clip(text(e), 500) }; }
+    }
+    return out;
+  };
+  return { log: (l, m) => log(l, m), entries: () => list.map((e) => ({ ...e })), flush,
+    state: (k, f) => { if (k && typeof k === 'string' && typeof f === 'function') states.set(k, f); }, states: read };
 })();
