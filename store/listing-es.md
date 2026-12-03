@@ -1,4 +1,4 @@
-# Chrome Web Store listing — Glaze 4.0.12 (Spanish)
+# Chrome Web Store listing — Glaze 4.0.13 (Spanish)
 
 ## Short summary (132 character maximum)
 
@@ -72,6 +72,11 @@ Código abierto (MIT): https://github.com/frostdev-ops/glaze
 Canvas es una marca comercial de Instructure, Inc. Blackboard es una marca comercial de Anthology Inc. Moodle es una marca registrada de Moodle Pty Ltd. Glaze es un proyecto independiente y no está afiliado ni respaldado por ninguna de estas empresas ni por ninguna escuela.
 
 ## Release notes
+
+NOVEDADES DE 4.0.13
+
+• Informar de un problema en Ajustes → Acerca de: revisa el informe completo y envíanoslo o guárdalo como archivo. No se envía nada hasta que pulses Enviar.
+• Las pestañas de cursos abren otro curso aunque solo hayas filtrado, marcado una casilla, buscado o publicado. Solo el texto que escribiste y aún no enviaste mantiene una pestaña abierta.
 
 NOVEDADES DE 4.0.12
 

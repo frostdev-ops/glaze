@@ -1,4 +1,4 @@
-# Chrome Web Store listing — Glaze 4.0.12 (Dutch)
+# Chrome Web Store listing — Glaze 4.0.13 (Dutch)
 
 ## Short summary (132 character maximum)
 
@@ -72,6 +72,11 @@ Open source (MIT): https://github.com/frostdev-ops/glaze
 Canvas is een handelsmerk van Instructure, Inc. Blackboard is een handelsmerk van Anthology Inc. Moodle is een geregistreerd handelsmerk van Moodle Pty Ltd. Glaze is een onafhankelijk project en is niet verbonden aan, noch goedgekeurd door, een van deze bedrijven of een school.
 
 ## Release notes
+
+NIEUW IN 4.0.13
+
+• Een probleem melden via Instellingen → Over: bekijk het hele rapport en stuur het naar ons of bewaar het als bestand. Er wordt niets verstuurd tot je op Versturen drukt.
+• Cursustabbladen openen een volgende cursus, ook als je alleen hebt gefilterd, een vakje hebt aangevinkt, hebt gezocht of iets hebt geplaatst. Alleen tekst die je hebt getypt en nog niet hebt verstuurd, houdt een tabblad open.
 
 NIEUW IN 4.0.12
 

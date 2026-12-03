@@ -6,6 +6,18 @@ All notable changes to Glaze are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.0.13] — 2026-12-03
+
+### Added
+
+- Report a problem (Settings → About): say what went wrong, review the whole diagnostic report, then send it to Frostdev or save it as a file. A sent report gets a reference, and Settings can delete it. The report holds Glaze's version, browser and system, settings without personal text, what Glaze's features were doing, its own errors and warnings, and the page's address without ids; the page's layout (no text) only if you tick it. Nothing is sent until you press Send.
+- Glaze keeps its own errors and warnings on your device for 7 days (at most 512 KB) so a report can include them. They never go into backups or Google Drive sync.
+- Firefox: Send asks for permission to share technical data first.
+
+### Fixed
+
+- Course tabs no longer refuse to open a course ("Close a course tab before opening another to keep your unsaved work") after you only picked a filter, ticked a box, searched or sent a form. Only text you typed and haven't sent, or a tool you worked in, keeps a tab open; scrolling a document viewer doesn't.
+
 ## [4.0.12] — 2026-12-02
 
 ### Fixed

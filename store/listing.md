@@ -1,4 +1,4 @@
-# Chrome Web Store listing — Glaze 4.0.12
+# Chrome Web Store listing — Glaze 4.0.13
 
 ## Name
 
@@ -80,6 +80,11 @@ Open source (MIT): https://github.com/frostdev-ops/glaze
 Canvas is a trademark of Instructure, Inc. Blackboard is a trademark of Anthology Inc. Moodle is a registered trademark of Moodle Pty Ltd. Glaze is an independent project and is not affiliated with or endorsed by any of these companies or any school.
 
 ## Release notes
+
+NEW IN 4.0.13
+
+• Report a problem from Settings → About: review the whole report, then send it to us or save it as a file. Nothing is sent until you press Send.
+• Course tabs open another course after you only filtered, ticked a box, searched or posted. Only text you typed and haven't sent keeps a tab open.
 
 NEW IN 4.0.12
 
