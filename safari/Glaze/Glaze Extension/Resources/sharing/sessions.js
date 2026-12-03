@@ -12,6 +12,15 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
   const LIMIT = { sessions: 20, items: 200, state: 16 << 20, files: 64 << 20, total: 200 << 20 };
   // Presence (a last-seen device list) goes with a change; alone, at most this often.
   const PRESENCE = 5 * 60e3;
+  // Records can outlive the worker version that wrote them. Report only codes this version recognizes.
+  const statuses = new Set(['offline', 'live', 'incomplete', 'big', 'gone', 'pending']);
+  const errors = new Set(['big', 'full', 'missing', 'storage', 'off', 'state', 'network']);
+  const refreshStatus = (r) => {
+    if (r.st.gone) return 'gone';
+    const status = r.status || 'offline';
+    const code = statuses.has(status) ? status : 'unknown';
+    return r.error ? code + ':' + (errors.has(r.error) ? r.error : 'unknown') : code;
+  };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const str = (v, n) => typeof v === 'string' && v.length <= n ? v : undefined;
   const uuid = () => crypto.randomUUID();
@@ -530,7 +539,7 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
         for (const r of rs) {
           if (mine !== generation || !ports) return;
           if (!stuck(r)) await update(r).catch(() => {});
-          const k = r.st.gone ? 'gone' : `${r.status || 'offline'}${r.error ? `:${r.error}` : ''}`.slice(0, 30);
+          const k = refreshStatus(r);
           seen.status[k] = (seen.status[k] || 0) + 1;
         }
         if (mine === generation && ports) await listen(rs, mine);
