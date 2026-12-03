@@ -43,3 +43,24 @@ test('a sender refusal replaces the last status with the answer delivered to the
   assert.ok(Number.isFinite(at));
   assert.deepEqual(recorded, { on: true, allowed: false, why: 'attempt' });
 });
+
+test('lastMinute includes both ordinary and task-specific starts and excludes expired starts', async (t) => {
+  require('../../extension/ai/providers/openai.js');
+  const feedback = require('../../extension/ai/tasks/writer-feedback.js').task;
+  const completion = require('../../extension/ai/tasks/writer-complete.js').task;
+  let now = Date.now() - 61000;
+  const ask = open(t, { now: () => now,
+    task: async id => id === feedback.id ? feedback : completion,
+    vault: { get: async key => key === 'connections' ? { main: { provider: 'openai', base: 'https://example.test/v1', model: 'demo' } } : null },
+    settings: async () => ({ on: true, use: 'main', features: { writing: true, completion: true } }),
+    reach: async () => true, fetch: async () => new Response(JSON.stringify({ data: [{ id: 'demo' }] }))
+  });
+  const start = (id, feature, task) => ask({ op: 'run', id, feature, task: task.id });
+  // The broker charges the start before the task validates its input. No inference is needed.
+  assert.equal((await start(1, 'completion', completion)).error, 'input');
+  assert.equal(snapshot().lastMinute, 0);
+  now = Date.now();
+  assert.equal((await start(2, 'writing', feedback)).error, 'input');
+  assert.equal((await start(3, 'completion', completion)).error, 'input');
+  assert.equal(snapshot().lastMinute, 2);
+});

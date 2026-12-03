@@ -489,7 +489,8 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
   };
   globalThis.GZ_DIAG?.state('ai', () => {
     const now = Date.now();
-    return { ports, runs: Object.fromEntries(runs), admitted: admitted.size, lastMinute: (starts.get('') || []).filter((t) => now - t < 60000).length, status: Object.fromEntries(said) };
+    const recent = (pool) => (starts.get(pool) || []).filter(t => now - t < 60000).length;
+    return { ports, runs: Object.fromEntries(runs), admitted: admitted.size, lastMinute: recent('') + recent('|rated'), status: Object.fromEntries(said) };
   });
   const statusNow = async (m, env) => {
     if (typeof m.feature !== 'string' || !FEATURE.test(m.feature)) return { on: false, allowed: false, why: 'request' };
