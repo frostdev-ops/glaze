@@ -723,7 +723,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
 
     // ---- saving: the parts the changes marked, the book and the card's text, a while after the last change; a version
     // every 10 minutes of editing, before a big change, a restore or on the first save. Leaving saves at once.
-    let timer = 0, saving = null, again = false, lastVersion = rec?.lastVersion || 0, foreign = false;
+    let timer = 0, saving = null, again = false, saveFailed = false, lastVersion = rec?.lastVersion || 0, foreign = false;
     const busy = () => !!(timer || saving || dirty.size || dirtyAll || Object.keys(nextPatch).length || nextVersion || (editing && editing.surface.value !== editing.orig));
     const pill = () => { state.textContent = busy() ? t('Saving…') : ''; };
     const schedule = () => { if (o.memory) { flush(); return; } clearTimeout(timer); timer = setTimeout(() => { timer = 0; flush(); }, 700); pill(); };
@@ -754,13 +754,14 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
             const out = await SD.write(papers, key, wb, sigs, { base, dirty: d, version, patch: { ...(fresh && !patch.title && { title: '', named: false }), ...patch }, show: shown0() });
             sigs = out.sigs;
             if (out.saved) { rec = out.saved.paper; lastVersion = rec.lastVersion || lastVersion; }
-            fresh = false; foreign = false;
+            fresh = false; foreign = false; saveFailed = false;
           } catch (e) {
             console.error(e);
             if (d) for (const n of d) dirty.add(n); else dirtyAll = true;
             nextPatch = { ...patch, ...nextPatch };
             if (version && version.reason !== 'auto' && version.reason !== 'conflict') nextVersion ||= Promise.resolve(version);
-            say(t('Not saved. Try again in a moment.'), 'save');
+            say(t('Not saved. Try again in a moment.'), !saveFailed && 'save');
+            saveFailed = true;
             timer = setTimeout(() => { timer = 0; flush(); }, 5000);
             break;
           }
