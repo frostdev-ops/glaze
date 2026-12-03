@@ -41,15 +41,15 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
     const drop = (await keysOf(area)).filter(ours);
     if (drop.length) await area.remove(drop);
   });
-  const C = globalThis.chrome;
-  if (C?.runtime?.onStartup && C.storage?.local) {
+  // The browser's starts and installs, and a page's first write.
+  const watch = (C) => {
     const prune = () => { commit(C.storage.local).catch(() => {}); };
     C.runtime.onStartup.addListener(prune);
-    C.runtime.onInstalled?.addListener(prune);
-    C.storage.onChanged?.addListener((c, area) => {
+    C.runtime.onInstalled.addListener(prune);
+    C.storage.onChanged.addListener((c, area) => {
       if (area === 'local' && Object.keys(c).some((k) => k.startsWith(PAGE) && c[k].newValue && !c[k].oldValue)) prune();
     });
-  }
-  return { commit, reset };
+  };
+  return { commit, reset, watch };
 })();
 if (typeof module !== 'undefined') module.exports = GZ_DIAG_STORE;

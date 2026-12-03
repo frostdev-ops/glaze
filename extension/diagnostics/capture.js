@@ -23,7 +23,8 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     if (p?.l === e.l && p.c === e.c && p.m === e.m) { p.n = (p.n || 1) + 1; p.t = e.t; } else if (a.push({ ...e }) > (bg ? 200 : 100)) a.shift();
   };
   let busy, dirty, timer = 0, last = 0, writes = 0;
-  const key = `diag:p:${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => 'abcdefghijklmnopqrstuvwxyz234567'[b & 31]).join('')}`, started = Date.now();
+  const started = Date.now();
+  let key;
   const write = async () => {
     clearTimeout(timer);
     timer = 0;
@@ -31,6 +32,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     dirty = false; last = Date.now(); writes++;
     try {
       if (!bg) {
+        key ||= `diag:p:${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => 'abcdefghijklmnopqrstuvwxyz234567'[b & 31]).join('')}`;
         await C.storage.local.set({ [key]: { v: 1, ctx: ctx(), ...(!ext && { origin: loc.origin,
           route: clip(loc.pathname.replace(/\/(?:_?\d+(?:_\d+)*|[\w-]{20,}|[^/]*\d[^/]*\d[^/]*\d[^/]*)(?=\/|$)/g, '/:id'), 300) }), started, entries: list } });
       } else if (globalThis.GZ_DIAG_STORE) {
@@ -67,7 +69,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
   if (!bg) {
     on('pagehide', write);
     globalThis.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') write(); });
+    try { C.runtime.onMessage.addListener((m, _, reply) => { if (m?.type !== 'glaze:diag-flush') return undefined; write().then(() => reply({ ok: true })); return true; }); } catch { /* none here */ }
   }
-  try { C.runtime.onMessage.addListener((m, _, reply) => { if (m?.type !== 'glaze:diag-flush') return undefined; write().then(() => reply({ ok: true })); return true; }); } catch { /* none here */ }
   return { log: (l, m) => log(l, m), entries: () => list.map((e) => ({ ...e })), flush: write };
 })();

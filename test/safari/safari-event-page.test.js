@@ -28,7 +28,7 @@ test('Safari\'s background is a non-persistent event page of the shim, every imp
   const { background } = safari(null);
   assert.equal(background.service_worker, undefined);
   assert.equal(background.persistent, false);
-  assert.deepEqual(background.scripts.slice(0, 3), E.HEAD);
+  assert.deepEqual(background.scripts.slice(0, E.HEAD.length), E.HEAD);
   assert.equal(E.HEAD.at(-1), 'background/event-page.js');
   assert.equal(background.scripts.at(-1), 'background/background.js');
   assert.deepEqual(background.scripts, E.scripts(source));

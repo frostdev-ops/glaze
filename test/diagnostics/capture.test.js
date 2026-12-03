@@ -304,7 +304,7 @@ test('every LMS content script, and so every registered school site, loads captu
 
 test('the worker and the event page load capture first, and the store with it', () => {
   const src = read('background/background.js');
-  assert.ok(src.startsWith(`importScripts('../${CAPTURE}', '../diagnostics/store.js');\n`));
+  assert.ok(src.startsWith(`importScripts('../${CAPTURE}');\nimportScripts('../diagnostics/store.js');\n`));
   const E = require('../../tools/build/event-page.js');
   const list = E.scripts(src);
   assert.equal(list[0], CAPTURE);

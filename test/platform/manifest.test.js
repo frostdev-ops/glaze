@@ -25,9 +25,9 @@ const safari = (input) => {
 };
 const V338 = require('../fixtures/manifest-v3.3.8.json');
 // 3.3.8's content scripts under the folders their files have now (the extension's code moved by area after 4.0.0), so its
-// access compares with today's.
+// access compares with today's; each LMS entry now starts with Glaze's own error log (diagnostics/capture.js).
 const NOW_AT = { 'content-canvas.js': 'content/content-canvas.js', 'content-ultra.js': 'content/content-ultra.js', 'content.js': 'content/content.js', 'defaults.js': 'content/defaults.js', 'features/docviewer.js': 'courses/page/docviewer.js', 'lib/color.js': 'core/color.js', 'lib/detect.js': 'content/detect.js', 'lib/fonts.js': 'looks/fonts.js', 'lib/gallery.js': 'looks/gallery.js', 'lib/grades.js': 'planner/grades.js', 'lib/i18n.js': 'core/i18n.js', 'lib/ink.js': 'courses/ink.js', 'lib/nav.js': 'navigation/nav.js', 'lib/page.js': 'core/page.js', 'lib/surfaces.js': 'looks/surfaces.js' };
-const V338_NOW = { ...V338, content_scripts: V338.content_scripts.map((c) => ({ ...c, js: c.js.map((f) => NOW_AT[f] || f) })) };
+const V338_NOW = { ...V338, content_scripts: V338.content_scripts.map((c) => ({ ...c, js: [...c.js.at(-1) === 'content.js' ? ['diagnostics/capture.js'] : [], ...c.js.map((f) => NOW_AT[f] || f)] })) };
 
 test('Ultra matches its bare entry and descendants on Blackboard\'s hosts, without matching lookalike paths', () => {
   assert.deepEqual(ultra.matches, ['https://*.blackboard.com/ultra', 'https://*.blackboard.com/ultra/*']);
