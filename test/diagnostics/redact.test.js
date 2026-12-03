@@ -180,3 +180,21 @@ test('free-form feature values cannot travel under diagnostic status or model fi
   const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, {}, { chrome });
   assert.ok(!JSON.stringify(report.sections.features).includes(privateText));
 });
+
+
+test('an existing credential vault remains readable without database enumeration, and read failures stop the export', async () => {
+  const s = seeded();
+  const vault = fakeIDB(s.idb);
+  delete vault.databases;
+  globalThis.indexedDB = vault;
+  try {
+    const { chrome } = fakeChrome(s);
+    const m = { op: 'build', summary: 'check ' + SECRETS.shortAiKey };
+    delete chrome.storage.sync.data.apiKey;
+    const first = await REPORT.answer(m, {}, { chrome });
+    assert.ok(first.ok && !first.report.summary.includes(SECRETS.shortAiKey));
+    vault.open = () => { throw new Error('unavailable'); };
+    const failed = await REPORT.answer(m, {}, { chrome });
+    assert.ok(!failed.ok && !failed.report);
+  } finally { delete globalThis.indexedDB; }
+});

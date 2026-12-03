@@ -156,12 +156,13 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
 
   // One IndexedDB store's record, or its count, without creating a database that isn't there.
   const idb = async (name, store, op, key) => {
-    const dbs = await safe(() => within(globalThis.indexedDB?.databases?.(), 1000));
-    if (!Array.isArray(dbs) || !dbs.some((d) => d?.name === name)) return null;
-    return within(new Promise((ok, no) => {
+    if (!globalThis.indexedDB) return null;
+    // Opening an absent database starts an upgrade. Aborting that transaction leaves it absent.
+    let timer;
+    const read = new Promise((ok, no) => {
       const open = globalThis.indexedDB.open(name);
       open.onerror = () => no(open.error);
-      open.onupgradeneeded = () => { open.transaction.abort(); no(new Error('absent')); };
+      open.onupgradeneeded = () => { open.transaction.abort(); ok(null); };
       open.onsuccess = () => {
         const db = open.result;
         try {
@@ -172,7 +173,9 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
           q.onerror = () => { db.close(); no(q.error); };
         } catch (e) { db.close(); no(e); }
       };
-    }), 3000);
+    });
+    const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('database timeout')), 3000); });
+    return Promise.race([read, timeout]).finally(() => clearTimeout(timer));
   };
 
   // ---- features, and the known secrets and texts the redaction looks for.
@@ -191,7 +194,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     // AI: the switches and the models chosen, each connection by kind (a custom endpoint as custom), whether it has a key,
     // and the last calls' outcomes.
     const ai = await get('ai');
-    const vault = await safe(() => idb('glaze-ai', 'vault', 'get', 'connections'));
+    const vault = await idb('glaze-ai', 'vault', 'get', 'connections');
     const conns = isObj(vault) ? Object.entries(vault) : [];
     for (const [id, v] of conns) if (isObj(v)) {
       secret(v.key, v.apiKey, v.token);
@@ -200,8 +203,22 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
         try { secret(new URL(v.base).host); } catch { /* malformed endpoint */ }
       }
     }
-    const sent = await get('diag:sent');
-    for (const entry of Array.isArray(sent) ? sent : []) secret(entry?.token);
+    const privateKeys = (await keysOf(local)).filter((k) => /^modChannelOwn:[a-z2-7]{16}$/.test(k));
+    const privateLocal = await local.get(['diag:sent', 'google', 'driveSync', 'modAuthor', ...privateKeys]);
+    const { google, driveSync: drive, modAuthor: author } = privateLocal;
+    secret(google?.sub, drive?.token, author?.d, author?.k);
+    for (const entry of Array.isArray(privateLocal['diag:sent']) ? privateLocal['diag:sent'] : []) secret(entry?.token);
+    const salt = (await c.storage.session?.get('mcpDocSalt'))?.mcpDocSalt;
+    secret(salt);
+    const sessions = await idb('glaze-sharing', 'sessions', 'all');
+    const channelKeys = await idb('glaze-sharing', 'vault', 'all');
+    for (const collection of [sessions, channelKeys, privateKeys.map((k) => privateLocal[k])]) {
+      for (const entry of Array.isArray(collection) ? collection : []) {
+        const st = entry?.st || entry;
+        secret(st?.seed, st?.secret, st?.pub, st?.del, st?.key, st?.sid);
+      }
+    }
+    known.complete = true;
     const use = (m) => (isObj(m) ? { use: connId(str(m.use)), model: model(m.model), ...(m.effort !== undefined && { effort: choice('none minimal low medium high')(m.effort) }) } : undefined);
     const calls = await get('aiCalls');
     out.ai = {
@@ -237,8 +254,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     if (tier !== undefined) rime.tier = tierOf(tier);
     out.rime = rime;
     // Google: connected or not, how, and each sync's state and last problem.
-    const google = await get('google'), drive = await get('driveSync'), gcal = await get('gcal');
-    secret(google?.sub, drive?.token);
+    const gcal = await get('gcal');
     text(google?.email, drive?.account, gcal?.owner);
     out.google = {
       connected: !!google, ...(google && { flow: choice('native chrome web')(google.flow) }),
@@ -246,11 +262,6 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       calendar: isObj(gcal) ? { connected: !!gcal.cal, ...fields(gcal, { at: num, last: num, error: status }) } : null,
     };
     // Share sessions: how many, and the relay's host; their keys and delete tokens only as strings to look for.
-    const sessions = await safe(() => idb('glaze-sharing', 'sessions', 'all'), []);
-    for (const r of Array.isArray(sessions) ? sessions : []) {
-      const st = r?.st || r;
-      secret(st?.seed, st?.secret, st?.pub, st?.del, st?.key, st?.sid);
-    }
     const { shareRelay } = await safe(() => c.storage.sync.get('shareRelay'), {}) || {};
     let relay = 'share.frostdev.io';
     try { if (shareRelay) relay = new URL(shareRelay).host; } catch { relay = '[text]'; }
@@ -267,16 +278,12 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
         source: choice('file code link gallery dev builder')(rec.source), permissions: perms.map(permission), granted: Object.keys(isObj(rec.grants) ? rec.grants : {}).filter((g) => rec.grants[g] === true).map(permission),
         ...(rec.dev && { dev: true }), ...(rec.blocked && { blocked: true }) });
     }
-    const author = await get('modAuthor');
-    secret(author?.d, author?.k);
     out.mods = mods;
     // Agent access: on or off (both its switch and the consent the worker keeps), its link's state, and how many apps.
     const mcp = await get('mcp');
     const consent = await safe(() => idb('glaze-mcp-settings', 'settings', 'get', 'on'));
     const apps = await safe(() => idb('glaze-mcp', 'apps', 'all'), []);
     const link = (await safe(() => c.storage.session.get('mcpLink'), {}))?.mcpLink;
-    const salt = (await safe(() => c.storage.session.get('mcpDocSalt'), {}))?.mcpDocSalt;
-    secret(typeof salt === 'string' ? salt : '');
     out.agents = { on: mcp?.on === true && consent === true, link: str(link?.state) ? status(link.state) : null,
       apps: (Array.isArray(apps) ? apps : []).filter((a) => isObj(a) && !(isObj(a.declined) && a.declined.pair !== undefined)).length };
     // Writer and the planner: how many of each, never what they say (their titles only as text to look for).
@@ -470,8 +477,13 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     await run('environment', () => environment(m.env, nav));
     await run('permissions', () => permissions(c));
     await run('sites', () => sites(c));
-    await run('settings', async () => { const all = await c.storage.sync.get(null); known.secrets.push(...R.secretsIn(all)); return settings(all); });
+    try {
+      const all = await c.storage.sync.get(null);
+      R.secretsIn(all, null, known.secrets);
+      sections.settings = settings(all);
+    } catch { return { ok: false, error: 'redaction' }; }
     await run('features', () => features(c, known));
+    if (!known.complete) return { ok: false, error: 'redaction' };
     await run('storage', () => storage(c));
     await run('background', () => background(c, env));
     if (tab && site && (!m.origin || site.origin === m.origin)) await run('page', () => page(c, tab, site, { outline: m.outline === true && m.origin === site.origin, framed: s.frameId > 0 }));
