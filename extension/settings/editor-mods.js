@@ -169,7 +169,7 @@ var GZ_MODSEDIT = globalThis.GZ_MODSEDIT || (() => {
       for (const [k, v] of Object.entries(props)) if (v == null || v === false) continue; else if (k in e && !k.includes('-')) e[k] = v; else e.setAttribute(k, v === true ? '' : v);
       return e;
     };
-    const say = (el, text, err = false) => { el.classList.toggle('err', err); el.textContent = ''; requestAnimationFrame(() => { el.textContent = text; }); };
+    const say = (el, text, err = false) => { if (err) GZ_I18N.notice(text); el.classList.toggle('err', err); el.textContent = ''; requestAnimationFrame(() => { el.textContent = text; }); };
     const why = (e) => t(e?.why || "That mod file is damaged, or isn't a Glaze mod.", e?.vars || {});
     const download = (bytes, name, type = 'application/octet-stream') => {
       const url = URL.createObjectURL(new Blob([bytes], { type }));

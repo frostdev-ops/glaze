@@ -229,7 +229,7 @@ var GZ_XEDIT = globalThis.GZ_XEDIT || (() => {
       const linkError = h('p', { className: 'desc', role: 'alert' });
       const saveLink = () => {
         const next = nav.link(n, { id: editing || newId(), n: linkName.value, u: linkUrl.value.trim(), i: linkIcon.value });
-        if (!next) { linkError.textContent = !editing && links.length >= LINKS_MAX ? t('A layout can have up to 8 links.') : t('Use an http:// or https:// link and a name.'); return; }
+        if (!next) { GZ_I18N.notice(linkError.textContent = !editing && links.length >= LINKS_MAX ? t('A layout can have up to 8 links.') : t('Use an http:// or https:// link and a name.'), 'link'); return; }
         const was = editing; editing = '';
         setNav(next, t(was ? 'Saved the link {name}.' : 'Added the link {name}. It shows after the site’s own items until you put it in a group.', { name: linkName.value.trim() }));
       };
@@ -321,7 +321,11 @@ var GZ_XEDIT = globalThis.GZ_XEDIT || (() => {
       const add = () => {
         const raw = { p: form.part, do: form.act, ...(form.act === 'move' && { to: form.to, at: form.at }), ...(form.act === 'style' && { st: form.st }), ...(form.act === 'label' && { t: form.text }) };
         const next = full ? null : rules.add(all, raw);
-        if (!next) return say(ruleSaid, full ? t('64 tweaks is the most a Look can have. Remove one first.') : form.act === 'style' ? t('Choose at least one change.') : form.act === 'label' ? t('Write the new text first.') : t('That tweak can’t be used here.'));
+        if (!next) {
+          const m = full ? t('64 tweaks is the most a Look can have. Remove one first.') : form.act === 'style' ? t('Choose at least one change.') : form.act === 'label' ? t('Write the new text first.') : t('That tweak can’t be used here.');
+          GZ_I18N.notice(m, 'rule');
+          return say(ruleSaid, m);
+        }
         Object.assign(form, { st: {}, text: '' });
         setRules(next, t('Added: {rule}. {n} of 64 tweaks.', { rule: describe(next.at(-1), t), n: next.length }));
       };

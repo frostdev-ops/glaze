@@ -24,7 +24,7 @@ var GZ_SETTINGS_SITES = (() => {
           if (!e.isTrusted || remove.disabled) return;
           remove.disabled = true;
           const done = await chrome.runtime.sendMessage({ type: 'glaze:sites', op: 'remove', origin }).catch(() => null);
-          if (!done?.ok) { remove.disabled = false; siteSaid(t('Not saved. Try again in a moment.')); return; }
+          if (!done?.ok) { remove.disabled = false; siteSaid(t('Not saved. Try again in a moment.')); GZ_I18N.notice($('#site-status').textContent, done?.error); return; }
           // And the browser's grant for it, where the student gave one for exactly this site (core/site.js handBack).
           const site = GZ_SITE.address(origin);
           if (site?.origin === origin) await GZ_SITE.handBack(site);
@@ -43,8 +43,9 @@ var GZ_SETTINGS_SITES = (() => {
     const addForm = $('#site-add'), addInput = $('#site-address'), addGo = $('#site-allow');
     addForm.hidden = !!chrome.runtime.getManifest().host_permissions?.includes('<all_urls>');
     let adding = false;
-    const addSaid = (text = '', hosts = []) => {
+    const addSaid = (text = '', hosts = [], why) => {
       $('#site-error').textContent = text;
+      GZ_I18N.notice(text, why);
       $('#site-picks').replaceChildren(...hosts.map((h) => {
         const b = Object.assign(document.createElement('button'), { type: 'button', textContent: h });
         b.setAttribute('translate', 'no');
@@ -66,7 +67,7 @@ var GZ_SETTINGS_SITES = (() => {
         siteSaid(r.state === 'done' ? t('Allowed {host}', { host: site.host }) : '');
         if (r.state === 'done') { addInput.value = ''; addInput.focus(); return; }
         if (r.state === 'refused') { addInput.focus(); return; }
-        addSaid(t(r.state === 'none' ? 'No course site at {host}' : "Can't reach {host}", { host: site.host }), r.hosts);
+        addSaid(t(r.state === 'none' ? 'No course site at {host}' : "Can't reach {host}", { host: site.host }), r.hosts, r.state);
         ($('#site-picks').children[0] || addInput).focus();
       });
     };

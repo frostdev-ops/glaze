@@ -4,14 +4,15 @@ const $ = (sel) => document.querySelector(sel);
 // In the browser's language (core/i18n.js).
 GZ_I18N.page();
 const t = (key, vars) => GZ_I18N.t(key, vars, GZ_I18N.ui());
-const hint = (msg) => { $('#hint').textContent = msg || ''; $('#hint').classList.toggle('err', !!msg); };
+// fail: why it failed, when it did (logged for a diagnostic report).
+const hint = (msg, fail) => { $('#hint').textContent = msg || ''; $('#hint').classList.toggle('err', !!msg); if (fail) GZ_I18N.notice(msg, fail); };
 const LEVELS = ['off', 'subtle', 'expressive'];
 const level = (l) => t(l[0].toUpperCase() + l.slice(1));
 // Auto light and dark, cycled from its tile; the schedule's times are set in the editor.
 const AUTO = [['off', 'Off'], ['device', 'Follow the system'], ['schedule', 'On a schedule']];
 
 GZ_UI.load().then((s) => {
-  const save = (keys) => GZ_UI.save(s, keys, hint);
+  const save = (keys) => GZ_UI.save(s, keys, (e) => hint(e, e && 'save'));
   // The Looks catalogue (looks/looks.js), live: a Look saved, installed or removed in Settings shows here at once.
   let catalog = GZ_CATALOG.list();
 
@@ -61,7 +62,7 @@ GZ_UI.load().then((s) => {
     $('#sheet').close();
     if (E.L) { save(GZ_UI.pickLook(s, E.L)); render(); return; }
     chrome.runtime.sendMessage({ type: 'glaze:looks', op: 'wear', id: E.id }, (r) => {
-      if (chrome.runtime.lastError || !r?.ok) return hint(t('Not saved. Try again in a moment.'));
+      if (chrome.runtime.lastError || !r?.ok) return hint(t('Not saved. Try again in a moment.'), r?.error || 'wear');
       GZ_UI.load().then((next) => { Object.assign(s, next); render(); });
     });
   };

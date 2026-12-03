@@ -156,6 +156,7 @@ var GZ_AGENTSEDIT = globalThis.GZ_AGENTSEDIT || (() => {
         ++stateRead;
         const version = linkVersion, r = await send({ op: 'set', on: want });
         unsaved = !r.ok;
+        if (unsaved) GZ_I18N.notice(t('Could not save. Try again.'), r.error);
         if (r.ok) {
           on = want;
           if (version === linkVersion && isObj(r.link)) { link = r.link; ++linkVersion; }
@@ -239,6 +240,7 @@ var GZ_AGENTSEDIT = globalThis.GZ_AGENTSEDIT || (() => {
     const change = async (m) => {
       const r = await send(m);
       unsaved = !r.ok;
+      if (unsaved) GZ_I18N.notice(t('Could not save. Try again.'), r.error);
       delete drawn.apps;
       await loadApps();
     };
