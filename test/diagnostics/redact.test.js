@@ -222,3 +222,13 @@ test('credential field variants, relative query strings and local mail addresses
   const r = R.report({ summary: 'smallpin shortseed passphrase pat@campus /course/view.php?q=my-answer#page', sections: sync }, { secrets: R.secretsIn(sync) });
   assert.doesNotMatch(JSON.stringify(r), /smallpin|shortseed|passphrase|pat@campus|my-answer/);
 });
+
+
+test('successful Calendar sync exports its last time without the source account or a spurious error', async () => {
+  const { chrome } = fakeChrome({ local: { gcal: { cal: 'private', last: { 'PrivateNotebook': 91, 'AnotherAccount': 40 }, error: '' } } });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, {}, { chrome });
+  const calendar = report.sections.features.google.calendar;
+  assert.ok(!calendar.error);
+  assert.equal(calendar.last, 91);
+  assert.ok(!JSON.stringify(calendar).includes('PrivateNotebook'));
+});

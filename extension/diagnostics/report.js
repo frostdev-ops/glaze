@@ -16,7 +16,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
   const MODEL = /^(?:gpt-[0-9]+(?:\.[0-9]+)?(?:-(?:luna|terra|mini|nano|pro|chat|latest))*|o[134](?:-mini|-pro)?|on-device|lfm3-vl-2b-q4_k_m|mmproj-lfm3-vl-2b-f16|openai\/gpt-oss-(?:20|120)b)$/;
   const model = (v) => MODEL.test(str(v)) ? v : v ? 'custom' : '';
-  const choice = (words) => { const allowed = new Set(words.split(' ')); return (v) => allowed.has(v) ? v : v == null ? undefined : 'other'; };
+  const choice = (words) => { const allowed = new Set(words.split(' ')); return (v) => allowed.has(v) ? v : (v == null || v === '') ? undefined : 'other'; };
   const fields = (v, spec) => Object.fromEntries(Object.entries(spec).filter(([k]) => v?.[k] !== undefined).map(([k, read]) => [k, read(v[k])]));
   const bool = (v) => typeof v === 'boolean' ? v : undefined;
   const tierOf = (v) => v === 'auto' ? v : num(v);
@@ -256,10 +256,13 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     // Google: connected or not, how, and each sync's state and last problem.
     const gcal = await get('gcal');
     text(google?.email, drive?.account, gcal?.owner);
+    const calendarLast = (last) => isObj(last)
+      ? Object.values(last).reduce((latest, at) => Number.isFinite(at) && (latest === undefined || at > latest) ? at : latest, undefined)
+      : num(last);
     out.google = {
       connected: !!google, ...(google && { flow: choice('native chrome web')(google.flow) }),
       drive: isObj(drive) ? fields(drive, { on: bool, off: bool, last: num, problem: status, fails: num, busy: (v) => bool(v) ?? num(v) }) : null,
-      calendar: isObj(gcal) ? { connected: !!gcal.cal, ...fields(gcal, { at: num, last: num, error: status }) } : null,
+      calendar: isObj(gcal) ? { connected: !!gcal.cal, ...fields(gcal, { at: num, last: calendarLast, error: status }) } : null,
     };
     // Share sessions: how many, and the relay's host; their keys and delete tokens only as strings to look for.
     const { shareRelay } = await safe(() => c.storage.sync.get('shareRelay'), {}) || {};
