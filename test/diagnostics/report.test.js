@@ -44,7 +44,7 @@ test('build: a page section only for the tab context names now, with its outline
   assert.deepEqual(p.glaze, { root: ['data-gz-dark'], marks: { 'data-gz-navbar': 3 }, parts: { 'gz-w': 2 }, frames: { 'writer.html': 1 } });
   assert.equal(p.outline, undefined);
   assert.deepEqual(log.executed[0], { target: { tabId: 5, allFrames: true }, files: ['diagnostics/page.js'] });
-  r = await REPORT.answer({ op: 'build', summary: 'It broke', tab: 5, outline: true }, own, env);
+  r = await REPORT.answer({ op: 'build', summary: 'It broke', tab: 5, origin: SCHOOL, outline: true }, own, env);
   assert.deepEqual(r.report.sections.page.outline, outline);
   r = await REPORT.answer({ op: 'build', summary: 'It broke', tab: 99, outline: true }, own, env);
   assert.equal(r.report.sections.page, undefined, 'a tab context doesn\'t give is never read');
@@ -145,4 +145,25 @@ test('fit counts the trimming receipt in the serialized size', () => {
   const fitted = REPORT.fit(r, limit);
   assert.ok(REPORT.bytes(fitted) <= limit);
   assert.equal(fitted.sections.trimmed.logs, 2);
+});
+
+
+test('layout consent follows the labelled origin across tab reuse and late navigation', async () => {
+  const tab = { id: 5, windowId: 1, url: SCHOOL + '/courses/3' };
+  const { chrome } = fakeChrome({ tabs: [settingsTab, tab] });
+  let reads = 0;
+  chrome.scripting.executeScript = async ({ func, args }) => {
+    if (!func) return [];
+    const vm = require('node:vm');
+    const result = vm.runInNewContext('(' + func + ')(...args)', {
+      args, location: { origin: 'https://different.example' },
+      GZ_DIAG_PAGE: { read() { reads++; return { top: true, outline: ['body'] }; } },
+    });
+    return [{ frameId: 0, result }];
+  };
+  for (const origin of ['https://old.example', SCHOOL]) {
+    const r = await REPORT.answer({ op: 'build', tab: 5, origin, outline: true, summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+    assert.equal(r.report.sections.page?.outline, undefined);
+  }
+  assert.equal(reads, 0);
 });

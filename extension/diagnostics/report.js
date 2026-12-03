@@ -300,7 +300,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const target = { tabId: tab.id, allFrames: true };
     const ran = await safe(async () => {
       try { await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); } catch { target.allFrames = false; await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); }
-      return c.scripting.executeScript({ target, func: (o) => globalThis.GZ_DIAG_PAGE?.read(o) ?? null, args: [outline === true] });
+      return c.scripting.executeScript({ target, func: (o, origin) => location.origin === origin ? globalThis.GZ_DIAG_PAGE?.read(o) ?? null : null, args: [outline === true, site.origin] });
     }, null);
     const results = (Array.isArray(ran) ? ran : []).filter((r) => isObj(r?.result));
     const top = results.find((r) => r.frameId === 0)?.result || results.find((r) => r.result.top)?.result;
@@ -420,7 +420,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     await run('features', () => features(c, known));
     await run('storage', () => storage(c));
     await run('background', () => background(c, env));
-    if (tab && site) await run('page', () => page(c, tab, site, { outline: m.outline === true, framed: s.frameId > 0 }));
+    if (tab && site && (!m.origin || site.origin === m.origin)) await run('page', () => page(c, tab, site, { outline: m.outline === true && m.origin === site.origin, framed: s.frameId > 0 }));
     await run('logs', () => logs(c, siteOf));
     const report = { schema: 1, summary, contact, created: new Date(env.now?.() ?? Date.now()).toISOString(), glaze: await glaze(c, nav), sections };
     return { ok: true, report: fit(R.report(report, known)) };

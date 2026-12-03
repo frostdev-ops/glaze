@@ -116,8 +116,12 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     const ask = (m) => Promise.resolve().then(() => chrome.runtime.sendMessage({ type: 'glaze:diag-report', ...m })).catch(() => null);
 
     // Which page the report is about, each time the section shows.
+    let contextRequest = 0;
     const context = async () => {
+      const request = ++contextRequest;
       const r = await ask({ op: 'context' });
+      if (request !== contextRequest) return;
+      if (ctx?.page?.origin !== r?.page?.origin || ctx?.tab !== r?.tab) tick.checked = false;
       ctx = r?.ok ? r : null;
       const host = ctx?.page?.origin ? new URL(ctx.page.origin).host : '';
       pageRow.hidden = !host;
@@ -140,7 +144,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
       if (contact.value && !contact.checkValidity()) { say(t('That email address doesn’t look right.')); contact.focus(); return; }
       busy = true; say(t('Gathering…'));
       try {
-        const r = await ask({ op: 'build', summary: summary.value, contact: contact.value.trim(), outline: !pageRow.hidden && tick.checked, tab: ctx?.tab ?? null, env: env() });
+        const r = await ask({ op: 'build', summary: summary.value, contact: contact.value.trim(), outline: !pageRow.hidden && tick.checked, tab: ctx?.tab ?? null, origin: ctx?.page?.origin, env: env() });
         if (!r?.ok || !isObj(r.report)) { say(t('Glaze couldn’t gather the report.')); return; }
         report = r.report;
         body.replaceChildren(...render(report, { t, when }));
@@ -226,7 +230,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
       if (!isObj(d)) return;
       chrome.storage.session.remove(DRAFT).catch(() => {});
       if (!(Date.now() - d.at < 10 * 60e3)) return;
-      summary.value = String(d.summary || '').slice(0, 4000); contact.value = String(d.contact || '').slice(0, 120); tick.checked = d.outline === true;
+      summary.value = String(d.summary || '').slice(0, 4000); contact.value = String(d.contact || '').slice(0, 120); tick.checked = false;
     }).catch(() => {});
   };
 
