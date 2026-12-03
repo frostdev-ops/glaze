@@ -108,6 +108,20 @@ test('another site\'s embed counts once the student went into it, until it navig
   assert.deepEqual(ask(), [], 'navigated: what was in it is gone already');
 });
 
+test('a read-only document viewer gone into (to scroll a file) is no unsaved work; a tool on the same hosts\' other paths is', () => {
+  const { p, ask } = inFrame();
+  for (const src of ['https://canvadocs.instructure.com/1/sessions/abc/view?theme=dark', 'https://iad.canvadocs.instructure.com/1/sessions/x/view',
+    'https://view.officeapps.live.com/op/embed.aspx?src=x', 'https://docs.google.com/viewer?url=x', 'https://docs.google.com/gview?url=x',
+    'https://drive.google.com/file/d/abc/preview', 'https://app.box.com/embed/s/abc', 'https://onedrive.live.com/embed?resid=x']) {
+    p.doc.activeElement = frameEl(p, src);
+    p.fire({ type: 'blur' }); p.clock.tick(1);
+    assert.deepEqual(ask(), [], src);
+  }
+  p.doc.activeElement = frameEl(p, 'https://docs.google.com/document/d/abc/edit');
+  p.fire({ type: 'blur' }); p.clock.tick(1);
+  assert.deepEqual(ask(), [{ kind: 'embed', n: 1 }], 'a Google Doc open for editing still counts');
+});
+
 test('Writer\'s box counts while the site\'s editor under it holds other text than when the student went in, until it is sent', () => {
   const { p, ask, field } = inFrame();
   const ed = field('div', { isContentEditable: true, textContent: '' });
