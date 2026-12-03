@@ -65,8 +65,10 @@ Errors alone don't explain most problems: a refusal a student sees is no error, 
   then each snapshot (JSON, at most 32 KB; a throw becomes `{ error }`) goes into `sections.page.state` (the school
   page's top frame), `sections.page.frameStates` (its framed pages) or `sections.background.state` (the worker).
   Snapshots hold ids, counts, flags and reasons, never page text, field values or names.
-- Every message Glaze shows about something it couldn't do is logged too:
-  `GZ_DIAG.log('warn', 'notice: <the English text>')`, with the rule that refused in the message.
+- Every message Glaze shows about something it couldn't do is logged too, by its helper (Settings' hint, Writer's toast, each
+  feature's say): `globalThis.GZ_I18N?.notice(text, why)` writes `notice: <the English template> (<why>)` at warn. The template
+  comes from t()'s recent answers, so the names and numbers it filled in stay out; text that never went through t() is logged
+  as its length only. Successes are not logged.
 - `info` entries (routine changes worth knowing later) stay in memory: they're written with the next warning or error,
   or when a report flushes the page, never on their own.
 
