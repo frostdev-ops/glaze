@@ -10,14 +10,19 @@ var GZ_DIAG_PAGE = globalThis.GZ_DIAG_PAGE || (() => {
   const TAGS = words('a abbr address area article aside audio b blockquote body button canvas caption code col colgroup dd details dialog div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr i iframe img input label legend li main math nav ol option p picture pre progress section select small source span strong sub summary sup svg table tbody td textarea tfoot th thead time tr u ul video');
   const ROLES = words('alert application article banner button cell checkbox columnheader combobox complementary contentinfo dialog document feed form grid gridcell group heading img link list listbox listitem log main menu menubar menuitem navigation note option presentation progressbar radio radiogroup region row rowgroup rowheader search separator status switch tab table tablist tabpanel textbox toolbar tooltip tree treeitem');
   const PARTS = words('gz-root gz-w gz-navbar gz-writer gz-wr gz-sidebar gz-tabs gz-card gz-modal gz-panel gz-nav gz-rail gz-dash gz-settings gz-pv gz-rime');
-  // An id or class that reads as code passes, its digits as # (ids of courses, users and items are numbers).
-  const code = (s) => (/^[A-Za-z][\w-]{0,47}$/.test(s) ? s.replace(/\d+/g, '#') : '');
+  // Page authors control selector names. Keep known layout words and numeric selector families only.
+  const SELECTORS = words('card ic-app ic-app-header active disabled hidden selected base-grades-course-tile ng-scope course-element-card element-card tile active-course course-banner application wrapper main content header course-_#_# course-list-course-_#_# card__#_# col_#');
   const MARKS = words('data-gz-dark data-gz-navbar data-gz-writer data-gz-theme data-gz-look data-gz-ready data-gz-page data-gz-sidebar data-gz-tabs data-glaze');
   const FRAMES = words('writer.html options.html papers.html popup.html reader.html quick.html');
   const part = (s) => {
     if (typeof s !== 'string' || !s.startsWith('gz-')) return '';
     const prefix = s.split('-', 2).join('-');
     return PARTS.has(prefix) ? prefix : '';
+  };
+  const code = (s) => {
+    if (typeof s !== 'string' || s.length > 48) return '';
+    const shape = s.replace(/\d+/g, '#');
+    return SELECTORS.has(shape) ? shape : part(s);
   };
   // Glaze's marks on the page, by name: how many elements carry each.
   const glaze = (doc) => {
