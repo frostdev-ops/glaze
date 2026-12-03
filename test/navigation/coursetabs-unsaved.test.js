@@ -110,7 +110,7 @@ test('another site\'s embed counts once the student went into it, until it navig
 test('Writer\'s box counts while the site\'s editor under it holds other text than when the student went in, until it is sent', () => {
   const { p, ask, field } = inFrame();
   const ed = field('div', { isContentEditable: true, textContent: '' });
-  const root = { matches: (s) => s === '[data-gz-writer]', querySelector: (s) => (s === '.ql-editor, textarea' ? ed : null) };
+  const root = { matches: (s) => s === '[data-gz-writer]', querySelector: (s) => (s === '.ql-editor' ? ed : null) };
   p.doc.activeElement = frameEl(p, 'safari-web-extension://glaze/writer.html?host=x', { matches: (s) => s === '[data-gz-writer-frame]', nextElementSibling: root });
   p.fire({ type: 'blur' }); p.clock.tick(1);
   assert.deepEqual(ask(), []);
@@ -118,6 +118,22 @@ test('Writer\'s box counts while the site\'s editor under it holds other text th
   assert.deepEqual(ask(), [{ kind: 'writer', n: 1 }]);
   ed.textContent = '';
   assert.deepEqual(ask(), [], 'posted: the site cleared its editor');
+});
+
+test('focus gone straight from one embed into Writer still counts when asked; a tool that navigated stays let go of', () => {
+  const { p, ask, field } = inFrame();
+  const tool = frameEl(p, 'https://lti.tool.test/launch');
+  p.doc.activeElement = tool;
+  p.fire({ type: 'blur' }); p.clock.tick(1);
+  tool.load();
+  assert.deepEqual(ask(), [], 'still focused, but navigated');
+  // From the tool into Writer: no document here is blurred.
+  const ed = field('div', { isContentEditable: true, textContent: '' });
+  const root = { matches: (s) => s === '[data-gz-writer]', querySelector: (s) => (s === '.ql-editor' ? ed : null) };
+  p.doc.activeElement = frameEl(p, 'safari-web-extension://glaze/writer.html', { matches: (s) => s === '[data-gz-writer-frame]', nextElementSibling: root });
+  assert.deepEqual(ask(), []);
+  ed.textContent = 'Typed in Writer';
+  assert.deepEqual(ask(), [{ kind: 'writer', n: 1 }]);
 });
 
 test('text typed in a same-origin embedded document (an editor\'s own frame) counts, and goes with that frame', () => {
