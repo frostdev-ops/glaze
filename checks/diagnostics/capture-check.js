@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
 const env = require('../../tools/dev/check-env.js');
 const site = 'https://school.instructure.com';
-const ext = env.staged(process.env.EXT || path.join(__dirname, '../../extension'), []);
+const ext = require('../../tools/dev/check-env.js').staged(process.env.EXT || path.join(__dirname, '../../extension'), []);
 // A script of Glaze's own (a new file in the staged copy, never the source) for the worker to run in the page's isolated world.
 fs.writeFileSync(path.join(ext, 'diag-probe.js'), `console.warn('diag probe warn', 'jane.doe@school.edu', '${site}/x?token=s3cret');
 setTimeout(() => { throw new Error('diag probe isolated'); });

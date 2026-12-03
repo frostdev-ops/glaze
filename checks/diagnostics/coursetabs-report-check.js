@@ -7,14 +7,14 @@
 const { chromium } = require('playwright');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
 const env = require('../../tools/dev/check-env.js');
-const ext = env.staged(process.env.EXT || path.join(__dirname, '../../extension'), ['https://bb.school.test/*']);
+const ext = require('../../tools/dev/check-env.js').staged(process.env.EXT || path.join(__dirname, '../../extension'), ['https://bb.school.test/*']);
 const site = 'https://bb.school.test', uid = '_42_1';
 const G = require(path.join(ext, 'content/defaults.js'));
 const html = fs.readFileSync(path.join(__dirname, '../../test/fixtures/ultra-course.html'), 'utf8');
 const id = [...crypto.createHash('sha256').update(ext).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glaze-ctab-report-'));
 const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'glaze-ctab-report-evidence'));
-const lock = env.lockPath();
+const lock = require('../../tools/dev/check-env.js').lockPath();
 const NOTICE = 'Close a course tab before opening another to keep your unsaved work.';
 const COMPLAINT = "When swapping course tabs in Blackboard I get the message 'Close a course tab before opening another to keep your unsaved work' though I have no unfinished work.";
 const cids = [101, 102, 103, 104, 105, 106].map((n) => `_${n}_1`);
@@ -87,7 +87,7 @@ const states = (r) => r.sections.page?.state?.coursetabs;
     fs.mkdirSync(out, { recursive: true });
     await require('../../tools/dev/wait-for-browser.js')();
     ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile'), {
-      ...env.chromeLaunch(), headless: true, viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce',
+      ...require('../../tools/dev/check-env.js').chromeLaunch(), headless: true, viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce',
       args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--host-resolver-rules=MAP * ~NOTFOUND', '--disable-background-networking', '--renderer-process-limit=1'],
     });
     env.noFirstRun(ctx);

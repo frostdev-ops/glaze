@@ -37,7 +37,7 @@ const until = async (what, f, timeout = 15000) => {
     fs.writeFileSync(path.join(lock, 'owner'), `${process.pid}\nreport-check\n`);
     if (shots) fs.mkdirSync(shots, { recursive: true });
     scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'glaze-report-'));
-    const ext = env.staged(root, [], scratch);
+    const ext = require('../../tools/dev/check-env.js').staged(root, [], scratch);
     await require('../../tools/dev/wait-for-browser.js')();
     context = await chromium.launchPersistentContext(path.join(scratch, 'profile'), {
       ...require('../../tools/dev/check-env.js').chromeLaunch(), headless: true, viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 2, reducedMotion: 'reduce', acceptDownloads: true,
