@@ -97,3 +97,14 @@ test('Writer counts a requested handback once the native editor has the draft', 
   assert.equal(b.editor.textContent, 'My draft');
   assert.equal(snap(c.diag, 'writer').gaveBack, 1);
 });
+
+test('an unclassified attempt reports the exact kind sent to the worker, even with a private query', async () => {
+  const c = content({ pathname: '/ultra/courses/_101_1/assessment/_8_1/attempt/_31_1' });
+  c.location.search = '?session=private|account';
+  await c.start();
+  const sent = c.messages.find((message) => message.type === 'glaze:attempt-kind');
+  assert.equal(sent.kind, 'unknown');
+  const s = snap(c.diag, 'writer');
+  assert.equal(s.attempt, sent.kind);
+  clean(s, ['private', 'account', 'school.blackboard.com', '_31_1']);
+});

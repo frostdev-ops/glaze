@@ -928,12 +928,12 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     const page = location.origin + location.pathname + (location.search || '');
     const key = `${page}|${kind}`;
     if (told?.key !== key) {
-      const report = told = { key };
+      const report = told = { key, kind: kind || 'unknown' };
       // Send from the route just sampled, before yielding. Only this report's acknowledgement can wake a frame;
       // a refusal or a disconnected worker leaves the next observer pass free to try again.
       (async () => {
         try {
-          const r = await chrome.runtime.sendMessage({ type: 'glaze:attempt-kind', kind: kind || 'unknown', page });
+          const r = await chrome.runtime.sendMessage({ type: 'glaze:attempt-kind', kind: report.kind, page });
           if (told !== report) return;
           if (!r?.ok) { told = null; return; }
           for (const b of boxes.values()) b.port?.postMessage({ type: 'ai' });
@@ -977,7 +977,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
         full: !!b.full, room: !!b.room, paper: !!b.context?.paper, ask: !!b.askBinding });
       if (sample.length === 20) break;
     }
-    return { on: on(), site: X.site, adapter: !!A(), attempt: told ? told.key.slice(told.key.lastIndexOf('|') + 1) || 'none' : null,
+    return { on: on(), site: X.site, adapter: !!A(), attempt: told?.kind ?? null,
       tests: tests.size, orphans: orphans.size, gaveBack, boxes: sample };
   });
   return { pass, drop: dropAll, pinCurrent, current };
