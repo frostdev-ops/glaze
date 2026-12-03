@@ -70,6 +70,10 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
   const STOP = new Set(['auth', 'connect', 'account', 'setup', 'off', 'permission', 'scope', 'browser', 'unsupported', 'quota', 'folder']);
   // Why one document is passed over while the rest go on: its copy unreadable, too large, or refused by Drive.
   const SKIP = new Set(['bad', 'type', 'size', 'denied']);
+  // Structured diagnostics retain only codes from Drive and Sync. Adapters can attach arbitrary text to an error's why.
+  const REPORT_REASONS = new Set([...STOP, ...SKIP, 'cancel', 'state', 'picker', 'offline', 'network', 'missing', 'busy',
+    'export', 'sender', 'stale', 'large', 'pending', 'trashed', 'later']);
+  const reportReason = (why) => typeof why === 'string' && why.length <= 16 && REPORT_REASONS.has(why) ? why : 'other';
   class Fail extends Error { constructor(why) { super(why); this.why = why; } }
   const P = () => globalThis.GZ_WRITER_PAPERS || require('../writer/writer-papers.js');
 
@@ -1281,8 +1285,8 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
     const tracked = async (o) => {
       const at = now(), kind = o.full ? 'full' : o.push ? 'push' : o.poke ? 'poke' : 'run';
       seen.runs++; seen.running++;
-      try { const r = await runNow(o); seen.last = { at, ms: now() - at, kind, ok: !!r?.ok, ...(r?.why && { why: r.why }) }; return r; }
-      catch (e) { seen.last = { at, ms: now() - at, kind, ok: false, why: whyOf(e) }; throw e; }
+      try { const r = await runNow(o); seen.last = { at, ms: now() - at, kind, ok: !!r?.ok, ...(r?.why && { why: reportReason(r.why) }) }; return r; }
+      catch (e) { seen.last = { at, ms: now() - at, kind, ok: false, why: reportReason(whyOf(e)) }; throw e; }
       finally { seen.running--; }
     };
     const run = (o = {}) => held('run', () => tracked(o));
