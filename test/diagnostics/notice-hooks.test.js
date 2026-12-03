@@ -111,3 +111,18 @@ for (const [name, file, head, act, globals, want] of cases) {
     assert.deepEqual(run(file, head, act, globals), want);
   });
 }
+
+// globalThis.GZ_I18N?.notice?.(…) skips its arguments where i18n.js isn't loaded: what the student sees is never set inside them.
+test('no notice call sets anything in its arguments', () => {
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : e.name.endsWith('.js') ? [path.join(d, e.name)] : []));
+  const bad = [];
+  for (const f of walk(path.join(__dirname, '../../extension'))) {
+    const s = fs.readFileSync(f, 'utf8');
+    for (let i = s.indexOf('notice?.('); i >= 0; i = s.indexOf('notice?.(', i + 1)) {
+      let depth = 0, j = i + 'notice?.'.length;
+      for (; j < s.length; j++) { if ('([{'.includes(s[j])) depth++; else if (')]}'.includes(s[j]) && --depth === 0) break; }
+      if (/[\w\]] = [^=]|\+\+|\bsay\(|\btoast\(/.test(s.slice(i, j))) bad.push(`${path.relative(path.join(__dirname, '../..'), f)}: ${s.slice(i, i + 80)}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
