@@ -36,6 +36,8 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
     if (area.getKeys) keys = await area.getKeys();
     else if (!discover) indexed = await directory().catch(() => undefined);
     if (indexed) keys = [BG, 'diag:sent', ...indexed];
+    // Nothing indexed yet: diag:bg alone, never all of storage, unless a page's first write asks to discover.
+    else if (!keys && !discover) keys = [BG, 'diag:sent'];
     const all = keys ? await area.get(keys.filter(k => k.startsWith('diag:'))) : await area.get(null);
     return { got: Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith('diag:'))), indexed };
   };
@@ -45,7 +47,7 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
   const serial = (f) => (turn = turn.then(f, f));
   let resetAt;
   const session = () => globalThis.chrome?.storage?.session;
-  const cutoff = async () => resetAt ??= (await session()?.get('diagResetAt'))?.diagResetAt || 0;
+  const cutoff = async () => resetAt ??= (await session()?.get('diag:resetAt'))?.['diag:resetAt'] || 0;
   // add: the background's entries not stored yet, oldest first.
   const commit = (area, add = [], now = Date.now(), discover = false, page) => serial(async () => {
     const { got, indexed } = await snapshot(area, discover), mine = Object.keys(got);
@@ -98,7 +100,7 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
   });
   const reset = (area) => serial(async () => {
     const now = Date.now();
-    await session()?.set({ diagResetAt: now });
+    await session()?.set({ 'diag:resetAt': now });
     resetAt = now;
     const keys = Object.keys((await snapshot(area, true)).got), drop = keys.filter(ours);
     if (drop.length) await area.remove(drop);
@@ -138,7 +140,8 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
       if (area === 'local' && Object.keys(changes).some(k => k.startsWith('diag:') && !ours(k) && k !== 'diag:sent' &&
         changes[k].newValue !== undefined && changes[k].oldValue === undefined)) commit(C.storage.local, [], Date.now(), true).catch(() => {});
     });
-    prune();
+    // Worker wakes are frequent (Safari's every ~30 s of use): prune at a wake only where keys list cheaply.
+    if (C.storage.local.getKeys || globalThis.indexedDB) prune();
   };
   const saveBackground = async (area, queue) => {
     const batch = queue.splice(0);

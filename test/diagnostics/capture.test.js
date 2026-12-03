@@ -327,13 +327,18 @@ test('each Glaze page loads capture as its first script; the mod sandbox never d
   assert.ok(!read('pearson-math.html').includes('capture.js'));
 });
 
-test('legacy startup discovers pre-index records and prunes only diagnostics', async () => {
+test('without getKeys or an index, a start prunes diag:bg and never reads all of storage', async () => {
   const old = { entries: [{ t: 1, l: 'warn', c: 'background', m: 'old' }] };
-  const p = load({ href: null, store: true, local: { 'diag:bg': old, 'diag:p:legacy': old, unrelated: true } });
+  const p = load({ href: null, store: true, local: { 'diag:bg': old, unrelated: true } });
   delete p.ctx.chrome.storage.local.getKeys;
-  p.run('GZ_DIAG_STORE').watch(p.ctx.chrome);
+  const S = p.run('GZ_DIAG_STORE'), on = [];
+  S.watch({ ...p.ctx.chrome, runtime: { ...p.ctx.chrome.runtime, onStartup: { addListener: (f) => on.push(f) } } });
+  await p.settle();
+  assert.deepEqual(p.local, { 'diag:bg': old, unrelated: true }, 'no prune at a wake that cannot list keys cheaply');
+  for (const f of on) f();
   await p.settle();
   assert.deepEqual(p.local, { unrelated: true });
+  assert.ok(!p.reads.includes(null) && !p.reads.includes(undefined), JSON.stringify(p.reads));
 });
 
 test('console still prints its original arguments if diagnostic formatting fails or logs recursively', () => {

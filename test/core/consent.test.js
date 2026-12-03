@@ -221,7 +221,7 @@ test('review: Reset clears scoped records and planner cache while retaining note
   assert.deepEqual(await w.send({ type: 'glaze:sites', op: 'reset' }, editor), { ok: true });
   for (const key of [`dueWeek:${A}`, `seenCoursesAt ${A}`, 'todoCache', `ultraMe:${A}`, `ultraBooks:${A}/_1_1`, 'ultraMe:https://x.blackboard.com', 'ultraBooks:https://x.blackboard.com/_2_1',
     `ultraCopy:${A}/_1_1/grades`, 'ultraCopy:https://x.blackboard.com/_2_1/stream']) assert.equal(w.store.local[key], undefined, key);
-  assert.deepEqual(Object.keys(w.store.session), ['ultraCopyEpochs'], 'only the fence against stale snapshot saves remains');
+  assert.deepEqual(Object.keys(w.store.session).sort(), ['diag:resetAt', 'ultraCopyEpochs'], 'only the fences against stale snapshot saves and buffered diagnostics remain');
   assert.deepEqual(w.store.local.seenCourses, {});
   assert.deepEqual(w.store.local[`todo:${A}/_1_1`], task);
   assert.deepEqual(w.store.local[`notes:${A}/_1_1`], note);
