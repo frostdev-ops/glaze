@@ -371,6 +371,10 @@ const FIRST_PAINT_HINT = { ultra: 280, canvas: 339, moodle: 339 };
 // before that pass, the standby never said who was signed in nor started its page copies. content.js 69 bytes on every site,
 // content-ultra.js 49 more on Ultra. Measured against 14864cd2a.
 const FRAME_TABS = { ultra: 118, canvas: 69, moodle: 69 };
+// Glaze's own error log (diagnostic reports, a named raise under the owner's 2026-10-19 approval, 2026-12-03): diagnostics/capture.js
+// heads every site's first script, so Glaze's own errors and warnings from the first line on are kept for a report; it reads no
+// storage and keeps no timer until there is something to keep. 4,627 bytes on every site. Measured against 7c7587422.
+const DIAG_CAPTURE = 4627;
 // Each site's first script is the manifest's: Ultra's, Canvas's, and MoodleCloud's, which is what background/background.js registers
 // for other Moodle hosts: Canvas's without its part.
 const entry = (has) => m.content_scripts.find(has).js;
@@ -379,7 +383,7 @@ const FIRST_SCRIPT = { ultra: entry((c) => c.js.includes('content/content-ultra.
 for (const [site, files] of Object.entries(FIRST_SCRIPT)) {
   test(`the first content script on ${site} stays within its budget`, () => {
     const total = files.reduce((n, f) => n + size(f), 0);
-    const baseline = FIRST_SCRIPT_BASELINE[site] + THANKSGIVING + LOOK_PARTS.reduce((n, p) => n + p[site], 0) + CODE_MODS[site] + NAV_LAYOUT_REFRESH + MEDIA_BG[site] + NAVBAR[site] + CANVAS_TABS[site] + HIDE_MODULES[site] + LOAD_AUDIT[site] + DASH_AUDIT[site] + AUDIT_REVIEW[site] + SIDEBAR[site] + SIDEBAR_ACCOUNT[site] + SIDEBAR_UI[site] + SIDEBAR_ULTRA[site] + SIDEBAR_FRAMES[site] + SIDEBAR_SETTINGS[site] + FRESH_DEFAULTS + CONTRAST_ROLES[site] + ULTRA_OFF[site] + EN_US_YEARS + LOOK_OFFER + LMS_CONSENT[site] + LMS_REQUESTS[site] + DOC_PAGES + NAV_KEYS + NAV_FRAME_HIDE[site] + EN_PLURALS + SCENE_RECOVERY + CTAB_ONE_BG + FROSTDEV_LOOK, budget = Math.round(baseline * 1.02) + (site === 'ultra' ? ULTRA_EARLY_ME : 0) + UI_SWAP + VT_GUARD[site] + TOOLBAR_ICON + LOCAL_DEV + STREAM_FIX[site] + NAV_GATE[site] + LOAD_RECOVERY + TABS_AUTO[site] + POINTER_SWITCH + POPUP_CORE + RUBRIC_SETTINGS + SYLLABUS_DOCS + WRITER + WRITER_CANVAS + WRITER_SETTINGS + CTAB_PALETTE[site] + LOOK_CATALOG + COURSE_LOOKS_SYNC + BB_PREVIEWS + CANVAS_OPEN + AREA_PATHS[site] + ULTRA_PASSES[site] + CTAB_STANDBY + NAV_FIRST_PAINT[site] + INSTANT_COPIES[site] + ULTRA_STALENESS[site] + NO_SHIFT[site] + FEEDBACK + GATE_BATCH[site] + COLD_LOAD[site] + LANDING_WAIT[site] + RIME_ARRIVE[site] + DRAFT_BEHIND[site] + STREAM_COURSE[site] + PAGES_FIXES[site] + FIRST_WAVE[site] + ROUTE_SCAN[site] + FIRST_PAINT_HINT[site] + FRAME_TABS[site];
+    const baseline = FIRST_SCRIPT_BASELINE[site] + THANKSGIVING + LOOK_PARTS.reduce((n, p) => n + p[site], 0) + CODE_MODS[site] + NAV_LAYOUT_REFRESH + MEDIA_BG[site] + NAVBAR[site] + CANVAS_TABS[site] + HIDE_MODULES[site] + LOAD_AUDIT[site] + DASH_AUDIT[site] + AUDIT_REVIEW[site] + SIDEBAR[site] + SIDEBAR_ACCOUNT[site] + SIDEBAR_UI[site] + SIDEBAR_ULTRA[site] + SIDEBAR_FRAMES[site] + SIDEBAR_SETTINGS[site] + FRESH_DEFAULTS + CONTRAST_ROLES[site] + ULTRA_OFF[site] + EN_US_YEARS + LOOK_OFFER + LMS_CONSENT[site] + LMS_REQUESTS[site] + DOC_PAGES + NAV_KEYS + NAV_FRAME_HIDE[site] + EN_PLURALS + SCENE_RECOVERY + CTAB_ONE_BG + FROSTDEV_LOOK, budget = Math.round(baseline * 1.02) + (site === 'ultra' ? ULTRA_EARLY_ME : 0) + UI_SWAP + VT_GUARD[site] + TOOLBAR_ICON + LOCAL_DEV + STREAM_FIX[site] + NAV_GATE[site] + LOAD_RECOVERY + TABS_AUTO[site] + POINTER_SWITCH + POPUP_CORE + RUBRIC_SETTINGS + SYLLABUS_DOCS + WRITER + WRITER_CANVAS + WRITER_SETTINGS + CTAB_PALETTE[site] + LOOK_CATALOG + COURSE_LOOKS_SYNC + BB_PREVIEWS + CANVAS_OPEN + AREA_PATHS[site] + ULTRA_PASSES[site] + CTAB_STANDBY + NAV_FIRST_PAINT[site] + INSTANT_COPIES[site] + ULTRA_STALENESS[site] + NO_SHIFT[site] + FEEDBACK + GATE_BATCH[site] + COLD_LOAD[site] + LANDING_WAIT[site] + RIME_ARRIVE[site] + DRAFT_BEHIND[site] + STREAM_COURSE[site] + PAGES_FIXES[site] + FIRST_WAVE[site] + ROUTE_SCAN[site] + FIRST_PAINT_HINT[site] + FRAME_TABS[site] + DIAG_CAPTURE;
     assert.ok(total <= budget, `${site}: ${total} bytes in ${files.length} files: over the budget of ${budget} (${baseline} + 2%). Load new code on demand instead, or put what only one site does in its part.`);
   });
 }
@@ -389,6 +393,7 @@ test('each site loads the shared core and its own part, and no other site\'s', (
   assert.equal(core.at(-1), 'content/content.js');
   assert.ok(!core.some((f) => /^content-/.test(f)), 'Moodle has no part');
   assert.deepEqual(FIRST_SCRIPT.ultra, [...core.slice(0, -1), 'navigation/nav.js', 'content/content-ultra.js', 'content/content.js']);
+  assert.equal(core[0], 'diagnostics/capture.js');
   assert.deepEqual(FIRST_SCRIPT.canvas, [...core.slice(0, -1), 'content/content-canvas.js', 'content/content.js']);
 });
 

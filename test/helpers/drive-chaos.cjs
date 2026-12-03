@@ -71,8 +71,8 @@ const script = (file, tiny = false) => {
   return s;
 };
 const BG_SOURCE = fs.readFileSync(path.join(BG, 'background.js'), 'utf8');
-// background.js's own first importScripts: every library the worker has before anything loads on demand.
-const FIRST = [...BG_SOURCE.slice(0, BG_SOURCE.indexOf(');')).matchAll(/'([^']+\.js)'/g)].map((m) => m[1]);
+// background.js's own first importScripts (after Glaze's error log's): every library the worker has before anything loads on demand.
+const FIRST = [...BG_SOURCE.slice(0, BG_SOURCE.indexOf(');', BG_SOURCE.indexOf("'../courses/download.js'"))).matchAll(/'([^']+\.js)'/g)].map((m) => m[1]);
 // What brokerIn('backup') loads (background.js BROKER_FILES.backup).
 const BACKUP_FILES = (() => { const m = /BROKER_FILES\.backup = \[([^\]]+)\]/.exec(BG_SOURCE); return m ? [...m[1].matchAll(/'([^']+\.js)'/g)].map((x) => x[1]) : []; })();
 // Shared worker helpers used by the Drive section. Keep the real singleton and lazy core import on each device boot.

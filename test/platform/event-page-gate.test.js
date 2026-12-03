@@ -9,10 +9,10 @@ const { eventPage, settle, read, source } = require('../fixtures/event-page.js')
 
 // ---- stage 1: the catalogues ----------------------------------------------------------------------------------------
 
-test('the event page lists no catalogue; core/i18n.js and the routes come before the shim', () => {
+test('the event page lists no catalogue; Glaze\'s error log, core/i18n.js and the routes come before the shim', () => {
   const list = E.scripts(source);
   assert.deepEqual(list.filter((f) => f.startsWith('i18n/')), []);
-  assert.deepEqual(list.slice(0, 3), ['background/lazy-routes.js', 'core/i18n.js', 'background/event-page.js']);
+  assert.deepEqual(list.slice(0, 4), ['diagnostics/capture.js', 'background/lazy-routes.js', 'core/i18n.js', 'background/event-page.js']);
   assert.equal(list.at(-1), 'background/background.js');
   assert.equal(new Set(list).size, list.length, 'each script once');
 });

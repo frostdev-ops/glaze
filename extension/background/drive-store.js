@@ -83,7 +83,8 @@ var GZ_DRIVE_STORE = globalThis.GZ_DRIVE_STORE || (() => {
     { cat: 'noteFiles', area: 'notes', test: (k) => NREC.exec(k)?.[3] !== undefined, order: 2, immutable: true },
     { cat: 'notes', area: 'notes', test: (k) => NREC.exec(k)?.[4] !== undefined, order: 3 },
   ];
-  const defOf = (area, key) => (typeof key === 'string' && key.length <= 3000 ? CATS.find((c) => c.area === area && c.test(key)) || null : null);
+  // Glaze's own error log (diagnostics/) is this device's: never a record.
+  const defOf = (area, key) => (typeof key === 'string' && key.length <= 3000 && !key.startsWith('diag:') ? CATS.find((c) => c.area === area && c.test(key)) || null : null);
   const catOf = (area, key) => defOf(area, key)?.cat || null;
   const ORDER = Object.fromEntries(CATS.map((c) => [c.cat, c.order || 0]));
   const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, x[k]])) : x));

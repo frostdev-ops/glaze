@@ -246,8 +246,10 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
       const P = lib('GZ_XPARTS'), parts = P.bundle(raw.parts);
       if (!parts || !P.same(parts, raw.parts)) throw fail('bad');
     }
-    return raw;
+    return undiag(raw);
   };
+  // Glaze's own error log (diagnostics/) stays on its device: never backed up nor restored.
+  const undiag = (o) => (obj(o) && Object.keys(o).some((k) => k.startsWith('diag:')) ? Object.fromEntries(Object.entries(o).filter(([k]) => !k.startsWith('diag:'))) : o);
 
   // ---- reading a file: → { kind: 'backup' | 'settings' | 'notes', cats, zip? } or throws, with why: 'big', 'json' (not
   // JSON), 'none' (no Glaze data), 'newer' (a later format), 'bad' (damaged or not Glaze's).
@@ -401,7 +403,7 @@ var GZ_BACKUP = globalThis.GZ_BACKUP || (() => {
     const memories = memoriesOf(Object.fromEntries(Object.entries(local).filter(([key]) => key.startsWith('rimeMemory:'))));
     // Earlier readers ignore filePapers. Mark those backups as a newer format so they ask for an update instead of
     // reporting a successful restore with the student's PDFs and decks silently left out. Plain backups stay compatible.
-    const m = { format: FORMAT, version: Object.keys(memories).length ? VERSION : filed.length ? 2 : 1, made: date.toISOString(), glaze: version, settings, tasks,
+    const m = { format: FORMAT, version: Object.keys(memories).length ? VERSION : filed.length ? 2 : 1, made: date.toISOString(), glaze: version, settings: undiag(settings), tasks,
       dashNotes: pick(STORES.dashNotes), classes: pick(STORES.classes), gpa: pick(STORES.gpa),
       ...(obj(local.widgetLayout) && { widgets: local.widgetLayout }), notes: dirs, ...(plain.length && { papers: plain.map(({ key, file }) => ({ key, file })) }),
       ...(filed.length && { filePapers: filed.map(({ key, file }) => ({ key, file })) }), ...(blobs.length && { blobs }),

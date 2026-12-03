@@ -40,9 +40,11 @@
   },
   "background": {
     "scripts": [
+      "diagnostics/capture.js",
       "background/lazy-routes.js",
       "core/i18n.js",
       "background/event-page.js",
+      "diagnostics/store.js",
       "courses/download.js",
       "courses/seen.js",
       "core/color.js",
@@ -101,6 +103,7 @@
         "https://*/ultra/*"
       ],
       "js": [
+        "diagnostics/capture.js",
         "core/color.js",
         "core/i18n.js",
         "core/page.js",
@@ -123,6 +126,7 @@
         "https://*.instructure.com/*"
       ],
       "js": [
+        "diagnostics/capture.js",
         "core/color.js",
         "core/i18n.js",
         "core/page.js",
@@ -144,6 +148,7 @@
         "https://*.moodlecloud.com/*"
       ],
       "js": [
+        "diagnostics/capture.js",
         "core/color.js",
         "core/i18n.js",
         "core/page.js",

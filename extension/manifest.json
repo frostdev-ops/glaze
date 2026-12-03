@@ -82,6 +82,7 @@
         "https://*.blackboard.com/ultra/*"
       ],
       "js": [
+        "diagnostics/capture.js",
         "core/color.js",
         "core/i18n.js",
         "core/page.js",
@@ -101,6 +102,7 @@
         "https://*.instructure.com/*"
       ],
       "js": [
+        "diagnostics/capture.js",
         "core/color.js",
         "core/i18n.js",
         "core/page.js",
@@ -122,6 +124,7 @@
         "https://*.moodlecloud.com/*"
       ],
       "js": [
+        "diagnostics/capture.js",
         "core/color.js",
         "core/i18n.js",
         "core/page.js",

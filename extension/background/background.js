@@ -1,3 +1,5 @@
+importScripts('../diagnostics/capture.js');
+importScripts('../diagnostics/store.js');
 importScripts('../courses/download.js', '../courses/seen.js', '../core/color.js', '../looks/fonts.js', '../looks/surfaces.js', '../content/defaults.js', '../looks/lookset.js', '../looks/history.js', '../courses/cards.js', '../navigation/nav.js', '../navigation/nav-items.js', '../navigation/navlayout.js', '../navigation/navbar.js', '../looks/motionx.js', '../looks/parts.js', '../navigation/nav-store.js', '../planner/todo.js', '../pet/petbrain.js', '../pet/pet.js', '../pet/petsprites.js', '../planner/remind.js', '../core/widgets.js', '../navigation/sidebar.js', '../looks/lookparts.js', '../sharing/share.js', '../looks/lookx.js', '../looks/looks.js', '../planner/gradescope.js', '../core/doctext.js', '../courses/folders.js', '../planner/notes.js', '../planner/calexport.js', '../planner/gcal.js', '../planner/gcal-auth.js', '../core/site.js', '../navigation/coursetabs.js');
 
 importScripts('../pearson/notation.js','../pearson/native.js','../background/pearson.js');
@@ -2030,6 +2032,7 @@ chrome.runtime.onInstalled.addListener((d) => {
   catalogue();
 });
 chrome.runtime.onStartup.addListener(() => { (brokerTurn ||= GZ_CARDS.queue())(() => keepWidgets(false, true)).catch(() => {}); serial(ensure); moveChannelKeys().catch(() => {}); sweepMedia(); pointerToLook(); catalogue(); });
+GZ_DIAG_STORE.watch(chrome);
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'sync' && Object.keys(changes).some((k) => k.startsWith('starterOff:')))
     (brokerTurn ||= GZ_CARDS.queue())(() => resumeDefaults(true)).catch(() => {});
@@ -2251,6 +2254,7 @@ const forget = async (origin) => {
   return true;
 };
 const forgetAll = async () => {
+  await GZ_DIAG_STORE.reset(chrome.storage.local);
   await mcpClearReads();
   if (!(await (brokerTurn ||= GZ_CARDS.queue())(() => rimeMemory().purgeCourses())).ok) return false;
   const used = await ultraUsed();

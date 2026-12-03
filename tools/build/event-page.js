@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The background as an event page, for Safari and Firefox (tools/build/package-firefox.sh): the routes, core/i18n.js and
+// The background as an event page, for Safari and Firefox (tools/build/package-firefox.sh): diagnostics/capture.js, the routes, core/i18n.js and
 // background/event-page.js (GZ_LAZY and a strict importScripts), then every script background/background.js imports by name,
 // in order and once, except a deferred group's (background/lazy-routes.js), then the worker itself. Safari's service worker
 // can't start again late in a long session: restarted in a web process without its page, its importScripts go to the network
@@ -12,7 +12,7 @@ const path = require('path');
 const ROUTES = require('../../extension/background/lazy-routes.js');
 
 const SHIM = 'background/event-page.js', WORKER = 'background/background.js';
-const HEAD = ['background/lazy-routes.js', 'core/i18n.js', SHIM];
+const HEAD = ['diagnostics/capture.js', 'background/lazy-routes.js', 'core/i18n.js', SHIM];
 // Stages 3 and 4 (AI, agents, documents, Drive, sharing, planner, mods, media) leave the list too: the shim's gate holds
 // each event a wake brings until the groups its route names have loaded. Off, the page loads them all and only stages 1–2
 // wait for a hook.
