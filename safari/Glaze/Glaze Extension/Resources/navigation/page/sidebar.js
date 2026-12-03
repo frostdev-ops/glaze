@@ -1577,7 +1577,7 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
   const diagnosticWidget = (id) => id === 'ask' || globalThis.GZ_WIDGETS?.TILES.includes(id) ? id : 'custom';
   globalThis.GZ_DIAG?.state('sidebar', () => ({ on, enabled: enabled(), active, failed, ...(failed && { why: failedWhy }), asleep, mode, drawer, forced, family,
     course: !!course, account: !key ? 'none' : S?.parse(key)?.uid && S.parse(key).uid === confirmedAccount ? 'confirmed' : 'unconfirmed', host: host ? (host.own ? 'glaze' : 'native') : null,
-    drawn: drawnCount, flying, lost, absorbed: absorbed.length, record: rec ? { mig: !!rec.mig, open: rec.open !== false, width: Number.isFinite(rec.width) ? rec.width : null,
+    drawn: drawnCount, flying, lost: !!lost, absorbed: absorbed.length, record: rec ? { mig: !!rec.mig, open: rec.open !== false, width: Number.isFinite(rec.width) ? rec.width : null,
       dock: (Array.isArray(rec.dock) ? rec.dock : []).slice(0, 40).map((x) => ({ id: diagnosticWidget(x?.id), ...(x?.gone && { gone: true }), ...(x?.fold && { fold: true }) })) } : null }));
   return { enabled, scope, sync, ready, cover, asleep: () => asleep, active: () => active, failed: () => failed, rec: () => rec, op, host: hostOf, context, on: on_, say, status, drawn, menu, add: () => { if (mode === 'none' || (mode === 'drawer' && !drawer)) { forced = mode === 'none'; openDrawer(document.activeElement); } openAdd(true); } };
 })();

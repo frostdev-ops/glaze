@@ -1140,3 +1140,20 @@ test('sidebar diagnostics keep built-in dock kinds and group custom widget IDs',
   assert.deepEqual(snapshot.record.dock, [{ id: 'ask' }, { id: 'custom', fold: true }, { id: 'custom', gone: true }]);
   assert.deepEqual(p.side.rec().dock, dock);
 });
+
+test('overlapping sidebar saves report a loss without the document generation ID', async () => {
+  const p = page({ stored: record() });
+  await p.pass();
+  const pending = [];
+  p.c.chrome.runtime.sendMessage = (_, reply) => pending.push(reply);
+  const first = p.side.op([{ op: 'open', v: false }]);
+  const second = p.side.op([{ op: 'open', v: true }]);
+  pending[0]({ ok: false });
+  assert.equal(await first, false);
+  const snapshot = p.diag.states.sidebar();
+  pending[1]({ ok: true });
+  assert.equal(await second, true);
+  assert.equal(snapshot.flying, 1);
+  assert.equal(snapshot.lost, true);
+  assert.equal(p.diag.states.sidebar().lost, false);
+});
