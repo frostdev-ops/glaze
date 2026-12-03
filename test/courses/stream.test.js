@@ -136,3 +136,33 @@ test('an ordinary colon in an unavailable Activity title does not borrow another
     assert.equal(S.find(ITEMS, { links, title: `${prefix}: Practice essay` }), ITEMS[0], 'recognized deadline labels still work');
   }
 });
+
+test('Stream save failures are reported only while their settings are still displayed', () => {
+  const vm = require('node:vm'), fs = require('node:fs'), { El } = require('../stand-in-dom.js');
+  const doc = { addEventListener() {}, removeEventListener() {}, getElementById: () => null, querySelectorAll: () => [] };
+  doc.createElement = (tag) => new El(tag, doc);
+  doc.documentElement = doc.createElement('html');
+  const panel = doc.createElement('div');
+  doc.querySelector = () => panel;
+  const notices = [], runtime = {}, location = { pathname: '/ultra/stream', protocol: 'https:' };
+  let respond;
+  const g = { document: doc, GZ_STREAM: S, GZ_DEFAULTS: D.GZ_DEFAULTS, GZ_SANITIZE: D.GZ_SANITIZE, location,
+    GZ_CTX: { on: () => true, settings: () => D.GZ_DEFAULTS, locale: () => 'en', t: (s) => s },
+    GZ_I18N: { notice: (s) => notices.push(s) }, chrome: { runtime, storage: { sync: { get: (_, cb) => { respond = cb; } } } },
+    MutationObserver: class { disconnect() {} }, clearTimeout };
+  const stream = vm.runInNewContext(fs.readFileSync(require.resolve('../../extension/courses/page/stream.js'), 'utf8'), g);
+  stream.sync(true);
+  const root = panel.children[0].shadowForTest;
+  const change = () => root.querySelector('input').dispatchEvent({ type: 'change', stopPropagation() {} });
+  change();
+  runtime.lastError = { message: 'failed' };
+  respond({});
+  assert.equal(root.querySelector('output').textContent, 'Could not save. Try again.');
+  assert.deepEqual(notices, ['Could not save. Try again.']);
+  delete runtime.lastError;
+  change();
+  location.pathname = '/ultra/courses';
+  respond({});
+  assert.equal(panel.children.length, 0);
+  assert.deepEqual(notices, ['Could not save. Try again.']);
+});
