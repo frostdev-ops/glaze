@@ -191,6 +191,14 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
 
   // ---- limits shared by every port ------------------------------------------------------------------------------------
   const inflight = new Map(); // `${who}|${feature}` (a supersede task: `…|${task}`) → AbortController
+  const runs = new Map(); // Current slots by shipped feature, bounded independently of tabs and untrusted messages.
+  const endRun = (control) => {
+    if (!control || inflight.get(control.key) !== control) return;
+    inflight.delete(control.key);
+    if (!runs.has(control.feature)) return;
+    const left = runs.get(control.feature) - 1;
+    if (left) runs.set(control.feature, left); else runs.delete(control.feature);
+  };
   const admitted = new Map(); // controller → the connection admitted for a run or confirmation
   // A connection changed or removed: its runs end ('changed'), its kept catalog goes, and so do the providers' warm sessions.
   const revoke = (id, env) => {
@@ -288,7 +296,7 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
     const handle = async (m, def) => {
       if (!isObj(m) || !Number.isSafeInteger(m.id) || m.id < 0) return post({ id: null, type: 'error', error: 'request' });
       // A cancelled run gives up its place at once: a run sent right after the cancel is not refused busy.
-      if (m.op === 'cancel') { const c = mine.get(m.id); c?.abort(new DOMException('Cancelled', 'AbortError')); if (c && inflight.get(c.key) === c) inflight.delete(c.key); forget(m.id); return; }
+      if (m.op === 'cancel') { const c = mine.get(m.id); c?.abort(new DOMException('Cancelled', 'AbortError')); endRun(c); forget(m.id); return; }
       if (m.op === 'status') return post({ id: m.id, type: 'status', ...await status(m, env) });
       if (m.op === 'run') return run(m, def);
       if (m.op === 'confirm') return confirm(m);
@@ -368,7 +376,9 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
       const key = rate?.supersede ? `${env.who}|${m.feature}|${m.task}` : `${env.who}|${m.feature}`;
       if (inflight.has(key) && !rate?.supersede) return fail(R().error('busy'));
       inflight.get(key)?.abort(new DOMException('Superseded', 'AbortError'));
-      const control = Object.assign(new AbortController(), { key });
+      const feature = A().FEATURES.includes(m.feature) ? m.feature : undefined;
+      if (feature && !inflight.has(key)) runs.set(feature, (runs.get(feature) || 0) + 1);
+      const control = Object.assign(new AbortController(), { key, feature });
       forget();
       inflight.set(key, control); mine.set(m.id, control);
       const now = env.now || Date.now, row = { id: F().reference(), task: m.task, feature: m.feature, startedAt: now(), state: 'running' }, first = row.id;
@@ -431,7 +441,7 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
         if (!row.provider) row.provider = await named(env, m.feature);
       } finally {
         stopKeepAlive?.();
-        if (inflight.get(key) === control) inflight.delete(key);
+        endRun(control);
         mine.delete(m.id); admitted.delete(control);
         row.ms = now() - row.startedAt;
         if (row.provider && env.local) await (rate?.supersede ? tally(env, `${env.who}|${m.feature}|${m.task}`, row, row.id !== first) : F().record(env.local, CALLS, row));
@@ -474,13 +484,12 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
   const said = new Map();
   const status = async (m, env) => {
     const r = await statusNow(m, env);
-    if (typeof m.feature === 'string' && FEATURE.test(m.feature) && (said.has(m.feature) || said.size < 40)) said.set(m.feature, { at: Date.now(), on: !!r.on, allowed: !!r.allowed, ...(r.ready !== undefined && { ready: !!r.ready }), ...(r.why && { why: r.why }), ...(r.reason && { reason: String(r.reason).slice(0, 40) }), ...(r.provider && { provider: r.provider }) });
+    if (A().FEATURES.includes(m.feature)) said.set(m.feature, { at: Date.now(), on: !!r.on, allowed: !!r.allowed, ...(r.ready !== undefined && { ready: !!r.ready }), ...(r.why && { why: r.why }), ...(r.reason && { reason: String(r.reason).slice(0, 40) }), ...(r.provider && { provider: r.provider }) });
     return r;
   };
   globalThis.GZ_DIAG?.state('ai', () => {
-    const now = Date.now(), runs = {};
-    for (const k of inflight.keys()) { const f = k.split('|')[1]; runs[f] = (runs[f] || 0) + 1; }
-    return { ports, runs, admitted: admitted.size, lastMinute: (starts.get('') || []).filter((t) => now - t < 60000).length, status: Object.fromEntries(said) };
+    const now = Date.now();
+    return { ports, runs: Object.fromEntries(runs), admitted: admitted.size, lastMinute: (starts.get('') || []).filter((t) => now - t < 60000).length, status: Object.fromEntries(said) };
   });
   const statusNow = async (m, env) => {
     if (typeof m.feature !== 'string' || !FEATURE.test(m.feature)) return { on: false, allowed: false, why: 'request' };
@@ -625,6 +634,6 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
     return { ok: false, error: 'op' };
   }));
 
-  return { LIMIT, CONNECTIONS, CALLS, vault, connect, status, config, _reset: () => { inflight.clear(); starts.clear(); tallies.clear(); } };
+  return { LIMIT, CONNECTIONS, CALLS, vault, connect, status, config, _reset: () => { inflight.clear(); runs.clear(); starts.clear(); tallies.clear(); } };
 })();
 if (typeof module !== 'undefined') module.exports = GZ_AI_BROKER; else GZ_AI_BROKER;
