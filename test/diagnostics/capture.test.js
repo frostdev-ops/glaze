@@ -530,3 +530,13 @@ test('reset fences buffered entries from open pages and a restarted worker', asy
   assert.deepEqual(local[pageKeys(local)[0]].entries.map(e => e.m), ['after reset']);
   assert.deepEqual(local['diag:sent'], [{ ref: 'keep' }]);
 });
+
+test('an oversized page keeps its newest entries within the UTF-8 budget', async () => {
+  const p = load();
+  for (let i = 0; i < 100; i++) p.D.log('warn', '界'.repeat(1970) + i);
+  assert.equal(await p.D.flush(), true);
+  const rec = p.local[pageKeys(p.local)[0]];
+  assert.ok(rec?.entries.length > 0 && rec.entries.length < 100);
+  assert.match(rec.entries.at(-1).m, /99$/);
+  assert.ok(Buffer.byteLength(JSON.stringify(p.local)) <= 512 * 1024);
+});

@@ -36,18 +36,35 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
     bg.splice(0, bg.length - MAX);
     const records = { ...got };
     if (page) records[page.key] = page.record;
-    const pages = Object.keys(records).filter((k) => k.startsWith(PAGE)).map((k) => ({ k, rec: { ...records[k], entries: fresh(records[k]?.entries) } }))
-      .filter((p) => p.rec.entries.length).sort((a, b) => newest(b.rec) - newest(a.rec)).slice(0, PAGES);
-    const size = new Map(mine.filter((k) => !ours(k)).map((k) => [k, bytes(k, got[k])]));
-    for (const p of pages) size.set(p.k, bytes(p.k, p.rec));
-    const total = () => [...size.values()].reduce((n, b) => n + b, 0) + (bg.length ? bytes(BG, { v: 1, entries: bg }) : 0);
-    while (total() > BYTES && pages.length) size.delete(pages.pop().k);
-    while (total() > BYTES && bg.length) bg.shift();
-    const set = {}, drop = [];
-    const keep = (k, v) => { if (JSON.stringify(v) !== JSON.stringify(got[k])) set[k] = v; };
-    if (bg.length) keep(BG, { v: 1, entries: bg }); else if (BG in got) drop.push(BG);
-    for (const p of pages) keep(p.k, p.rec);
-    for (const k of mine) if (k.startsWith(PAGE) && !pages.some((p) => p.k === k)) drop.push(k);
+    const recentFirst = (a, b) => newest(b.rec) - newest(a.rec) || Number(b.k === page?.key) - Number(a.k === page?.key);
+    const pages = Object.keys(records).filter(k => k.startsWith(PAGE)).map(k => ({
+      k, rec: { ...records[k], entries: fresh(records[k]?.entries).slice(-100) }
+    })).filter(p => p.rec.entries.length).sort(recentFirst).slice(0, PAGES);
+    if (bg.length) pages.push({ k: BG, rec: { v: 1, entries: bg } });
+
+    let room = BYTES;
+    for (const k of mine) if (!ours(k)) room -= bytes(k, got[k]);
+    const set = {}, kept = new Set();
+    for (const { k, rec } of pages.sort(recentFirst)) {
+      const entries = rec.entries;
+      let size = bytes(k, rec);
+      if (size > room) {
+        // Find the longest suffix that fits, including the record's metadata and JSON delimiters.
+        let lo = 1, hi = entries.length;
+        while (lo < hi) {
+          const mid = Math.floor((lo + hi) / 2);
+          if (bytes(k, { ...rec, entries: entries.slice(mid) }) > room) lo = mid + 1;
+          else hi = mid;
+        }
+        rec.entries = entries.slice(lo);
+        if (!rec.entries.length) continue;
+        size = bytes(k, rec);
+      }
+      room -= size;
+      kept.add(k);
+      if (JSON.stringify(rec) !== JSON.stringify(got[k])) set[k] = rec;
+    }
+    const drop = mine.filter(k => ours(k) && !kept.has(k));
     if (drop.length) await area.remove(drop);
     if (Object.keys(set).length) await area.set(set);
   });
