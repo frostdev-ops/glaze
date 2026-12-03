@@ -38,7 +38,8 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
       if (key !== null && SECRET_KEY.test(key) && v && (typeof v === 'string' || typeof v === 'object')) return '[secret]';
       if (typeof v === 'string') return scrub(v, { secrets, texts });
       if (typeof v === 'number' || typeof v === 'boolean' || v === null) return v;
-      if (depth > 40) return null;
+      // A layout nests both a node and its children array at each of its 40 levels.
+      if (depth > 90) return null;
       if (Array.isArray(v)) return v.map((x) => walk(x, null, depth + 1));
       if (isObj(v)) {
         const out = {};

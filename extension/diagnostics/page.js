@@ -35,19 +35,24 @@ var GZ_DIAG_PAGE = globalThis.GZ_DIAG_PAGE || (() => {
   };
   // The structure, no text: [tag, id, classes, role, children].
   const outline = (root) => {
-    let n = 0;
+    let n = 0, cut = false;
     const walk = (el, depth) => {
-      if (++n > MAX_NODES || SKIP.has(el.tagName)) return null;
+      if (SKIP.has(el.tagName)) return null;
+      n++;
       const kids = [];
-      if (depth < MAX_DEPTH && el.tagName !== 'svg' && el.tagName !== 'SVG') {
-        for (const c of el.children) { const k = walk(c, depth + 1); if (k) kids.push(k); }
+      if (el.tagName.toLowerCase() !== 'svg') {
+        for (const c of el.children) {
+          if (depth === MAX_DEPTH || n >= MAX_NODES) { cut = true; break; }
+          const k = walk(c, depth + 1);
+          if (k) kids.push(k);
+        }
       }
       const tag = el.tagName.toLowerCase(), role = el.getAttribute('role');
       const classes = [...(el.classList || [])].slice(0, MAX_CLASSES).map((c) => CLASSES.has(c) ? c : part(c)).filter(Boolean);
       return [TAGS.has(tag) ? tag : 'element', part(el.id || ''), classes.join(' '), ROLES.has(role) ? role : '', kids];
     };
     const tree = walk(root, 0);
-    return { tree, nodes: Math.min(n, MAX_NODES), cut: n > MAX_NODES };
+    return { tree, nodes: n, cut };
   };
   const read = (withOutline) => {
     const top = window.top === window;

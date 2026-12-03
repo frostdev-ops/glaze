@@ -46,3 +46,11 @@ test('page metadata keeps student identifiers out of the outline, marks and exte
   const doc = { documentElement: root, querySelectorAll: () => all(root) };
   assert.doesNotMatch(JSON.stringify([P.outline(root), P.glaze(doc)]), /personal/i);
 });
+
+
+test('outline cut reports depth truncation and counts only exported nodes', () => {
+  let body = node('DIV');
+  for (let i = 0; i < 50; i++) body = node('DIV', { kids: [body] });
+  assert.equal(P.outline(body).cut, true);
+  assert.equal(P.outline(node('BODY', { kids: [node('SCRIPT'), node('P')] })).nodes, 2);
+});
