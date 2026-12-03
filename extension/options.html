@@ -139,6 +139,23 @@
   #gcal-bye { color: var(--gz-ink); background: var(--gz-surface-grain, none), var(--gz-surface-fill, var(--gz-surface)); border: 1px solid var(--gz-border-strong, var(--gz-line-strong)); border-radius: calc(var(--gz-radius, 12px) * 7 / 6); padding: 1.1rem 1.25rem; max-width: 30rem; }
   #gcal-bye::backdrop { background: rgb(0 0 0 / 0.45); }
   #gcal-bye form { display: grid; gap: 0.9rem; }
+  #report textarea { min-height: 6rem; resize: vertical; }
+  #report-ref-row span { align-self: center; }
+  #report-dialog { color: var(--gz-ink); background: var(--gz-surface-grain, none), var(--gz-surface-fill, var(--gz-surface)); border: 1px solid var(--gz-border-strong, var(--gz-line-strong)); border-radius: calc(var(--gz-radius, 12px) * 7 / 6); padding: 1.1rem 1.25rem; width: min(52rem, calc(100vw - 2rem)); max-height: calc(100vh - 2rem); box-sizing: border-box; }
+  #report-dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+  #report-dialog form { display: grid; gap: 0.9rem; max-height: calc(100vh - 4.5rem); grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  #report-dialog h3 { margin: 0; }
+  #report-dialog .row { justify-content: flex-end; }
+  #report-body { overflow: auto; display: grid; gap: 0.4rem; align-content: start; }
+  #report-body details { border: 1px solid var(--gz-border-line, var(--gz-line)); border-radius: var(--gz-radius, 12px); padding: 0.4rem 0.75rem; }
+  #report-body summary { cursor: pointer; font-weight: 600; }
+  #report-body .rp-said { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+  #report-body dl { display: grid; grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr); gap: 0.15rem 0.9rem; margin: 0.4rem 0; font-size: calc(13px * var(--gz-scale, 1)); }
+  #report-body dt { color: var(--gz-ink-muted); overflow-wrap: anywhere; }
+  #report-body dd { margin: 0; overflow-wrap: anywhere; }
+  #report-body dd > dl { margin: 0; }
+  #report-body pre { margin: 0.4rem 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 24rem; overflow: auto; }
+  #report h4 { margin: 0.4rem 0 0; color: var(--gz-ink-muted); font-size: calc(13px * var(--gz-scale, 1)); font-weight: 600; }
   #restore-pick { color: var(--gz-ink); background: var(--gz-surface-grain, none), var(--gz-surface-fill, var(--gz-surface)); border: 1px solid var(--gz-border-strong, var(--gz-line-strong)); border-radius: calc(var(--gz-radius, 12px) * 7 / 6); padding: 1.1rem 1.25rem; width: min(34rem, calc(100vw - 2rem)); box-sizing: border-box; }
   #restore-pick::backdrop { background: rgb(0 0 0 / 0.45); }
   #restore-pick form { display: grid; gap: 0.9rem; }
@@ -1851,11 +1868,20 @@
       <button type="button" id="news-close">Dismiss</button>
       <ul id="news-list"></ul>
     </aside>
-<div class="group">
-          <h3>Report a problem</h3>
-          <p class="desc" id="report-note">Opens a GitHub issue with your Glaze version, browser, system and language, which GitHub receives; nothing is posted until you submit it.</p>
-          <div class="row"><a class="button" id="report-link" href="https://github.com/frostdev-ops/glaze/issues/new" target="_blank" rel="noopener" aria-describedby="report-note">Report a problem</a></div>
-        </div>
+<!-- Report a problem (settings/editor-report.js): the worker builds the report (diagnostics/report.js), the student reviews
+     all of it, and only Send posts it to frostdev.io. -->
+<form class="group" id="report" novalidate>
+<h3 id="report-title">Report a problem</h3>
+<label class="field wide"><span>What went wrong?</span><textarea id="report-summary" rows="4" maxlength="4000" required></textarea></label>
+<label class="field wide"><span>Email for a reply</span><input id="report-contact" type="email" maxlength="120" autocomplete="email" spellcheck="false"></label>
+<label class="check" id="report-page" hidden><input type="checkbox" id="report-outline"><span id="report-outline-label"></span></label>
+<p class="desc" id="report-note">Send posts the report you reviewed to frostdev.io, which keeps it 180 days at most; a GitHub issue starts with your Glaze version, browser, system and language, which GitHub receives.</p>
+<div class="row"><button type="submit" class="primary" id="report-review" aria-describedby="report-note">Review…</button><a class="button" id="report-link" href="https://github.com/frostdev-ops/glaze/issues/new" target="_blank" rel="noopener" aria-describedby="report-note">Open a GitHub issue</a></div>
+<p class="desc" id="report-status" role="status" aria-live="polite"></p>
+<div class="row" id="report-ref-row" hidden><span>Reference <code id="report-ref" translate="no"></code></span><button type="button" id="report-copy">Copy</button></div>
+<h4 id="report-sent-title" hidden>Sent reports</h4>
+<ul class="courses sites" id="report-sent" aria-labelledby="report-sent-title"></ul>
+</form>
 </section></div>
 </main>
 
@@ -1904,6 +1930,15 @@
     <form method="dialog">
       <h3 id="memory-clear-title"></h3>
       <div class="row"><button value="cancel" id="memory-clear-cancel">Cancel</button><button value="ok" class="primary wr-go">Clear</button></div>
+    </form>
+  </dialog>
+  <!-- Report a problem's review (settings/editor-report.js): the whole report as it would be sent; only Send sends it. -->
+  <dialog id="report-dialog" aria-labelledby="report-dialog-title">
+    <form method="dialog">
+      <h3 id="report-dialog-title">Your report</h3>
+      <div id="report-body"></div>
+      <p class="desc" id="report-error" role="alert"></p>
+      <div class="row"><button value="cancel" id="report-cancel">Cancel</button><button type="button" id="report-save">Save file</button><button type="button" class="primary" id="report-send">Send</button></div>
     </form>
   </dialog>
   <!-- Restore…'s list (options.js): what the picked file holds, all ticked; Cancel changes nothing. -->
@@ -2003,6 +2038,7 @@
   <script src="settings/editor-agents.js"></script>
   <script src="writer/writer-papers.js"></script>
   <script src="settings/editor-writer.js"></script>
+  <script src="settings/editor-report.js"></script>
   <script src="core/i18n-boot.js" data-then="settings/options.js planner/notes.js sharing/sessions-ui.js"></script>
 </body>
 </html>

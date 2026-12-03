@@ -1,0 +1,417 @@
+// A diagnostic report (docs/diagnostics.md; schema 1), built in the worker for Settings → About → Report a problem
+// (settings/editor-report.js, background.js 'glaze:diag-report'). Settings asks twice: context (which school page the report
+// is about: the page Settings is framed in, or else the school tab the student came from) and build. Everything here reads
+// status, counts and sizes, never a secret or the student's text: what the store holds of those goes to redact.js as known
+// strings, which the last pass replaces wherever they turn up. Then fit() keeps it ≤ 1 MiB: the oldest logs go first, then
+// the page's outline. Classic script for the worker, loaded on demand; module.exports for node.
+var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
+  const R = typeof GZ_DIAG_REDACT !== 'undefined' ? GZ_DIAG_REDACT : require('./redact.js');
+  const LIMIT = 1 << 20, SUMMARY = 4000, CONTACT = 120, FLUSH_WAIT = 1500;
+  const COLLECT = ['technicalAndInteraction'];
+  const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+  const str = (v) => (typeof v === 'string' ? v : '');
+  const num = (v) => (Number.isFinite(v) ? v : undefined);
+  const safe = async (f, fallback = null) => { try { return await f(); } catch { return fallback; } };
+  const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(r, ms, null))]);
+  const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
+  const MODEL = /^[\w.:/@+-]{1,80}$/;
+  const model = (v) => (MODEL.test(str(v)) ? v : v ? '[text]' : '');
+
+  // ---- glaze: version, browser, engine, system, how it was installed, language, time zone.
+  const browserOf = (ua) => {
+    const v = (re) => ua.match(re)?.[1];
+    return v(/Edg\/(\d+)/) ? `Edge ${v(/Edg\/(\d+)/)}` : v(/Firefox\/(\d+)/) ? `Firefox ${v(/Firefox\/(\d+)/)}`
+      : v(/Chrome\/(\d+)/) ? `Chrome ${v(/Chrome\/(\d+)/)}` : v(/Version\/([\d.]+).*Safari\//) ? `Safari ${v(/Version\/([\d.]+).*Safari\//)}` : 'Unknown';
+  };
+  const engineOf = (ua, scheme) => (scheme === 'moz-extension:' || /Firefox\//.test(ua) ? 'gecko' : scheme === 'safari-web-extension:' || !/Chrome\//.test(ua) ? 'webkit' : 'chromium');
+  const osOf = async (ua, nav) => {
+    const hi = await safe(() => within(nav?.userAgentData?.getHighEntropyValues?.(['platformVersion']), 500));
+    const pv = str(hi?.platformVersion), platform = str(hi?.platform || nav?.userAgentData?.platform);
+    if (pv && /mac/i.test(platform)) return `macOS ${pv.split('.').slice(0, 2).join('.')}`;
+    if (pv && /win/i.test(platform)) return parseInt(pv, 10) >= 13 ? 'Windows 11' : 'Windows 10';
+    const ios = ua.match(/(?:iPhone|iPad|iPod).*? OS (\d+)[_.](\d+)/);
+    if (ios) return `iOS ${ios[1]}.${ios[2]}`;
+    const android = ua.match(/Android (\d+(?:\.\d+)?)/);
+    if (android) return `Android ${android[1]}`;
+    if (pv && platform) return `${platform} ${pv}`;
+    return /CrOS/.test(ua) ? 'ChromeOS' : /Mac OS X|Macintosh/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Unknown';
+  };
+  // Store, unpacked or Safari's app. Chrome and Edge say by the manifest's update_url and the install type; Firefox by the
+  // install type. Safari's two apps differ only in the Mac app's agent bridge, so agent access's link (storage.session
+  // mcpLink) tells them apart once it has been on; iOS has only the App Store.
+  const channelOf = async (c, ua, scheme) => {
+    const self = await safe(() => within(c.management?.getSelf?.(), 500));
+    if (self?.installType === 'development') return 'unpacked';
+    if (scheme === 'safari-web-extension:') {
+      if (/iPhone|iPad|iPod/.test(ua)) return 'safari-appstore';
+      const link = (await safe(() => c.storage.session.get('mcpLink')))?.mcpLink?.state;
+      return link === 'not-installed' ? 'safari-appstore' : ['connected', 'old-helper', 'exited', 'connecting'].includes(link) ? 'safari-dmg' : 'other';
+    }
+    if (scheme === 'moz-extension:') return self?.installType === 'normal' ? 'firefox-amo' : 'other';
+    const update = str(c.runtime.getManifest().update_url);
+    if (/edge\.microsoft\.com/.test(update) || (/Edg\//.test(ua) && self?.installType === 'normal' && !update.includes('google'))) return /Edg\//.test(ua) ? 'edge-store' : 'other';
+    if (/google\.com/.test(update) || self?.installType === 'normal') return 'chrome-store';
+    return update ? 'other' : 'unpacked';
+  };
+  const glaze = async (c, nav) => {
+    const ua = str(nav?.userAgent), scheme = new URL(c.runtime.getURL('')).protocol;
+    let timezone = '';
+    try { timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* none */ }
+    return {
+      version: str(c.runtime.getManifest().version), browser: browserOf(ua), engine: engineOf(ua, scheme), os: await osOf(ua, nav),
+      channel: await channelOf(c, ua, scheme), language: str(nav?.language || c.i18n?.getUILanguage?.()), timezone,
+    };
+  };
+
+  // ---- environment: what Settings measured of the screen, and the device's memory, cores and storage.
+  const environment = async (env, nav) => {
+    const page = isObj(env) ? env : {};
+    const n = (v, max) => (Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v * 100) / 100 : undefined);
+    const est = await safe(() => within(nav?.storage?.estimate?.(), 1000));
+    return {
+      screen: isObj(page.screen) ? { w: n(page.screen.w, 1e5), h: n(page.screen.h, 1e5) } : undefined,
+      viewport: isObj(page.viewport) ? { w: n(page.viewport.w, 1e5), h: n(page.viewport.h, 1e5) } : undefined,
+      dpr: n(page.dpr, 16), scheme: ['dark', 'light'].includes(page.scheme) ? page.scheme : undefined,
+      contrast: ['more', 'less', 'no-preference'].includes(page.contrast) ? page.contrast : undefined,
+      reducedMotion: typeof page.reducedMotion === 'boolean' ? page.reducedMotion : undefined,
+      memory: num(nav?.deviceMemory), cores: num(nav?.hardwareConcurrency), online: typeof nav?.onLine === 'boolean' ? nav.onLine : undefined,
+      storage: est ? { usage: num(est.usage), quota: num(est.quota) } : undefined,
+    };
+  };
+
+  // ---- the store, read once: every area's keys, and the values the sections count from.
+  const keysOf = async (area) => (typeof area?.getKeys === 'function' ? area.getKeys() : Object.keys(await area.get(null)));
+  // Key → its group: up to the first ':', '|' or space (what follows is an origin, a user or a course).
+  const prefixOf = (k) => k.split(/[:|\s]/)[0] || k;
+  const storage = async (c) => {
+    const out = {};
+    for (const name of ['local', 'sync', 'session']) {
+      const area = c.storage?.[name];
+      if (!area) continue;
+      const keys = await safe(() => keysOf(area), []);
+      const groups = {};
+      for (const k of keys) (groups[prefixOf(k)] ||= []).push(k);
+      const sized = {};
+      const measure = typeof area.getBytesInUse === 'function';
+      for (const [p, list] of Object.entries(groups)) {
+        let size = measure ? await safe(() => area.getBytesInUse(list)) : null;
+        if (!Number.isFinite(size)) {
+          size = 0;
+          for (let i = 0; i < list.length; i += 25) {
+            const got = await safe(() => area.get(list.slice(i, i + 25)), {});
+            for (const [k, v] of Object.entries(got || {})) size += k.length + (JSON.stringify(v)?.length || 0);
+          }
+        }
+        sized[p] = { count: list.length, bytes: size };
+      }
+      const inUse = measure ? await safe(() => area.getBytesInUse(null)) : null;
+      out[name] = { keys: keys.length, ...(Number.isFinite(inUse) && { bytes: inUse }), groups: sized };
+    }
+    const dbs = await safe(() => within(globalThis.indexedDB?.databases?.(), 1000));
+    if (Array.isArray(dbs)) out.indexedDB = dbs.map((d) => str(d?.name)).filter(Boolean).sort();
+    return out;
+  };
+
+  // One IndexedDB store's record, or its count, without creating a database that isn't there.
+  const idb = async (name, store, op, key) => {
+    const dbs = await safe(() => within(globalThis.indexedDB?.databases?.(), 1000));
+    if (!Array.isArray(dbs) || !dbs.some((d) => d?.name === name)) return null;
+    return within(new Promise((ok, no) => {
+      const open = globalThis.indexedDB.open(name);
+      open.onerror = () => no(open.error);
+      open.onupgradeneeded = () => { open.transaction.abort(); no(new Error('absent')); };
+      open.onsuccess = () => {
+        const db = open.result;
+        try {
+          if (!db.objectStoreNames.contains(store)) { db.close(); return ok(null); }
+          const s = db.transaction(store, 'readonly').objectStore(store);
+          const q = op === 'count' ? s.count() : op === 'all' ? s.getAll() : s.get(key);
+          q.onsuccess = () => { db.close(); ok(q.result); };
+          q.onerror = () => { db.close(); no(q.error); };
+        } catch (e) { db.close(); no(e); }
+      };
+    }), 3000);
+  };
+
+  // ---- features, and the known secrets and texts the redaction looks for.
+  const PRESETS = ['openai', 'anthropic', 'gemini', 'openrouter', 'xai', 'mistral', 'groq', 'deepseek', 'device', 'apple', 'local'];
+  const connId = (id) => (PRESETS.includes(id) ? id : 'custom');
+  const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
+  const hasCode = (m) => !!m?.hooks || ['tiles', 'rail', 'nav', 'background'].some((k) => [].concat(m?.ui?.[k] || []).some((x) => x?.file));
+  const features = async (c, known) => {
+    const local = c.storage.local;
+    const keys = await safe(() => keysOf(local), []);
+    const get = async (k) => (await safe(() => local.get(k), {}))?.[k];
+    const count = (p) => keys.filter((k) => k.startsWith(p)).length;
+    const secret = (...v) => { for (const x of v) if (typeof x === 'string' && x) known.secrets.push(x); };
+    const text = (...v) => { for (const x of v) if (typeof x === 'string' && x) known.texts.push(x.slice(0, 200)); };
+    const out = {};
+
+    // AI: the switches and the models chosen, each connection by kind (a custom endpoint as custom), whether it has a key,
+    // and the last calls' outcomes.
+    const ai = await get('ai');
+    const vault = await safe(() => idb('glaze-ai', 'vault', 'get', 'connections'));
+    const conns = isObj(vault) ? Object.entries(vault) : [];
+    for (const [, v] of conns) if (isObj(v)) secret(v.key, v.apiKey, v.token, v.base && connId(v.provider) === 'custom' ? v.base : '');
+    const use = (m) => (isObj(m) ? { use: connId(str(m.use)), model: model(m.model), ...(m.effort !== undefined && { effort: R.value(m.effort) }) } : undefined);
+    const calls = await get('aiCalls');
+    out.ai = {
+      on: ai?.on === true, mode: R.value(ai?.mode), features: isObj(ai?.features) ? R.value(ai.features) : {},
+      model: use(ai?.model), models: isObj(ai?.models) ? Object.fromEntries(Object.entries(ai.models).map(([k, m]) => [k, use(m)])) : {},
+      memory: ai?.memory === true, updates: ai?.updates !== false,
+      connections: conns.map(([id, v]) => ({ id: connId(id), provider: R.value(str(v?.provider)), key: !!(v?.key || v?.apiKey),
+        ...(v?.base && { endpoint: /^https?:\/\/(localhost|127\.|\[::1\])/.test(v.base) ? 'this computer' : 'remote' }),
+        ...(v?.model && { model: model(v.model) }), ...(v?.tier !== undefined && { tier: R.value(v.tier) }) })),
+      calls: (Array.isArray(calls) ? calls : []).slice(-10).map((r) => ({ ...pick(r, ['task', 'feature', 'state', 'category', 'status', 'startedAt', 'ms', 'steps']),
+        provider: connId(str(r?.provider)), model: model(r?.model) })).map((r) => R.value(r)),
+    };
+    // Rime: the update check, and what the model folder holds.
+    const updates = await get('aiModelUpdates');
+    const rime = { updates: isObj(updates) ? pick(updates, ['checked', 'listed', 'result']) : null };
+    await safe(async () => {
+      const top = await (await globalThis.navigator?.storage?.getDirectory?.())?.getDirectoryHandle('glaze-models');
+      if (!top) return;
+      const models = [];
+      for await (const [name, h] of top.entries()) {
+        if (name === '~rime') rime.downloaded = true;
+        if (h.kind !== 'directory' || models.length >= 10) continue;
+        for await (const [tag, t] of h.entries()) {
+          if (t.kind !== 'directory') continue;
+          const ready = await safe(() => t.getFileHandle('ready').then(() => true), false);
+          models.push({ id: model(name), tag: model(tag), ready });
+        }
+      }
+      rime.models = models;
+    });
+    const tier = conns.find(([id]) => id === 'local')?.[1]?.tier;
+    if (tier !== undefined) rime.tier = R.value(tier);
+    out.rime = rime;
+    // Google: connected or not, how, and each sync's state and last problem.
+    const google = await get('google'), drive = await get('driveSync'), gcal = await get('gcal');
+    secret(google?.sub, drive?.token);
+    text(google?.email, drive?.account, gcal?.owner);
+    out.google = {
+      connected: !!google, ...(google && { flow: R.value(google.flow) }),
+      drive: isObj(drive) ? R.value(pick(drive, ['on', 'off', 'last', 'problem', 'fails', 'busy'])) : null,
+      calendar: isObj(gcal) ? { connected: !!gcal.cal, ...R.value(pick(gcal, ['at', 'last', 'error'])) } : null,
+    };
+    // Share sessions: how many, and the relay's host; their keys and delete tokens only as strings to look for.
+    const sessions = await safe(() => idb('glaze-sharing', 'sessions', 'all'), []);
+    for (const r of Array.isArray(sessions) ? sessions : []) {
+      const st = r?.st || r;
+      secret(st?.seed, st?.secret, st?.pub, st?.del, st?.key, st?.sid);
+    }
+    const { shareRelay } = await safe(() => c.storage.sync.get('shareRelay'), {}) || {};
+    let relay = 'share.frostdev.io';
+    try { if (shareRelay) relay = new URL(shareRelay).host; } catch { relay = '[text]'; }
+    out.sharing = { on: (await get('shareOn')) === true, sessions: Array.isArray(sessions) ? sessions.length : 0, relay };
+    // Mods: each one's id, version, switch, kind and permissions.
+    const ids = await get('mods');
+    const mods = [];
+    for (const id of (Array.isArray(ids) ? ids : []).slice(0, 50)) {
+      if (!/^[a-z2-7]{16}$/.test(id)) continue;
+      const rec = await get(`mod:${id}`);
+      if (!isObj(rec)) continue;
+      const perms = (Array.isArray(rec.manifest?.permissions) ? rec.manifest.permissions : []).map((p) => str(p?.id || p)).filter(Boolean);
+      mods.push({ id, version: model(rec.version || rec.manifest?.version), enabled: rec.enabled !== false, kind: hasCode(rec.manifest) ? 'code' : 'declarative',
+        source: R.value(rec.source), permissions: perms.map((p) => model(p)), granted: Object.keys(isObj(rec.grants) ? rec.grants : {}).filter((g) => rec.grants[g] === true).map((g) => model(g)),
+        ...(rec.dev && { dev: true }), ...(rec.blocked && { blocked: true }) });
+    }
+    const author = await get('modAuthor');
+    secret(author?.d, author?.k);
+    out.mods = mods;
+    // Agent access: on or off (both its switch and the consent the worker keeps), its link's state, and how many apps.
+    const mcp = await get('mcp');
+    const consent = await safe(() => idb('glaze-mcp-settings', 'settings', 'get', 'on'));
+    const apps = await safe(() => idb('glaze-mcp', 'apps', 'all'), []);
+    const link = (await safe(() => c.storage.session.get('mcpLink'), {}))?.mcpLink;
+    const salt = (await safe(() => c.storage.session.get('mcpDocSalt'), {}))?.mcpDocSalt;
+    secret(typeof salt === 'string' ? salt : '');
+    out.agents = { on: mcp?.on === true && (consent === true || consent?.on === true || consent?.value === true), link: str(link?.state) ? R.value(link.state) : null,
+      apps: (Array.isArray(apps) ? apps : []).filter((a) => isObj(a) && !(isObj(a.declined) && a.declined.pair !== undefined)).length };
+    // Writer and the planner: how many of each, never what they say (their titles only as text to look for).
+    const papers = await get('writerPapers');
+    for (const p of Array.isArray(papers) ? papers : []) text(p?.title, p?.course);
+    let tasks = 0, notes = 0, classes = 0;
+    for (const k of keys.filter((k) => /^(todo|notesIdx|classes):/.test(k)).slice(0, 200)) {
+      const v = await get(k);
+      if (k.startsWith('todo:')) for (const t of Array.isArray(v?.tasks) ? v.tasks : []) { tasks++; text(t?.title); }
+      if (k.startsWith('notesIdx:')) for (const n of Object.values(isObj(v?.notes) ? v.notes : {})) { notes++; text(n?.title, n?.folder, n?.course); }
+      if (k.startsWith('classes:')) for (const cl of Array.isArray(v?.courses) ? v.courses : []) { classes++; text(cl?.name, cl?.code); }
+    }
+    out.writer = { papers: count('writerPaper:'), versions: count('writerVersions:'), sheets: count('writerSheet:'), drafts: count('drafts') };
+    out.planner = { tasks, notes, classes, dashNotes: count('notes:'), gpaTerms: count('gpaTerms:'), reminders: count('remind:'), syllabi: count('syllabus:') };
+    out.memory = { records: count('rimeMemory:'), material: count('rimeMaterial:') };
+    // Course names Glaze has seen and the student's nicknames: only as text to look for.
+    const seen = await get('seenCourses');
+    for (const v of Object.values(isObj(seen) ? seen : {})) text(v?.name, v?.code);
+    const gs = await get('gradescope');
+    text(gs?.acct?.name);
+    for (const v of Object.values(isObj(gs?.map) ? gs.map : {})) text(v?.name);
+    const { courses } = await safe(() => c.storage.sync.get('courses'), {}) || {};
+    for (const v of Object.values(isObj(courses?.names) ? courses.names : {})) text(v);
+    return out;
+  };
+
+  // ---- sites, permissions, background.
+  const sites = async (c) => {
+    const got = await safe(() => c.storage.local.get(['canvas', 'moodle', 'ultra']), {}) || {};
+    const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => x.replace(/\/\*$/, '')) : []);
+    return { canvas: list(got.canvas), moodle: list(got.moodle), ultra: list(got.ultra) };
+  };
+  const permissions = async (c) => {
+    const p = await safe(() => c.permissions.getAll(), {}) || {};
+    return { permissions: p.permissions || [], origins: p.origins || [], ...(p.data_collection && { data_collection: p.data_collection }) };
+  };
+  const background = async (c, env) => {
+    const scripts = await safe(() => c.scripting.getRegisteredContentScripts(), []) || [];
+    const alarms = await safe(() => c.alarms.getAll(), []) || [];
+    return {
+      kind: env.kind || 'worker', uptime: Number.isFinite(env.started) ? Math.max(0, (env.now?.() ?? Date.now()) - env.started) : undefined,
+      contentScripts: scripts.map((s) => ({ id: s.id, matches: s.matches || [] })),
+      alarms: alarms.map((a) => ({ name: a.name, at: a.scheduledTime, ...(a.periodInMinutes && { every: a.periodInMinutes }) })),
+    };
+  };
+
+  // ---- the page: which tab, and what's on it.
+  // The school page a report is about: the page Settings is framed in, or, for Settings in its own tab, the school tab the
+  // student opened it from, else the one they used last in that window.
+  const contextTab = async (s, c, siteOf) => {
+    const school = async (tab) => (tab && typeof tab.url === 'string' ? await safe(() => siteOf(tab)) : null);
+    if (s.frameId > 0) return s.tab && (await school(s.tab)) ? s.tab : null;
+    const tabs = await safe(() => c.tabs.query(Number.isInteger(s.tab?.windowId) ? { windowId: s.tab.windowId } : {}), []) || [];
+    const found = [];
+    for (const t of tabs) if (t.id !== s.tab?.id && await school(t)) found.push(t);
+    return found.find((t) => t.id === s.tab?.openerTabId)
+      || found.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0) || b.id - a.id)[0] || null;
+  };
+  const page = async (c, tab, site, { outline, framed }) => {
+    let u;
+    try { u = new URL(tab.url); } catch { return null; }
+    const out = { lms: site.kind, origin: u.origin, route: R.route(u.pathname), frame: framed ? 'embedded' : 'tab' };
+    const target = { tabId: tab.id, allFrames: true };
+    const ran = await safe(async () => {
+      try { await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); } catch { target.allFrames = false; await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); }
+      return c.scripting.executeScript({ target, func: (o) => globalThis.GZ_DIAG_PAGE?.read(o) ?? null, args: [outline === true] });
+    }, null);
+    const results = (Array.isArray(ran) ? ran : []).filter((r) => isObj(r?.result));
+    const top = results.find((r) => r.frameId === 0)?.result || results.find((r) => r.result.top)?.result;
+    out.frames = results.length;
+    if (top) {
+      out.viewport = top.viewport; out.scheme = top.scheme;
+      const merge = (field) => {
+        const all = {};
+        for (const r of results) for (const [k, n] of Object.entries(r.result.glaze?.[field] || {})) all[k] = (all[k] || 0) + n;
+        return all;
+      };
+      out.glaze = { root: top.glaze?.root || [], marks: merge('marks'), parts: merge('parts'), frames: merge('frames') };
+      if (top.outline) { out.outline = top.outline; out.outlineNodes = top.outlineNodes; if (top.outlineCut) out.outlineCut = true; }
+    } else out.unread = true;
+    return out;
+  };
+
+  // ---- logs: every open school tab and extension page writes what it holds now (C's 'glaze:diag-flush'), then the store.
+  const logs = async (c, siteOf) => {
+    const tabs = await safe(() => c.tabs.query({}), []) || [];
+    const waits = [];
+    for (const t of tabs) {
+      if (!t?.url || !(await safe(() => siteOf(t)))) continue;
+      waits.push(within(c.tabs.sendMessage(t.id, { type: 'glaze:diag-flush' }), FLUSH_WAIT));
+    }
+    waits.push(within(c.runtime.sendMessage({ type: 'glaze:diag-flush' }), FLUSH_WAIT));
+    if (typeof globalThis.GZ_DIAG?.flush === 'function') waits.push(within(globalThis.GZ_DIAG.flush(), FLUSH_WAIT));
+    await Promise.all(waits);
+    const keys = await safe(() => keysOf(c.storage.local), []);
+    const diag = keys.filter((k) => k === 'diag:bg' || k.startsWith('diag:p:'));
+    const got = diag.length ? await safe(() => c.storage.local.get(diag), {}) : {};
+    const out = [];
+    for (const [k, rec] of Object.entries(got || {})) {
+      if (!isObj(rec) || !Array.isArray(rec.entries)) continue;
+      const ctx = k === 'diag:bg' ? 'background' : str(rec.ctx) || 'other';
+      for (const e of rec.entries) {
+        if (!isObj(e) || !Number.isFinite(e.t)) continue;
+        out.push({ t: e.t, l: ['error', 'warn', 'info'].includes(e.l) ? e.l : 'info', c: str(e.c) || ctx, m: str(e.m).slice(0, 2000),
+          ...(e.s && { s: str(e.s).slice(0, 4000) }), ...(Number.isInteger(e.n) && e.n > 1 && { n: e.n }) });
+      }
+    }
+    return out.sort((a, b) => a.t - b.t);
+  };
+
+  // ---- size: ≤ LIMIT as UTF-8 JSON. The oldest logs go first, then the outline's deepest levels, then the outline.
+  const prune = (node, depth) => (Array.isArray(node) ? [node[0], node[1], node[2], node[3], depth <= 0 ? [] : (node[4] || []).map((k) => prune(k, depth - 1))] : node);
+  const deepest = (node) => (Array.isArray(node) && node[4]?.length ? 1 + Math.max(...node[4].map(deepest)) : 0);
+  const fit = (report, limit = LIMIT) => {
+    const r = structuredClone(report);
+    const s = r.sections || (r.sections = {});
+    let size = bytes(r);
+    if (size <= limit) return r;
+    const trimmed = {};
+    if (Array.isArray(s.logs) && s.logs.length) {
+      let over = size - limit, drop = 0;
+      while (over > 0 && drop < s.logs.length) over -= bytes(s.logs[drop++]) + 1;
+      s.logs = s.logs.slice(drop);
+      trimmed.logs = drop;
+      size = bytes(r);
+    }
+    if (size > limit && s.page?.outline) {
+      for (let d = deepest(s.page.outline) - 1; d >= 0 && size > limit; d--) {
+        s.page.outline = prune(s.page.outline, d);
+        trimmed.outline = `depth ${d}`;
+        size = bytes(r);
+      }
+      if (size > limit) { delete s.page.outline; trimmed.outline = 'dropped'; size = bytes(r); }
+    }
+    // Last, whole sections, the largest first, never the header.
+    while (size > limit) {
+      const [name] = Object.entries(s).filter(([k]) => k !== 'trimmed').sort((a, b) => bytes(b[1]) - bytes(a[1]))[0] || [];
+      if (!name) break;
+      s[name] = { trimmed: true };
+      (trimmed.sections ||= []).push(name);
+      size = bytes(r);
+    }
+    s.trimmed = trimmed;
+    return r;
+  };
+
+  const clip = (v, max) => str(v).replace(/\r\n?/g, '\n').trim().slice(0, max);
+  const isFirefox = (c) => new URL(c.runtime.getURL('')).protocol === 'moz-extension:';
+  // Settings' two asks. m: { op: 'context' } → { ok, tab, page: { lms, origin } | null, collect }; { op: 'build', summary,
+  // contact, outline, tab, env } → { ok, report }. s: the sender (Settings: its own tab, or the frame that claimed its ticket).
+  // env: { chrome, siteOf(tab) → { kind, origin } | null, started, kind, now?, navigator? }.
+  const answer = async (m, s, env) => {
+    const c = env.chrome, nav = env.navigator || globalThis.navigator, siteOf = env.siteOf;
+    if (m?.op === 'context') {
+      const tab = await contextTab(s, c, siteOf);
+      const site = tab ? await safe(() => siteOf(tab)) : null;
+      const collect = !isFirefox(c) || !!(await safe(() => c.permissions.contains({ data_collection: COLLECT }), false));
+      return { ok: true, tab: site ? tab.id : null, page: site ? { lms: site.kind, origin: site.origin } : null, collect };
+    }
+    if (m?.op !== 'build') return { ok: false, error: 'op' };
+    const summary = clip(m.summary, SUMMARY), contact = clip(m.contact, CONTACT);
+    if (!summary) return { ok: false, error: 'summary' };
+    // The tab Settings named, only when it is the one context gives now.
+    let tab = null;
+    if (Number.isInteger(m.tab)) {
+      const now = await contextTab(s, c, siteOf);
+      if (now?.id === m.tab) tab = now;
+    }
+    const site = tab ? await safe(() => siteOf(tab)) : null;
+    const known = { secrets: [], texts: [] };
+    const sections = {};
+    const run = async (name, f) => { sections[name] = await safe(f, { error: 'unread' }); };
+    await run('environment', () => environment(m.env, nav));
+    await run('permissions', () => permissions(c));
+    await run('sites', () => sites(c));
+    await run('settings', async () => { const all = await c.storage.sync.get(null); known.secrets.push(...R.secretsIn(all)); return R.value(all); });
+    await run('features', () => features(c, known));
+    await run('storage', () => storage(c));
+    await run('background', () => background(c, env));
+    if (tab && site) await run('page', () => page(c, tab, site, { outline: m.outline === true, framed: s.frameId > 0 }));
+    await run('logs', () => logs(c, siteOf));
+    const report = { schema: 1, summary, contact, created: new Date(env.now?.() ?? Date.now()).toISOString(), glaze: await glaze(c, nav), sections };
+    return { ok: true, report: fit(R.report(report, known)) };
+  };
+
+  return { LIMIT, COLLECT, answer, fit, bytes, contextTab, prefixOf, browserOf, engineOf };
+})();
+if (typeof module !== 'undefined') module.exports = GZ_DIAG_REPORT;

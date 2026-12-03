@@ -4862,3 +4862,19 @@ chrome.runtime.onConnect.addListener((port) => {
     }).finally(() => { clearTimeout(stall); busy = false; });
   });
 });
+
+// Diagnostic reports (diagnostics/report.js, docs/diagnostics.md): Settings → About asks which school page a report is about
+// and then for the report itself. Only Settings, in its own tab or as the frame that claimed its ticket; the worker does
+// every tab call, as a framed Glaze page never may.
+globalThis.addEventListener?.('install', () => importScripts('../diagnostics/redact.js', '../diagnostics/report.js'));
+const diagStarted = Date.now();
+chrome.runtime.onMessage.addListener((m, s, reply) => {
+  if (m?.type !== 'glaze:diag-report') return;
+  settingsFramesLoaded.then(async () => {
+    if (!fromEditor(s) || !trustedFrame(s, 'settings')) return { ok: false, error: 'sender' };
+    if (typeof GZ_DIAG_REPORT === 'undefined') importScripts('../diagnostics/redact.js', '../diagnostics/report.js');
+    return GZ_DIAG_REPORT.answer(m, s, { chrome, siteOf: (tab) => seenSite({ id: chrome.runtime.id, tab, frameId: 0, url: tab.url }),
+      started: diagStarted, kind: EVENT_PAGE ? 'event-page' : 'worker' });
+  }).then(reply, () => reply({ ok: false, error: 'failed' }));
+  return true;
+});
