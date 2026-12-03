@@ -2788,11 +2788,18 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   };
   // For a problem report: the caps, and each frame's course, role, readiness, how long since it was shown, what part of
   // its course it is on (the word after the course's id), and whether and why it counts as unsaved work. No text or names.
+  const reportAreas = new Set([...L.TOOLS.map((path) => path.split('/')[0]),
+    ...('ultra gradebook content assessment assessments assignments discussion discussions discussion_topics document learning-module file ' +
+      'files folders pages modules submissions quizzes syllabus dashboard users profile settings stream').split(' ')]);
   globalThis.GZ_DIAG?.state?.('coursetabs', () => {
     if (preview) return null;
     if (framed) return frameWork && { held: frameWork() };
     const now = Date.now();
-    const area = (f) => { const p = pathOf(f).split(/[?#]/)[0].split('/'), i = p.indexOf('courses'); const w = i >= 0 ? p[i + 2] || '' : p[1] || ''; return /^[a-z_-]{1,24}$/.test(w) ? w : w ? 'other' : ''; };
+    const area = (f) => {
+      const p = pathOf(f).split(/[?#]/)[0].split('/');
+      const section = p[1] === 'ultra' && p[2] === 'courses' ? p[4] : p[1] === 'courses' ? p[3] : p[1];
+      return reportAreas.has(section) ? section : section ? 'other' : '';
+    };
     return { site: ctx.site, on, caps: { LIVE, KEEP, KEPT }, course: ctx.courseId() || '', showing, waiting, standby: !!standby,
       frames: allFrames().map(([cid, f, role]) => {
         const held = workIn(f);

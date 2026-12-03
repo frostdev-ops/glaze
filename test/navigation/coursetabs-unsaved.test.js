@@ -255,3 +255,20 @@ test('a course document with no working responder stays open until its state is 
   await settle();
   assert.ok(a.frames().includes(course(6)));
 });
+
+test('report areas retain known LMS sections and omit custom route names', async () => {
+  const a = around(() => []);
+  await fill(a);
+  const paths = ['/ultra/courses/_2_1/outline', '/ultra/courses/_3_1/personal-journal', '/private-portfolio', '/courses/5/discussion_topics/17'];
+  paths.forEach((path, i) => {
+    const el = a.p.doc.querySelectorAll('iframe').find((f) => f.name === `gz-ctab:${course(i + 2)}`);
+    el.contentDocument.location = new URL(path, origin);
+  });
+  assert.deepEqual(a.state().frames.map((f) => f.area), ['outline', 'other', 'other', 'discussion_topics']);
+  const items = ['assessment', 'document', 'learning-module', 'discussion'];
+  for (const el of a.p.doc.querySelectorAll('iframe')) {
+    const i = Number(el.name.match(/_(\d+)_1/)[1]) - 2;
+    el.contentDocument.location = new URL('/ultra/courses/' + course(i + 2) + '/' + items[i] + '/_84_1', origin);
+  }
+  assert.deepEqual(a.state().frames.map((f) => f.area), items);
+});
