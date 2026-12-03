@@ -394,7 +394,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
         return all;
       };
       out.glaze = { root: top.glaze?.root || [], marks: merge('marks'), parts: merge('parts'), frames: merge('frames') };
-      if (top.outline) { out.outline = top.outline; out.outlineNodes = top.outlineNodes; if (top.outlineCut) out.outlineCut = true; }
+      if (outline && top.outline) { out.outline = top.outline; out.outlineNodes = top.outlineNodes; if (top.outlineCut) out.outlineCut = true; }
     } else out.unread = true;
     return out;
   };

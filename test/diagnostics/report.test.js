@@ -238,3 +238,12 @@ test('Writer reports logical spreadsheets and versions across the old and curren
     assert.equal(report.sections.features.writer.versions, 3);
   } finally { delete globalThis.indexedDB; }
 });
+
+
+test('a frame result cannot attach a layout when the named site has no layout consent', async () => {
+  const tab = { id: 5, windowId: 1, url: SCHOOL + '/courses/1' };
+  const { chrome } = fakeChrome({ tabs: [tab], frames: () => [top({ outline: ['body', '', '', '', []], outlineNodes: 1 })] });
+  const { report } = await REPORT.answer({ op: 'build', tab: 5, origin: SCHOOL, outline: false, summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+  assert.equal(report.sections.page.outline, undefined);
+  assert.equal(report.sections.page.outlineNodes, undefined);
+});
