@@ -364,7 +364,10 @@ var GZ_ASK_CHAT = globalThis.GZ_ASK_CHAT || (() => {
         target?.focus(); if (target === active && Number.isInteger(start)) target?.setSelectionRange?.(start, end);
       };
     };
-    const memoryStatus = (s, text = '') => { s.status.textContent = text; s.status.hidden = !text; pin(); };
+    const memoryStatus = (s, text = '', why) => {
+      if (text && text !== s.status.textContent) globalThis.GZ_I18N?.notice?.(text, why);
+      s.status.textContent = text; s.status.hidden = !text; pin();
+    };
     const memoryBusy = (s, busy) => {
       s.busy = busy;
       for (const b of s.line.querySelectorAll('button')) b.disabled = busy || b.className === 'gz-ask-memory-save' && s.editor?.conflict === true;
@@ -409,13 +412,13 @@ var GZ_ASK_CHAT = globalThis.GZ_ASK_CHAT || (() => {
       if (r?.ok === true && memoryRecordValid(r.record, s.id)) {
         const restore = focused(), keepFocus = restore === active || restore === document.body;
         memoryEditor(s, r.record, keepFocus);
-      } else { const m = r?.error === 'not-found' ? memoryError(r.error) : t('Could not load memory. Try again.'); memoryStatus(s, m); globalThis.GZ_I18N?.notice?.(m, r?.error); }
+      } else memoryStatus(s, r?.error === 'not-found' ? memoryError(r.error) : t('Could not load memory. Try again.'), r?.error);
       restoreFocus();
     };
     const memorySave = async (s) => {
       if (!memoryLive(s) || s.busy || !s.editor || s.editor.conflict) return;
       const { input, revision, box } = s.editor, markdown = input.value;
-      if (!memoryText(markdown)) return memoryStatus(s, t('Use 600 characters or fewer.'));
+      if (!memoryText(markdown)) return memoryStatus(s, memoryError('limit'), 'limit');
       const token = ++s.token, epoch = memoryEpoch, restoreFocus = memoryFocus(s);
       s.pendingFocus = restoreFocus;
       memoryBusy(s, true); memoryStatus(s);
@@ -429,7 +432,7 @@ var GZ_ASK_CHAT = globalThis.GZ_ASK_CHAT || (() => {
         memoryReceipt(r.receipt); if (keepFocus) s.controls.querySelector('button')?.focus();
       } else {
         if (['conflict', 'not-found'].includes(r?.error)) memoryConflict(s);
-        memoryBusy(s, false); memoryStatus(s, memoryError(r?.error));
+        memoryBusy(s, false); memoryStatus(s, memoryError(r?.error), r?.error);
       }
       restoreFocus();
     };
@@ -445,7 +448,7 @@ var GZ_ASK_CHAT = globalThis.GZ_ASK_CHAT || (() => {
       if (r?.ok === true && memoryReceiptValid(r.receipt) && r.receipt.id === s.id && r.receipt.at >= s.at && ['forgotten', 'unchanged'].includes(r.receipt.operation) && r.receipt.text === undefined) {
         const keepFocus = s.line.contains(focused()) || focused() === document.body;
         memoryReceipt({ ...r.receipt, operation: 'forgotten' }); if (keepFocus) s.summary.focus();
-      } else memoryStatus(s, memoryError(r?.error));
+      } else memoryStatus(s, memoryError(r?.error), r?.error);
       restoreFocus();
     };
     const memoryReceipt = (r) => {
@@ -470,7 +473,7 @@ var GZ_ASK_CHAT = globalThis.GZ_ASK_CHAT || (() => {
       s.summary.textContent = s.deleted ? t('Memory deleted') : r.operation === 'updated' ? t('Memory updated on this device') : t('Memory saved on this device');
       s.text.textContent = s.deleted ? '' : r.text || ''; s.text.hidden = s.deleted || !r.text;
       if (s.deleted) { s.editor?.box.remove(); s.editor = null; s.text.remove(); s.controls.replaceChildren(); s.details.open = false; }
-      memoryBusy(s, false); memoryStatus(s, s.editor?.conflict ? memoryError('conflict') : ''); restoreFocus(); pin();
+      memoryBusy(s, false); memoryStatus(s, s.editor?.conflict ? memoryError('conflict') : '', 'conflict'); restoreFocus(); pin();
       return s;
     };
     const memoryRecall = (run, ev) => {

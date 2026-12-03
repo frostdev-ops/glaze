@@ -30,8 +30,9 @@ const page = () => {
     const ev = { target, type, isTrusted: trusted, ...extra, preventDefault() {} };
     for (let p = target; p; p = p.parentNode) for (const l of p.listeners.filter((x) => x.type === type)) l.f(ev);
   };
-  const P = { doc, sent: [], requests: [], ports: [], response: async () => ({ ok: true, record: record() }) };
+  const P = { doc, warnings: [], sent: [], requests: [], ports: [], response: async () => ({ ok: true, record: record() }) };
   const context = vm.createContext({ document: doc, navigator: { userActivation: { isActive: true } }, setTimeout, clearTimeout, URL,
+    GZ_I18N: { notice: (text, why) => P.warnings.push([text, why]) },
     GZ_CTX: { t: (k) => k, on: () => true, locale: () => 'en', settings: () => ({ enabled: true }) },
     chrome: { storage: { local: { get: (_, cb) => cb({ ai: { on: true, features: { ask: true } } }) } }, runtime: {
       sendMessage: (m) => { P.requests.push(m); return P.response(m); },
@@ -257,4 +258,24 @@ test('Memory off is its own status and leaves the Ask composer available', async
   assert.equal(P.find('.gz-ask-say').textContent, 'Memory is off');
   assert.ok(P.root.isConnected);
   assert.equal(P.find('.gz-ask-send').disabled, false);
+});
+
+test('memory validation, a save conflict and a refused delete each log only the displayed failure', async () => {
+  const P = page(); await P.ask(); P.emit({ type: 'memory', receipt: receipt() });
+  P.click('.gz-ask-memory-edit'); await settle();
+  const input = P.find('.gz-ask-memory-input');
+  input.value = ''; P.click('.gz-ask-memory-save'); await settle();
+  input.value = 'An unsaved personal draft.';
+  P.response = async () => ({ ok: false, error: 'conflict' });
+  P.click('.gz-ask-memory-save'); await settle();
+  P.emit({ type: 'memory', receipt: receipt('updated', { revision: NEXT }) });
+  P.click('.gz-ask-memory-cancel');
+  P.response = async () => ({ ok: false, error: 'write' });
+  P.click('.gz-ask-memory-delete'); await settle();
+  assert.equal(P.find('.gz-ask-memory-status').textContent, 'Could not save. Try again.');
+  assert.deepEqual(P.warnings, [
+    ['Use 600 characters or fewer.', 'limit'],
+    ['This memory changed. Reload it before saving.', 'conflict'],
+    ['Could not save. Try again.', 'write'],
+  ]);
 });
