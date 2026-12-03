@@ -48,8 +48,12 @@ var GZ_AI_LOCAL_LINK = globalThis.GZ_AI_LOCAL_LINK || (() => {
         if (calls.size) return; // The host may have emitted idle before a new request reached it.
         if (kind === 'worker') { const p = port; drop(p, 'idle'); try { p?.disconnect(); } catch { /* gone */ } }
         else {
-          const p = port;
-          closing ||= Promise.resolve().then(() => env.offscreen.closeDocument?.()).then(() => drop(p, 'idle'), () => {})
+          const p = port, connection = connects;
+          closing ||= Promise.resolve().then(() => env.offscreen.closeDocument?.()).then(() => {
+            drop(p, 'idle');
+            // Chrome can signal disconnection before confirming the close. Only relabel this connection's drop.
+            if (connection === connects && dropped?.reason === 'host') dropped = { ...dropped, reason: 'idle' };
+          }, () => {})
             .finally(() => { closing = null; });
         }
         return;
