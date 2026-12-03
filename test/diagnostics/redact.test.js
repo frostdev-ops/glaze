@@ -152,3 +152,14 @@ test('a custom OpenAI-compatible connection and the local delete receipt stay pr
     assert.ok(!r.report.summary.includes(token));
   } finally { delete globalThis.indexedDB; }
 });
+
+
+test('settings report typed switches and counts without exporting labels, link names or arbitrary map keys', async () => {
+  const { chrome } = fakeChrome({ sync: { sidebar: { title: 'Orchid', style: 'glasshouse', heading: true },
+    links: [{ name: 'PrivatePortal', url: 'home' }], presets: [{ name: 'Garden' }], courses: { tinted: ['BIO101'] },
+    navItems: { PrivateSection: { title: 'Botany' } }, motion: { level: 'subtle' } } });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'ok' }, {}, { chrome });
+  assert.doesNotMatch(JSON.stringify(report.sections.settings), /Orchid|glasshouse|PrivatePortal|Garden|BIO101|PrivateSection|Botany/);
+  assert.equal(report.sections.settings.sidebar.heading, true);
+  assert.equal(report.sections.settings.motion.level, 'subtle');
+});

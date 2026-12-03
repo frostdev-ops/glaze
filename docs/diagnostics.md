@@ -17,7 +17,7 @@ task, course name or grade.
 | `environment` | screen, viewport, device pixel ratio, color scheme, contrast, reduced motion, memory and cores where the browser says, storage use and quota, online | layout and resource problems |
 | `permissions` | `permissions.getAll()`: permissions, origins, Firefox data collection | a feature that needs a grant |
 | `sites` | the school sites approved for Canvas, Moodle and Blackboard Ultra | whether Glaze runs there |
-| `settings` | `storage.sync`, values only when safe: booleans, numbers, colors and short names as they are; any other text as `"[text, N chars]"`; maps keyed by ids or origins as a count | which switches are on |
+| `settings` | `storage.sync`, values only when safe: declared switches, numbers, colors and recognized enum values; free-form fields as `"[text, N chars]"`; maps keyed by ids or origins as a count | which switches are on |
 | `features` | AI (on, mode, feature switches, the models chosen, each connection by kind and whether it has a key, the last ten calls' outcomes), Rime (update check, models on disk), Google (connected, how, Drive sync and Calendar status and last problem), sharing (sessions, relay host), mods (id, version, on, kind, permissions), agent access (on, link state, app count), Writer and planner counts | what was in play |
 | `storage` | per area, the key count and bytes per key group (the key up to its first `:`), bytes in use; IndexedDB database names | quota and corruption |
 | `background` | the worker's kind and uptime, registered content scripts (id, matches), alarms | the worker's state |

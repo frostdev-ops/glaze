@@ -101,14 +101,14 @@ test('glaze: browser, engine, system and how it was installed', async () => {
 test('sections: permissions, sites, settings, storage by key group, background', async () => {
   const { chrome } = fakeChrome({
     tabs: [], local: { canvas: ['https://x.instructure.com/*'], ultra: ['https://bb.school.edu'], 'todo:https://x/1': { tasks: [] }, 'todo:https://x/2': { tasks: [] }, writerPapers: [] },
-    sync: { enabled: true, motion: { level: 'calm' } }, scripts: [{ id: 'ultra:https://bb.school.edu', matches: ['https://bb.school.edu/ultra/*'], js: ['a.js'] }],
+    sync: { enabled: true, motion: { level: 'subtle' } }, scripts: [{ id: 'ultra:https://bb.school.edu', matches: ['https://bb.school.edu/ultra/*'], js: ['a.js'] }],
     alarms: [{ name: 'gz-models:check', scheduledTime: 99, periodInMinutes: 1440 }],
   });
   const r = await REPORT.answer({ op: 'build', summary: 'x', env: { screen: { w: 1920, h: 1080 }, dpr: 2, scheme: 'dark', junk: 'no' } }, own, { chrome, siteOf, navigator: { ...nav, hardwareConcurrency: 8, deviceMemory: 16 }, started: 1000, now: () => 6000 });
   const s = r.report.sections;
   assert.deepEqual(s.sites, { canvas: ['https://x.instructure.com'], moodle: [], ultra: ['https://bb.school.edu'] });
   assert.deepEqual(s.permissions, { permissions: ['storage'], origins: ['https://*.instructure.com/*'] });
-  assert.deepEqual(s.settings, { enabled: true, motion: { level: 'calm' } });
+  assert.deepEqual(s.settings, { enabled: true, motion: { level: 'subtle' } });
   assert.deepEqual(s.storage.local.groups.todo, { count: 2, bytes: s.storage.local.groups.todo.bytes });
   assert.equal(s.storage.local.keys, 5);
   assert.equal(s.storage.session.keys, 0);

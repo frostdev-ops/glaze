@@ -112,6 +112,34 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     return out;
   };
 
+  // Only schema-declared fields can contribute values. A short sidebar title is still student text.
+  const settings = (raw) => {
+    const spec = typeof GZ_SPEC !== 'undefined' ? GZ_SPEC : require('../content/defaults.js').GZ_SPEC;
+    const countOnly = (v) => isObj(v) ? { '[other keys]': Object.keys(v).length }
+      : Array.isArray(v) ? `[list, ${v.length} items]` : typeof v === 'string' ? `[text, ${v.length} chars]` : null;
+    const field = (v, rule) => {
+      if (isObj(rule) && isObj(v)) return group(v, rule);
+      if (rule === 'bool' && typeof v === 'boolean') return v;
+      if (Array.isArray(rule) && (rule.includes(v) || (typeof rule[0] === 'number' && Number.isFinite(v)))) return v;
+      if (rule === 'hex' && /^#[0-9a-f]{6}$/i.test(str(v))) return v;
+      return countOnly(v);
+    };
+    const group = (v, rules) => Object.fromEntries(Object.entries(rules).filter(([k]) => Object.hasOwn(v, k))
+      .map(([k, [, rule]]) => [k, field(v[k], rule)]));
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (Object.hasOwn(spec, k) && isObj(v)) out[k] = group(v, spec[k]);
+      else if (['enabled', 'footer'].includes(k) && typeof v === 'boolean') out[k] = v;
+      else if (k === 'version' && Number.isFinite(v)) out[k] = v;
+      else if (k === 'courses' && isObj(v)) out.courses = group(v, {
+        names: [], colors: [], tinted: [], looks: [], harmonize: [null, 'bool'], tint: [null, 'bool'], strength: [null, [0, 100]],
+      });
+      else if (k === 'apiKey') out.apiKey = '[secret]';
+      else if (['links', 'navItems', 'presets', 'courseLooks', 'colors', 'preset'].includes(k)) out[k] = countOnly(v);
+    }
+    return out;
+  };
+
   // One IndexedDB store's record, or its count, without creating a database that isn't there.
   const idb = async (name, store, op, key) => {
     const dbs = await safe(() => within(globalThis.indexedDB?.databases?.(), 1000));
@@ -428,7 +456,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     await run('environment', () => environment(m.env, nav));
     await run('permissions', () => permissions(c));
     await run('sites', () => sites(c));
-    await run('settings', async () => { const all = await c.storage.sync.get(null); known.secrets.push(...R.secretsIn(all)); return R.value(all); });
+    await run('settings', async () => { const all = await c.storage.sync.get(null); known.secrets.push(...R.secretsIn(all)); return settings(all); });
     await run('features', () => features(c, known));
     await run('storage', () => storage(c));
     await run('background', () => background(c, env));
