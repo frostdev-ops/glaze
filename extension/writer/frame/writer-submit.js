@@ -291,7 +291,11 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
       a.ui.sizeEl.textContent = t('{n} KB', { n: nf(L().kb(a.size)) });
       a.ui.x.setAttribute('aria-label', t('Remove {name}', { name: a.name }));
     };
-    const refuse = (a, why) => { drop(a, false); err.textContent = why; globalThis.GZ_I18N?.notice?.(why); };
+    const attachmentError = (message, filename) => {
+      globalThis.GZ_I18N?.notice?.(message);
+      return filename === undefined ? message : `${filename}: ${message}`;
+    };
+    const refuse = (a, message, filename) => { drop(a, false); err.textContent = attachmentError(message, filename); };
     const room = () => { if (list.length < L().MAX_ATTACH) return true; err.textContent = t('Attach up to {n} documents.', { n: L().MAX_ATTACH }); globalThis.GZ_I18N?.notice?.(err.textContent); return false; };
     // A document picked from Documents, exported here.
     mine.addDoc = (doc) => {
@@ -324,7 +328,8 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
         await stage(a, f);
       }).catch((e) => {
         if (!alive(a)) return;
-        refuse(a, e?.error === 'large' ? t('{name} is larger than 50 MB.', { name: title }) : e?.error === 'changed' ? `${title}: ${t(SAYS.changed)}` : t('{name} could not be made.', { name: title }));
+        if (e?.error === 'changed') refuse(a, t(SAYS.changed), title);
+        else refuse(a, t(e?.error === 'large' ? '{name} is larger than 50 MB.' : '{name} could not be made.', { name: title }));
       }).finally(() => { making--; if (sheet === mine) ready(); });
     };
     // An external caller retries after the current file is staged; accepting another buffer would retain both.
@@ -353,7 +358,11 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
     const driveWhy = (why) => (why === 'cancel' ? '' : why === 'missing' || why === 'denied' ? t("Glaze can't reach this file in Google Drive.")
       : why === 'busy' ? t('Google Drive is busy. Try again in a moment.') : why === 'export' ? t('That file is too large.') : why === 'type' || why === 'bad' ? t('That file could not be read.')
       : SIGN_IN.includes(why) ? t('Connect Google Drive again in Settings.') : t("Couldn't reach Google Drive. Try again in a moment."));
-    const tell = (why) => { if (why) { err.textContent = err.textContent ? `${err.textContent} ${why}` : why; globalThis.GZ_I18N?.notice?.(why); } };
+    const tell = (message, filename) => {
+      if (!message) return;
+      const line = attachmentError(message, filename);
+      err.textContent = err.textContent ? `${err.textContent} ${line}` : line;
+    };
     const fromDrive = (f) => {
       const name = String(f.name), a = { title: name.replace(/\.[^.]+$/, '') };
       a.ui = row(name, L().tag(name), L().tag(name).toLowerCase());
@@ -378,7 +387,8 @@ var GZ_WRITER_SUBMIT_SHEET = globalThis.GZ_WRITER_SUBMIT_SHEET || (() => {
       }).catch((e) => {
         if (!alive(a)) return;
         drop(a, false);
-        tell(e?.why === 'size' || e?.error === 'large' ? t('{name} is larger than 50 MB.', { name }) : `${name}: ${(e?.why && driveWhy(e.why)) || t('That file could not be read.')}`);
+        if (e?.why === 'size' || e?.error === 'large') tell(t('{name} is larger than 50 MB.', { name }));
+        else tell((e?.why && driveWhy(e.why)) || t('That file could not be read.'), name);
       }).finally(() => { making--; if (sheet === mine) ready(); });
     };
     driveB?.addEventListener('click', async () => {
