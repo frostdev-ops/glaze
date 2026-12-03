@@ -113,7 +113,11 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
   let cur = null; // the note in the editor: { id, rev, title, folder, course, cn, ro, saved, sid, copy, busy, tries, wait, urls }
   let el = {}; // the view's parts
   const stop = (my) => my !== gen || !box || !alive();
-  const say = (s) => { if (el.say) el.say.textContent = s || ''; };
+  const say = (text, why) => {
+    if (!el.say) return;
+    el.say.textContent = text || '';
+    if (why) globalThis.GZ_I18N?.notice?.(text, why);
+  };
 
   // event: the click or key that chose Notes (the course button, the palette, a tile, a card's menu, a reminder).
   const open = async ({ course = '', create = false, event } = {}) => {
@@ -399,7 +403,7 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
   // The editor's HTML as it is stored: sanitized, pictures by their id only. CUT instead when the sanitizer would have to
   // leave part of it out (planner/notes.js parse): never a shortened copy to save, compare with what is stored, duplicate or export.
   const CUT = Symbol('cut');
-  const warnSave = (c, text) => { c.warned = text; if (c === cur) say(text); return false; };
+  const warnSave = (c, text, why) => { c.warned = text; if (c === cur) say(text, why); return false; };
   const serialize = () => {
     const c = el.body.cloneNode(true);
     for (const img of c.querySelectorAll('img')) img.removeAttribute('src');
@@ -559,8 +563,7 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
     const html = snapshot(c);
     if (html == null) return true;
     // A warning about a save stays until a save works: the one that clears it is told which words were its own.
-    const warn = (text) => warnSave(c, text);
-    const long = () => warn(t("This note is too long to save. Split it into two notes."));
+    const long = () => warnSave(c, t("This note is too long to save. Split it into two notes."), 'big');
     if (html === CUT) return long();
     c.pending = html;
     if (c.busy) return c.inflight;
@@ -576,7 +579,8 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
     c.busy = false;
     landed(!!r?.ok);
     if (!r?.ok) {
-      warn(r?.error === 'big' ? t(ERR.big) : r?.error === 'many' ? t(ERR.many) : t("Couldn't save this note. It's still here, and Glaze will try again."));
+      const why = r?.error === 'big' || r?.error === 'many' ? r.error : 'save';
+      warnSave(c, t(ERR[why] || "Couldn't save this note. It's still here, and Glaze will try again."), why);
       c.tries = (c.tries || 0) + 1;
       if (r?.error !== 'big' && r?.error !== 'many' && c.tries < 3) c.wait = setTimeout(() => save(c), 3000);
       return false;
@@ -628,7 +632,7 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
     const c = cur;
     if (!c) return;
     const html = serialize();
-    if (html === CUT) return warnSave(c, t(ERR.big));
+    if (html === CUT) return warnSave(c, t(ERR.big), 'big');
     const id = uuid();
     const title = t('{title} (copy)', { title: c.title.trim() || t('Untitled') });
     const r = await send({ op: 'save', id, base: 0, sid: uuid(), copy: uuid(), html, title, folder: c.folder, course: c.course, cn: c.cn });
@@ -756,13 +760,17 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
   const addFiles = async (files) => {
     const c = cur, g = noteGen;
     if (!c || c.ro) return;
-    const tooBig = (kind) => say(t(kind === 'image' ? 'Pictures can be up to {size}.' : 'Attachments can be up to {size}.', { size: mb(N.LIMIT[kind]) }));
+    const tooBig = (kind) => say(t(kind === 'image' ? 'Pictures can be up to {size}.' : 'Attachments can be up to {size}.', { size: mb(N.LIMIT[kind]) }), 'big');
     for (const file of files) {
       // Checked before anything is read: a picture over its limit, anything over the attachments' limit.
       const pic = /^image\/(png|jpeg|gif|webp)$/.test(file.type);
       if (file.size > N.LIMIT.file || (pic && file.size > N.LIMIT.image)) { tooBig(pic ? 'image' : 'file'); continue; }
       let bytes;
-      try { bytes = new Uint8Array(await file.arrayBuffer()); } catch { say(t("Couldn't read {name}.", { name: file.name })); continue; }
+      try { bytes = new Uint8Array(await file.arrayBuffer()); } catch {
+        if (g !== noteGen || cur !== c || !box) return;
+        say(t("Couldn't read {name}.", { name: file.name }), 'read');
+        continue;
+      }
       if (g !== noteGen || cur !== c || !box) return;
       const type = file.type.startsWith('image/') ? N.imageType(bytes) : null;
       const kind = type ? 'image' : 'file';
@@ -771,7 +779,11 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
       const id = uuid();
       const r = await send({ op: 'file', id, kind, name: file.name, data: N.b64(bytes), note: c.id });
       if (g !== noteGen || cur !== c || !box) return;
-      if (!r?.ok) { say(r?.error === 'full' ? t('Not enough room: notes keep up to {size} of pictures and files on this device.', { size: mb(N.LIMIT.total) }) : fail(r)); continue; }
+      if (!r?.ok) {
+        if (r?.error === 'full') say(t('Not enough room: notes keep up to {size} of pictures and files on this device.', { size: mb(N.LIMIT.total) }), 'full');
+        else say(fail(r));
+        continue;
+      }
       putRange();
       if (kind === 'image') {
         exec('insertHTML', `<img data-gz-file="${id}" alt="${esc(file.name.replace(/\.[^.]+$/, ''))}">`);
@@ -900,7 +912,7 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
     if (!cur || !el.body?.isConnected) return;
     // A snapshot first: the note can be switched or the view closed while its pictures are read.
     const html = serialize(), title = cur.title.trim() || t('Untitled');
-    if (html === CUT) return warnSave(cur, t(ERR.big));
+    if (html === CUT) return warnSave(cur, t(ERR.big), 'big');
     const imgs = new Map();
     for (const id of N.refs(html)) { const f = await send({ op: 'getFile', id }); if (f?.ok && f.kind === 'image') imgs.set(id, dataUrl(f)); }
     const name = title.replace(/[\u0000-\u001f\\/:*?"<>|]+/g, '_').replace(/[. ]+$/, '').slice(0, 120).trim() || 'note';
