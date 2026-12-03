@@ -126,7 +126,7 @@ const SITES = {
   // A problem report, on the student's Send or Delete in Settings → About (contract: frostdev.io's reports API).
   'settings/editor-report.js': [
     { at: 'res = await fetch(API + path', kind: 'required', host: 'https://frostdev.io', literal: "'https://frostdev.io/glaze/reports/api/'" },
-    { at: 'await submit(report, { fetch: (u, i) => fetch(u, i) })', kind: 'via', to: 'settings/editor-report.js' },
+    { at: 'await submit(reviewed, { fetch: (u, i) => fetch(u, i) })', kind: 'via', to: 'settings/editor-report.js' },
     { at: 'await remove(x.ref, x.token, { fetch: (u, i) => fetch(u, i) })', kind: 'via', to: 'settings/editor-report.js' },
   ],
   // Ultra's bar keeps its own sheet's text for the next page's first paint (navigation/nav.js first).
