@@ -396,3 +396,22 @@ test('a live flush waits for a batch already in storage and orders later writes 
   await Promise.all([first, live, second]);
   assert.deepEqual(p.local[pageKeys(p.local)[0]].entries.map(e => e.m), ['one', 'two']);
 });
+
+test('a failed page write reports failure and a later flush retries the pending entry', async () => {
+  const p = load();
+  const area = p.ctx.chrome.storage.local, set = area.set;
+  p.D.log('error', 'still pending');
+  area.set = async () => { throw Error('storage unavailable'); };
+  assert.deepEqual(plain(await p.send({ type: 'glaze:diag-flush' })), { ok: false });
+  area.set = set;
+  assert.deepEqual(plain(await p.send({ type: 'glaze:diag-flush' })), { ok: true });
+  assert.deepEqual(p.local[pageKeys(p.local)[0]].entries.map(e => e.m), ['still pending']);
+});
+
+test('a capped page does not acknowledge new entries as persisted', async () => {
+  const p = load();
+  for (let i = 0; i < 20; i++) { p.D.log('info', i); await p.D.flush(); }
+  p.D.log('warn', 'over budget');
+  assert.deepEqual(plain(await p.send({ type: 'glaze:diag-flush' })), { ok: false });
+  assert.equal(p.writes.length, 20);
+});

@@ -30,7 +30,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
   const started = Date.now();
   let key, pending;
   const save = async () => {
-    dirty = false; last = Date.now(); writes++;
+    dirty = false; last = Date.now();
     try {
       if (!bg) {
         key ||= `diag:p:${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => 'abcdefghijklmnopqrstuvwxyz234567'[b & 31]).join('')}`;
@@ -38,15 +38,17 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
           route: clip(loc.pathname.replace(/\/(?:_?\d+(?:_\d+)*|[\w-]{20,}|[^/]*\d[^/]*\d[^/]*\d[^/]*)(?=\/|$)/g, '/:id'), 300) }), started, entries: list } });
       } else if (globalThis.GZ_DIAG_STORE) {
         const add = q.splice(0);
-        await GZ_DIAG_STORE.commit(C.storage.local, add).catch((e) => { q.unshift(...add); throw e; });
+        await GZ_DIAG_STORE.commit(C.storage.local, add).catch((e) => { q.unshift(...add); q.splice(0, q.length - 200); throw e; });
       } else throw 0;
-    } catch { dirty = bg; }
+      writes++;
+      return true;
+    } catch { dirty = true; return false; }
   };
   const write = () => {
     clearTimeout(timer);
     timer = 0;
     if (pending) return dirty ? pending.then(write) : pending;
-    if (!dirty || (!bg && writes > 19)) return Promise.resolve();
+    if (!dirty || (!bg && writes >= 20)) return Promise.resolve(!dirty);
     pending = save().finally(() => { pending = null; });
     return pending;
   };
@@ -85,7 +87,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
   if (!bg) {
     on('pagehide', write);
     globalThis.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') write(); });
-    try { C.runtime.onMessage.addListener((m, _, reply) => { if (m?.type !== 'glaze:diag-flush') return undefined; write().then(() => reply({ ok: true })); return true; }); } catch { /* none here */ }
+    try { C.runtime.onMessage.addListener((m, _, reply) => { if (m?.type !== 'glaze:diag-flush') return undefined; write().then((ok) => reply({ ok })); return true; }); } catch { /* none here */ }
   }
   return { log: (l, m) => log(l, m), entries: () => list.map((e) => ({ ...e })), flush: write };
 })();
