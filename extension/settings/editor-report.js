@@ -165,7 +165,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
 
     $('report-save').addEventListener('click', () => {
       if (!report) return;
-      const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+      const url = URL.createObjectURL(new Blob([JSON.stringify(report)], { type: 'application/json' }));
       const a = Object.assign(document.createElement('a'), { href: url, download: `glaze-report-${report.created.slice(0, 19).replace(/[:T]/g, '-')}.json` });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60000);

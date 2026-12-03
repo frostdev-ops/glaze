@@ -125,3 +125,14 @@ test('receipt fields must be strings and the receipt date must render', async ()
   assert.equal(r.ok, false);
   assert.deepEqual(E.sentList([{ ref: [REF], token: TOKEN, sent: 1 }, { ref: REF, token: TOKEN, sent: 1e100 }]), []);
 });
+
+
+test('Save file writes the exact bounded JSON bytes used by Send', async () => {
+  const { editor } = require('../helpers/report-editor.cjs');
+  let saved;
+  const report = { schema: 1, summary: 'text', created: '2026-12-03T10:00:00Z', sections: { logs: [] } };
+  const get = await editor({ message: (m) => m.op === 'build' ? { ok: true, report } : undefined,
+    globals: { Blob, URL: class extends URL { static createObjectURL(blob) { saved = blob; return 'blob:test'; } }, setTimeout() {} } });
+  get('report-save').fire('click');
+  assert.equal(await saved.text(), JSON.stringify(report));
+});
