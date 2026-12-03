@@ -412,3 +412,18 @@ test('refusing an explicit destination in a dirty course logs the rule without i
   assert.ok(a.g.api.bar.open('/ultra/courses/_5_1/grades', { native: true }));
   assert.ok(a.logs.some(([level, msg]) => level === 'warn' && msg === 'notice: {name} has unsaved work, so it stays where it was. (openAt)'));
 });
+
+test('disabling course tabs releases the work reader and stops recording edits until re-enabled', () => {
+  const { p, g, ask, field, key } = inFrame();
+  const f = field('textarea');
+  key(f, 'Before disable');
+  assert.equal(ask().length, 1);
+  g.api.sync(false);
+  assert.equal(p.doc.__gzCourseTabWork, undefined);
+  key(f, 'While disabled');
+  g.c.GZ_CTX.courseId = () => '_2_1';
+  g.api.sync(true);
+  assert.deepEqual(ask(), []);
+  key(f, 'New edit');
+  assert.deepEqual(ask(), [{ kind: 'textarea', n: 1 }]);
+});

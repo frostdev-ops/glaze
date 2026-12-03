@@ -2117,157 +2117,170 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   // sent holds what it sent). Another site's embed (a tool) counts once the student has gone into it, until it navigates;
   // a Writer box (Glaze's own frame) by the site's editor under it, which Writer keeps in step until it is sent. Answered
   // whenever the page around asks (workIn), so a filter picked, a box ticked or a search typed never counts.
-  const TEXT = new Set(['text', 'email', 'url', 'tel', 'password', 'number']);
-  const typed = new Map(); // field → its text before the student's first key
-  const before = new WeakMap(); // a proposed native edit only counts once its trusted input arrives
-  const submissions = new WeakMap();
-  // A later listener can cancel the submit. Use the submitted value only after dispatch ends.
-  const finishSubmit = (f) => {
-    const s = submissions.get(f);
-    if (!s || s.event.eventPhase) return;
-    submissions.delete(f);
-    if (!s.event.defaultPrevented) {
-      if (writers.has(f)) typed.set(f, s.value);
-      else typed.delete(f);
-    }
-  };
-  const into = new Set(); // another site's embeds the student went into
-  const writers = new WeakSet(); // the site's editors under a Writer box
-  const watched = new WeakSet();
   let frameWork = null;
-  const textOf = (el) => {
-    if (el.localName === 'input' && el.type === 'file') return el.files?.length ? 'selected' : '';
-    return (el.isContentEditable ? el.textContent : el.value) ?? '';
-  };
-  const fieldOf = (e) => {
-    const el = e.composedPath?.()[0] || e.target;
-    if (!el || el.closest?.('#gz-cmd')) return null;
-    if (el.localName === 'textarea') return searchBox(el) ? null : el;
-    if (el.localName === 'input') return TEXT.has(el.type) && !searchBox(el) ? el : null;
-    if (!el?.isContentEditable) return null;
-    let host = el;
-    while (host.parentElement?.isContentEditable) host = host.parentElement;
-    return searchBox(host) ? null : host;
-  };
-  // In this page still: connected, in documents whose frames are connected, up to this one.
-  const alive = (n) => {
-    if (!n.isConnected) return false;
-    for (let d = n.ownerDocument; d !== document;) {
-      const frame = d?.defaultView?.frameElement;
-      if (!frame?.isConnected || frame.contentDocument !== d) return false;
-      d = frame.ownerDocument;
+  const trackWork = (enable) => {
+    if (!framed || preview || enable === !!frameWork) return;
+    if (!enable) {
+      frameWork.stop();
+      frameWork = null;
+      delete document.__gzCourseTabWork;
+      return;
     }
-    return true;
-  };
-  const watchWriter = (frame) => {
-    if (!frame.matches('[data-gz-writer-frame]')) return false;
-    const root = (frame.closest('dialog.gz-writer-window') || frame).nextElementSibling;
-    if (root?.matches('[data-gz-writer]')) {
-      const ed = root.querySelector('.ql-editor') || root.querySelector('iframe')?.contentDocument?.body || root.querySelector('textarea');
-      if (ed) {
-        if (!typed.has(ed)) typed.set(ed, textOf(ed));
-        writers.add(ed);
+    const controller = new AbortController(), signal = controller.signal, capture = { capture: true, signal };
+    let focusTimer;
+    const TEXT = new Set(['text', 'email', 'url', 'tel', 'password', 'number']);
+    const typed = new Map(); // field → its text before the student's first key
+    const before = new WeakMap(); // a proposed native edit only counts once its trusted input arrives
+    const submissions = new WeakMap();
+    // A later listener can cancel the submit. Use the submitted value only after dispatch ends.
+    const finishSubmit = (f) => {
+      const s = submissions.get(f);
+      if (!s || s.event.eventPhase) return;
+      submissions.delete(f);
+      if (!s.event.defaultPrevented) {
+        if (writers.has(f)) typed.set(f, s.value);
+        else typed.delete(f);
       }
-    }
-    return true;
-  };
-  // Focus can move between sibling embeds without blurring the outer window again.
-  let focusedTool;
-  const activeTool = () => {
-    let d = document;
-    for (;;) {
-      let a = d.activeElement;
-      while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
-      if (a?.localName !== 'iframe') return;
-      let inner = null; try { inner = a.contentDocument; } catch { /* another site */ }
-      if (watchWriter(a)) return;
-      if (inner) { watchDoc(inner); d = inner; continue; }
-      let own = false; try { own = a.src.startsWith(chrome.runtime.getURL('')); } catch { /* reloaded */ }
-      return !own && !PLAYER.test(a.src) ? a : null;
-    }
-  };
-  const went = () => {
-    const a = activeTool();
-    if (a && a !== focusedTool && !into.has(a)) {
-      into.add(a);
-      a.addEventListener('load', () => into.delete(a), { once: true });
-    }
-    focusedTool = a;
-  };
-  const watchDoc = (d) => {
-    if (!d || watched.has(d)) return;
-    watched.add(d);
-    // Input in a child document does not bubble to this one. Cover editors already loaded and
-    // their replacement documents before the first key, including focus moving between siblings.
-    const watchFrame = (el) => {
-      if (el?.localName !== 'iframe') return;
-      try { if (!watchWriter(el)) watchDoc(el.contentDocument); } catch { /* cross-origin tool */ }
     };
-    d.addEventListener('load', (e) => watchFrame(e.target), true);
-    for (const el of d.querySelectorAll?.('iframe') || []) watchFrame(el);
-    d.addEventListener('beforeinput', (e) => {
-      const f = e.isTrusted && fieldOf(e);
-      if (f) { finishSubmit(f); before.set(f, textOf(f)); }
-    }, true);
-    d.addEventListener('input', (e) => {
-      const f = e.isTrusted && fieldOf(e);
-      if (!f) return;
-      finishSubmit(f);
-      const was = typed.get(f) ?? before.get(f) ?? (f.isContentEditable ? '' : f.defaultValue ?? '');
-      before.delete(f);
-      if (textOf(f) === was && !writers.has(f)) typed.delete(f);
-      else typed.set(f, was);
-    }, true);
-    d.addEventListener('change', (e) => {
-      const f = e.composedPath?.()[0] || e.target;
-      if (!e.isTrusted || f?.localName !== 'input' || f.type !== 'file') return;
-      finishSubmit(f);
-      if (f.files?.length) typed.set(f, '');
-      else typed.delete(f);
-    }, true);
-    d.addEventListener('submit', (e) => {
-      if (!e.isTrusted || (e.submitter?.getAttribute('formmethod') || e.target.method)?.toLowerCase() === 'dialog') return;
+    const into = new Set(); // another site's embeds the student went into
+    const writers = new WeakSet(); // the site's editors under a Writer box
+    const watched = new WeakSet();
+    const textOf = (el) => {
+      if (el.localName === 'input' && el.type === 'file') return el.files?.length ? 'selected' : '';
+      return (el.isContentEditable ? el.textContent : el.value) ?? '';
+    };
+    const fieldOf = (e) => {
+      const el = e.composedPath?.()[0] || e.target;
+      if (!el || el.closest?.('#gz-cmd')) return null;
+      if (el.localName === 'textarea') return searchBox(el) ? null : el;
+      if (el.localName === 'input') return TEXT.has(el.type) && !searchBox(el) ? el : null;
+      if (!el?.isContentEditable) return null;
+      let host = el;
+      while (host.parentElement?.isContentEditable) host = host.parentElement;
+      return searchBox(host) ? null : host;
+    };
+    // In this page still: connected, in documents whose frames are connected, up to this one.
+    const alive = (n) => {
+      if (!n.isConnected) return false;
+      for (let d = n.ownerDocument; d !== document;) {
+        const frame = d?.defaultView?.frameElement;
+        if (!frame?.isConnected || frame.contentDocument !== d) return false;
+        d = frame.ownerDocument;
+      }
+      return true;
+    };
+    const watchWriter = (frame) => {
+      if (!frame.matches('[data-gz-writer-frame]')) return false;
+      const root = (frame.closest('dialog.gz-writer-window') || frame).nextElementSibling;
+      if (root?.matches('[data-gz-writer]')) {
+        const ed = root.querySelector('.ql-editor') || root.querySelector('iframe')?.contentDocument?.body || root.querySelector('textarea');
+        if (ed) {
+          if (!typed.has(ed)) typed.set(ed, textOf(ed));
+          writers.add(ed);
+        }
+      }
+      return true;
+    };
+    // Focus can move between sibling embeds without blurring the outer window again.
+    let focusedTool;
+    const activeTool = () => {
+      let d = document;
+      for (;;) {
+        let a = d.activeElement;
+        while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+        if (a?.localName !== 'iframe') return;
+        let inner = null; try { inner = a.contentDocument; } catch { /* another site */ }
+        if (watchWriter(a)) return;
+        if (inner) { watchDoc(inner); d = inner; continue; }
+        let own = false; try { own = a.src.startsWith(chrome.runtime.getURL('')); } catch { /* reloaded */ }
+        return !own && !PLAYER.test(a.src) ? a : null;
+      }
+    };
+    const went = () => {
+      const a = activeTool();
+      if (a && a !== focusedTool && !into.has(a)) {
+        into.add(a);
+        a.addEventListener('load', () => into.delete(a), { once: true, signal });
+      }
+      focusedTool = a;
+    };
+    const watchDoc = (d) => {
+      if (!d || watched.has(d)) return;
+      watched.add(d);
+      // Input in a child document does not bubble to this one. Cover editors already loaded and
+      // their replacement documents before the first key, including focus moving between siblings.
+      const watchFrame = (el) => {
+        if (el?.localName !== 'iframe') return;
+        try { if (!watchWriter(el)) watchDoc(el.contentDocument); } catch { /* cross-origin tool */ }
+      };
+      d.addEventListener('load', (e) => watchFrame(e.target), capture);
+      for (const el of d.querySelectorAll?.('iframe') || []) watchFrame(el);
+      d.addEventListener('beforeinput', (e) => {
+        const f = e.isTrusted && fieldOf(e);
+        if (f) { finishSubmit(f); before.set(f, textOf(f)); }
+      }, capture);
+      d.addEventListener('input', (e) => {
+        const f = e.isTrusted && fieldOf(e);
+        if (!f) return;
+        finishSubmit(f);
+        const was = typed.get(f) ?? before.get(f) ?? (f.isContentEditable ? '' : f.defaultValue ?? '');
+        before.delete(f);
+        if (textOf(f) === was && !writers.has(f)) typed.delete(f);
+        else typed.set(f, was);
+      }, capture);
+      d.addEventListener('change', (e) => {
+        const f = e.composedPath?.()[0] || e.target;
+        if (!e.isTrusted || f?.localName !== 'input' || f.type !== 'file') return;
+        finishSubmit(f);
+        if (f.files?.length) typed.set(f, '');
+        else typed.delete(f);
+      }, capture);
+      d.addEventListener('submit', (e) => {
+        if (!e.isTrusted || (e.submitter?.getAttribute('formmethod') || e.target.method)?.toLowerCase() === 'dialog') return;
+        for (const f of typed.keys()) {
+          if (f.form === e.target && f.name && !f.matches?.(':disabled')) submissions.set(f, { event: e, value: textOf(f) });
+        }
+      }, capture);
+      d.defaultView?.addEventListener('blur', () => {
+        focusedTool = null;
+        clearTimeout(focusTimer);
+        focusTimer = setTimeout(went);
+      }, { signal });
+    };
+    const work = () => {
+      went();
+      const n = new Map(), out = [];
       for (const f of typed.keys()) {
-        if (f.form === e.target && f.name && !f.matches?.(':disabled')) submissions.set(f, { event: e, value: textOf(f) });
+        if (!alive(f)) { typed.delete(f); continue; }
+        finishSubmit(f);
+        if (!typed.has(f)) continue;
+        if (textOf(f) === typed.get(f)) {
+          if (!writers.has(f)) typed.delete(f);
+          continue;
+        }
+        const k = writers.has(f) ? 'writer' : f.isContentEditable ? 'contenteditable' : f.localName === 'textarea' ? 'textarea' : `input:${f.type}`;
+        n.set(k, (n.get(k) || 0) + 1);
       }
-    }, true);
-    d.defaultView?.addEventListener('blur', () => {
-      focusedTool = null;
-      setTimeout(went);
-    });
-  };
-  const work = () => {
-    went();
-    const n = new Map(), out = [];
-    for (const f of typed.keys()) {
-      if (!alive(f)) { typed.delete(f); continue; }
-      finishSubmit(f);
-      if (!typed.has(f)) continue;
-      if (textOf(f) === typed.get(f)) {
-        if (!writers.has(f)) typed.delete(f);
-        continue;
+      for (const a of into) {
+        if (!alive(a)) { into.delete(a); continue; }
+        n.set('embed', (n.get('embed') || 0) + 1);
       }
-      const k = writers.has(f) ? 'writer' : f.isContentEditable ? 'contenteditable' : f.localName === 'textarea' ? 'textarea' : `input:${f.type}`;
-      n.set(k, (n.get(k) || 0) + 1);
-    }
-    for (const a of into) {
-      if (!alive(a)) { into.delete(a); continue; }
-      n.set('embed', (n.get('embed') || 0) + 1);
-    }
-    const unmirrored = globalThis.GZ_WRITER?.unmirrored?.();
-    if (unmirrored) n.set('writer-unmirrored', unmirrored);
-    for (const [kind, c] of n) out.push({ kind, n: c });
-    return out;
+      const unmirrored = globalThis.GZ_WRITER?.unmirrored?.();
+      if (unmirrored) n.set('writer-unmirrored', unmirrored);
+      for (const [kind, c] of n) out.push({ kind, n: c });
+      return out;
+    };
+    watchDoc(document);
+    document.__gzCourseTabWork = work;
+    frameWork = { read: work, stop() { controller.abort(); clearTimeout(focusTimer); } };
   };
   if (framed && !preview) {
-    watchDoc(document);
-    frameWork = work;
-    document.__gzCourseTabWork = work;
     let hidAt = 0; // since when the page around has said this frame is hidden ('drawn' says for how long)
     // What the student does here, said as it happens for a problem report; unsaved work is work(), asked for.
-    for (const event of ['input', 'change', 'submit']) document.addEventListener(event, (e) => { if (on && e.isTrusted && !e.target?.closest?.('#gz-cmd')) {
-        try { window.top.document.__gzCourseTabEdited?.(document, event, fieldKind(e)); } catch { /* owner navigated */ }
-      } }, true);
+    for (const event of ['input', 'change', 'submit']) document.addEventListener(event, (e) => {
+      if (!on || !e.isTrusted || e.target?.closest?.('#gz-cmd')) return;
+      try { window.top.document.__gzCourseTabEdited?.(document, event, fieldKind(e)); } catch { /* owner navigated */ }
+    }, true);
     addEventListener('message', (e) => {
       if (e.origin !== location.origin || e.source !== window.top) return;
       if (e.data?.gzCtab === 'visible' && typeof e.data.on === 'boolean') {
@@ -2672,6 +2685,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   const sync = (want) => {
     if (gone) return;
     if (signedOut) want = false;
+    trackWork(!!want);
     if (!want) {
       stopAhead();
       stopKeeping();
@@ -2757,6 +2771,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   const letGo = (e) => {
     try { if (chrome.runtime?.id) { e.preventDefault(); return; } } catch { /* reloaded */ }
     gone = true;
+    trackWork(false);
     ++showTurn;
     stopAhead();
     stopKeeping();
@@ -2780,6 +2795,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       ctx.scene();
       for (const n of ['GZ_SIDEBAR_UI', 'GZ_WIDGETS_UI', 'GZ_DOCREVIEW']) globalThis[n]?.cover?.();
     }
+    trackWork(true); // protect edits even before the first sync or window load
     if (!framed) document.__gzCourseTabEdited = edited;
     addEventListener(TAKE, letGo);
   }
@@ -2868,7 +2884,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       'files folders pages modules submissions quizzes syllabus dashboard users profile settings stream').split(' ')]);
   globalThis.GZ_DIAG?.state?.('coursetabs', () => {
     if (preview) return null;
-    if (framed) return frameWork && { held: frameWork() };
+    if (framed) return frameWork && { held: frameWork.read() };
     const now = Date.now();
     const area = (f) => {
       const p = pathOf(f).split(/[?#]/)[0].split('/');

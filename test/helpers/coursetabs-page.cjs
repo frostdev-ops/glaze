@@ -23,7 +23,11 @@ const page = () => {
     createElement: make, createElementNS: (_, t) => new E(t, doc),
     getElementById: (id) => root.all().find((e) => e.id === id) || null, querySelectorAll: q, querySelector: (s) => q(s)[0] || null,
     getElementsByClassName: () => bars,
-    addEventListener: (type, f) => { if (!events.has(type)) events.set(type, new Set()); events.get(type).add(f); },
+    addEventListener: (type, f, options) => {
+      if (!events.has(type)) events.set(type, new Set());
+      events.get(type).add(f);
+      options?.signal?.addEventListener('abort', () => events.get(type)?.delete(f), { once: true });
+    },
     removeEventListener: (type, f) => events.get(type)?.delete(f) });
   const bar = new E('div', doc); bar.className = 'bb-course-navigation'; body.append(bar);
   const store = new Map();
@@ -68,7 +72,7 @@ const glaze = (p, local, configure = () => {}) => {
     me: async () => '_9_1', settings: () => ({ tabs: GZ_SANITIZE({}).tabs }), scene() {}, holding: () => false, acted: () => 0, on: () => true };
   const c = { GZ_CTX: ctx, GZ_CTABS_LIB: L, GZ_SANITIZE, chrome, document: p.doc, sessionStorage: p.session,
     location: { origin, protocol: 'https:', pathname: '/ultra/courses/_1_1/outline', search: '', href: `${origin}/ultra/courses/_1_1/outline` },
-    performance: { now: p.clock.now, timeOrigin: 0 }, Element: El,
+    performance: { now: p.clock.now, timeOrigin: 0 }, Element: El, AbortController,
     Event: class { constructor(type, options) { this.type = type; this.cancelable = !!options?.cancelable; } preventDefault() { if (this.cancelable) this.defaultPrevented = true; } },
     MutationObserver: class { constructor(fn) { this.fn = fn; } observe(target) { this.target = target; p.observers.add(this); } disconnect() { p.observers.delete(this); this.target = null; } },
     setTimeout: p.clock.setTimeout, clearTimeout: p.clock.clearTimeout, requestAnimationFrame: p.clock.requestAnimationFrame, cancelAnimationFrame: p.clock.cancelAnimationFrame, innerWidth: 1280, innerHeight: 800,

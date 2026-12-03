@@ -366,7 +366,7 @@ test('disabling course tabs releases the standby document and cancels pending pr
     nudge() {}, html: { removeAttribute() {} }, keepClear() {}, measureRow() {}, listen() {}, capTimer: 0, sayTimer: 0,
     saveNow() {}, strip: null, aside: null, sizes: null, sized: [], lastBar: null, unpicture() {}, clearSlow() {},
     sessionStorage: { removeItem() {} }, snaps: new Map(), ctx: { site: 'ultra', courseId: () => '_1_1', scene() {} },
-    host: { remove() {} }, gone: false,
+    host: { remove() {} }, gone: false, trackWork() {},
   });
   p.api.standbyLater(); p.step(); // waiting for idle
   const { s, el } = standbyOf({ timer: 78 });
