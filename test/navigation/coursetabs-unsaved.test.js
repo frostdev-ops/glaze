@@ -220,13 +220,17 @@ test('four frames holding typed text still refuse a fifth course, in the same wo
   assert.equal(a.frames().includes(course(6)), true);
 });
 
-test('the document does not publish a student’s held work to page event listeners', () => {
+test('the document answers page events only where the page around can\'t read Glaze\'s world, and then with kinds and counts alone', () => {
   const { p, field, key } = inFrame();
   key(field('textarea'), 'Local draft');
   const replies = [];
   p.on('gz-ctab:held', (event) => replies.push(event.detail));
+  p.doc.__gzCourseTabEdited = () => {}; // the page around shares Glaze's world (Chrome, Safari)
   p.fire({ type: 'gz-ctab:ask' });
   assert.deepEqual(replies, []);
+  delete p.doc.__gzCourseTabEdited;
+  p.fire({ type: 'gz-ctab:ask' });
+  assert.deepEqual(replies, ['[{"kind":"textarea","n":1}]']);
 });
 
 test('page messages cannot add field names to the report or local edit log', async () => {
