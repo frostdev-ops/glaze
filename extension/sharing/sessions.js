@@ -82,6 +82,7 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
   const make = ({ local, sync, notes, keptFiles = null, db = database(), enqueue = (f) => f(), serial = (f) => f(), fetch, WebSocket, relay = C.SERVER, dev = false, permission = (server) => chrome.permissions.contains({ origins: [server + '/*'] }), now = Date.now, offerLook = async () => false, notify = () => {}, healthTimeout = 5000 }) => {
     check(dev || relay === C.SERVER, 'bad');
     let live = new Map(), ctl = new AbortController(), ports = 0, timer = 0, scheduled = false, generation = 0, wanted = new Set(), transfer = null;
+    let refreshed = null; // the last refresh: { at, sessions, status: { 'status[:error]': n } } (diagnostics/capture.js GZ_DIAG.state 'sharing')
     const save = async (r) => { check(JSON.stringify(r).length <= LIMIT.state, 'big'); await db.put('sessions', r.st.sid, r); };
     const all = async () => { const rs = await db.all('sessions'); check(Array.isArray(rs) && rs.length <= LIMIT.sessions, 'big'); return rs.map(load); };
     const record = async (sid) => load(await db.get('sessions', sid));
@@ -525,10 +526,12 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
       const mine = generation;
       if (!ports || !await enabled()) return stop();
       try {
-        const rs = await all();
+        const rs = await all(), seen = refreshed = { at: now(), sessions: rs.length, status: {} };
         for (const r of rs) {
           if (mine !== generation || !ports) return;
           if (!stuck(r)) await update(r).catch(() => {});
+          const k = r.st.gone ? 'gone' : `${r.status || 'offline'}${r.error ? `:${r.error}` : ''}`.slice(0, 30);
+          seen.status[k] = (seen.status[k] || 0) + 1;
         }
         if (mine === generation && ports) await listen(rs, mine);
       } finally {
@@ -720,6 +723,8 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
     };
     // Changes share one waiting turn, their keys gathered for it (none: every session may have changed). Once it
     // starts, the next change asks for another: a write can land while it waits on the relay, and that turn sends it.
+    globalThis.GZ_DIAG?.state('sharing', () => ({ ports, transfer: !!transfer, refreshed,
+      sockets: [...live.values()].slice(0, 20).map((socket) => ({ sessions: socket.sids?.length || 0, ...socket.state?.() })) }));
     return { handle, backupNotes, keys, stop, changed: (keys) => {
       if (!ports) return;
       const active = transfer;

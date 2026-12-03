@@ -133,6 +133,8 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
     // Staged transfers (background/background.js sets env.staged). Off: an item past BIG stays on the device ('large'), and any
     // a build that staged left is let go.
     const staging = env.staged === true;
+    // What a report shows of this worker's runs (diagnostics/capture.js GZ_DIAG.state 'drive').
+    const seen = { runs: 0, running: 0, last: null, skipped: {} };
     const chains = new Map();
     const queued = (name, fn) => {
       const p = (chains.get(name) || Promise.resolve()).then(fn, fn), tail = p.catch(() => {});
@@ -494,6 +496,7 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
             if (e?.why === 'missing') { await meet(slot, t); continue; }
             if (SKIP.has(e?.why) || (t.owner?.snap && e?.why === 'quota')) {
               console.warn('Sync to Google Drive: passed over a transfer', slot, e.why);
+              seen.skipped[e.why] = (seen.skipped[e.why] || 0) + 1;
               await dropMove(slot);
               if (e.why === 'denied' && t.owner?.doc && t.owner.key) await mark(t.owner.key);
               if (e.why !== 'denied' && t.owner?.key) await held('dirty', async () => { const m = (await S.get(DIRTY))[DIRTY] || {}; if (m[t.owner.key]) { delete m[t.owner.key]; await S.set({ [DIRTY]: m }); } });
@@ -1058,6 +1061,7 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
       // changed here, so it goes up once Drive takes it.
       if (SKIP.has(e?.why)) {
         console.warn('Sync to Google Drive: passed over', h, e.why);
+        seen.skipped[e.why] = (seen.skipped[e.why] || 0) + 1;
         const k = e.why === 'denied' && (key || (await docOf(h))?.key);
         if (k) await mark(k);
         return;
@@ -1274,7 +1278,14 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
         return { ok: false, why };
       } finally { client = null; }
     };
-    const run = (o = {}) => held('run', () => runNow(o));
+    const tracked = async (o) => {
+      const at = now(), kind = o.full ? 'full' : o.push ? 'push' : o.poke ? 'poke' : 'run';
+      seen.runs++; seen.running++;
+      try { const r = await runNow(o); seen.last = { at, ms: now() - at, kind, ok: !!r?.ok, ...(r?.why && { why: r.why }) }; return r; }
+      catch (e) { seen.last = { at, ms: now() - at, kind, ok: false, why: whyOf(e) }; throw e; }
+      finally { seen.running--; }
+    };
+    const run = (o = {}) => held('run', () => tracked(o));
 
     // Settings' switch. On: bound to the account connected now, and a full run. → that run's answer, or { ok: true } off.
     let switching = 0;
@@ -1294,7 +1305,7 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
         await setState({ ...(changed && { folder: null, data: null, moving: null, backups: null, snap: null, snapSkip: null, last: null }),
           token: null, again: 0, on: true, off: false, account: who, problem: null, wait: 0, fails: 0 }, () => request === switching);
         if (request !== switching) return { ok: false, why: 'off' };
-        return runNow({ full: true });
+        return tracked({ full: true });
       });
     };
     // A document written here (the worker's storage listener): pushed once saving pauses.
@@ -1319,6 +1330,7 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
     };
     // busy: a run under way (one a stopped worker left counts for two minutes at most).
     const status = async () => { const s = await state(); return { on: !!s.on, last: s.last || null, problem: s.problem || null, busy: !!s.busy && now() - s.busy < 120e3 }; };
+    globalThis.GZ_DIAG?.state('drive', () => ({ runs: seen.runs, running: seen.running > 0, pushQueued: !!cancel, staging, last: seen.last, skipped: { ...seen.skipped } }));
     return { set, run, touched, nudge, poke, status };
   };
 

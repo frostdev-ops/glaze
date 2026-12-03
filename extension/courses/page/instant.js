@@ -73,7 +73,7 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
     box.setAttribute('aria-hidden', 'true');
     box.inert = true;
     if (!L.build(document, box, x.rec.nodes, where())) return;
-    Object.assign(x, { copy: box, tx: 0, ty: 0, onMove: () => follow(x) });
+    Object.assign(x, { copy: box, tx: 0, ty: 0, onMove: () => follow(x), painted: true });
     m.append(box);
     html.setAttribute('data-gz-instant', x.kind);
     shown(true);
@@ -155,7 +155,7 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
       keepIdle(x);
       return;
     }
-    if (x.copy && L.failed(m)) unpaint(x);
+    if (x.copy && L.failed(m)) { x.failed = true; unpaint(x); }
     else if (x.copy && !x.copy.isConnected && m) { m.append(x.copy); x.ro?.disconnect(); x.ro?.observe(m); place(x); }
     else if (x.waiting && m) paint(x);
   };
@@ -183,11 +183,12 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
       lease.then(() => { if (x.ready) keepIdle(x); });
       if (x.ready) return;
       const [rec] = await Promise.all([copyOf(x.uid), settled]);
+      x.found = !rec ? 'none' : L.usable(rec, x.uid, kind, x.course) ? 'usable' : 'unusable';
       if (v !== x || x.expired || x.ready || x.copy || !on() || !L.usable(rec, x.uid, kind, x.course)) return;
       x.rec = rec;
       if (L.ready(kind, main(x))) return;
       paint(x);
-    }).catch((e) => { if (signedOut(e)) drop(); });
+    }).catch((e) => { x.me = signedOut(e) ? 'signed-out' : 'failed'; if (signedOut(e)) drop(); });
     check(x);
   };
   const end = (x) => { stop(x); unpaint(x); if (v === x) v = null; };
@@ -230,6 +231,9 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
     if (v && (!kind || v.path !== location.pathname)) end(v);
     if (kind && !v) start(kind);
   };
+  globalThis.GZ_DIAG?.state('instant', () => ({ on: on(), wanted, out, framed: framed(), picked, visit: v && { kind: v.kind, course: !!v.course, age: Date.now() - v.at,
+    student: !!v.uid, ...(v.me && { me: v.me }), lease: !!v.epoch, found: v.found || null, painted: !!v.painted, showing: !!v.copy, ready: !!v.ready, expired: !!v.expired,
+    failed: !!v.failed, waiting: !!v.waiting, kept: !!v.sent } }));
   return { sync, signout, now: () => (v ? { kind: v.kind, painted: !!v.copy, ready: v.ready } : null) };
 })();
 
