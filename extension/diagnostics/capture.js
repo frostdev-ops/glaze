@@ -1,13 +1,13 @@
 var GZ_DIAG = globalThis.GZ_DIAG || (() => {
-  const C = globalThis.chrome, loc = globalThis.location;
+  const root = globalThis, C = root.chrome, loc = root.location;
   let own;
   try { own = C.runtime.getURL('').toLowerCase(); } catch { return undefined; }
   const ext = !!loc && loc.href.toLowerCase().startsWith(own);
-  const file = ext && /\/(options|popup|welcome|writer|papers|reader|quick|host|preview)\.html$/.exec(loc.pathname)?.[1];
-  const page = ({ options: 'settings', host: 'offscreen' })[file] || file;
+  const page = ext && /\/(options|popup|welcome|writer|papers|reader|quick|host|preview)\.html$/.exec(loc.pathname)?.[1];
   const bg = !loc || (ext && !page);
-  const ctx = () => (bg ? 'background' : page || `page:${globalThis.GZ_SITE_ULTRA || /^\/ultra(\/|$)/.test(loc.pathname) ? 'ultra'
-    : document.querySelector('meta[name="keywords"][content^="moodle,"]') ? 'moodle' : globalThis.GZ_SITE_CANVAS ? 'canvas' : 'other'}`);
+  const ctx = () => bg ? 'background' : ({ options: 'settings', host: 'offscreen' })[page] || page || `page:${root.GZ_SITE_ULTRA || /^\/ultra(\/|$)/.test(loc.pathname) ? 'ultra'
+    : /(^|\.)moodlecloud\.com$/.test(loc.hostname) || document.querySelector('meta[name="keywords"][content^="moodle,"]') ? 'moodle'
+    : root.GZ_SITE_CANVAS || /(^|\.)instructure\.com$/.test(loc.hostname) ? 'canvas' : 'other'}`;
   const clip = (x, n) => {
     let s = String(x);
     if (s.length > n * 4) s = s.slice(0, n * 4).replace(/\S+$/, '[token]');
@@ -35,13 +35,12 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
       return true;
     } catch { dirty = true; return false; }
   };
-  const write = () => {
+  const write = async () => {
     clearTimeout(timer);
     timer = 0;
     if (pending) return dirty ? pending.then(write) : pending;
-    if (!dirty || (!bg && writes >= 20)) return Promise.resolve(!dirty);
-    pending = save().finally(() => { pending = null; });
-    return pending;
+    if (!dirty || (!bg && writes >= 20)) return !dirty;
+    return pending = save().finally(() => { pending = null; });
   };
   const log = (l, m, s, args) => {
     if (busy || !['error', 'warn', 'info'].includes(l)) return;
@@ -72,12 +71,12 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     const source = file || (typeof stack === 'string' && stack.match(/^(?:\s*at (?:[^\n]*? \()?|[^\s@]*@)([\w+.-]+:[^\s()]+):\d+\)?$/m)?.[1]);
     return ext || (typeof source === 'string' && source.toLowerCase().startsWith(own));
   };
-  const on = (t, f) => globalThis.addEventListener?.(t, e => { try { if (e.isTrusted !== false) f(e); } catch { /* inaccessible error */ } });
+  const on = (t, f) => root.addEventListener?.(t, e => { try { if (e.isTrusted !== false) f(e); } catch { /* inaccessible error */ } });
   on('error', (e) => { const s = e.error?.stack; if (mine(e.filename, s)) log('error', e.message || text(e.error), s); });
   on('unhandledrejection', (e) => { const r = e.reason, s = r?.stack; if (mine(null, s)) log('error', `Unhandled rejection: ${typeof r?.message === 'string' ? r.message : text(r)}`, s); });
   if (!bg) {
     on('pagehide', write);
-    globalThis.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') write(); });
+    root.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') write(); });
     C.runtime.onMessage?.addListener((m, _, reply) => {
       if (m?.type !== 'glaze:diag-flush') return;
       write().then(ok => reply({ ok }));

@@ -580,3 +580,12 @@ test('inaccessible error properties do not throw from global diagnostic listener
   await p.fire('unhandledrejection', { reason: unavailable });
   assert.deepEqual(plain(p.D.entries()), []);
 });
+
+test('document-start errors on built-in school hosts have an LMS before its scripts or head load', () => {
+  for (const [host, context] of [['school.instructure.com', 'page:canvas'], ['school.moodlecloud.com', 'page:moodle'],
+    ['notinstructure.com', 'page:other']]) {
+    const p = load({ href: 'https://' + host + '/' });
+    p.D.log('error', 'initialization');
+    assert.equal(p.D.entries()[0].c, context);
+  }
+});
