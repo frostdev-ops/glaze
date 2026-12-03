@@ -444,3 +444,15 @@ test('a site iframe with a Writer marker still protects its own tool document', 
   p.doc.activeElement = frameEl(p, 'https://tool.school.test/writer.html', { matches: () => true });
   assert.deepEqual(ask(), [{ kind: 'embed', n: 1 }]);
 });
+
+test('an input-only edit uses the text that was present when the editor received focus', () => {
+  const { p, ask, field } = inFrame();
+  const editor = field('div', { isContentEditable: true, textContent: 'Existing paragraph' });
+  p.fire({ type: 'focusin', isTrusted: true, target: editor });
+  editor.textContent = '';
+  p.fire({ type: 'input', isTrusted: true, target: editor });
+  assert.deepEqual(ask(), [{ kind: 'contenteditable', n: 1 }], 'deleting existing content is still an edit');
+  editor.textContent = 'Existing paragraph';
+  p.fire({ type: 'input', isTrusted: true, target: editor });
+  assert.deepEqual(ask(), []);
+});

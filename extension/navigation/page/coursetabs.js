@@ -2224,17 +2224,20 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
         if (activeTool() === el) focusedTool = el;
       }, capture);
       for (const el of d.querySelectorAll?.('iframe') || []) watchFrame(el);
-      d.addEventListener('beforeinput', (e) => {
+      const rememberBefore = (e) => {
         const f = e.isTrusted && fieldOf(e);
         if (f) { finishSubmit(f); before.set(f, textOf(f)); }
-      }, capture);
+      };
+      d.addEventListener('focusin', rememberBefore, capture);
+      d.addEventListener('beforeinput', rememberBefore, capture);
       d.addEventListener('input', (e) => {
         const f = e.isTrusted && fieldOf(e);
         if (!f) return;
         finishSubmit(f);
         const was = typed.get(f) ?? before.get(f) ?? (f.isContentEditable ? '' : f.defaultValue ?? '');
-        before.delete(f);
-        if (textOf(f) === was && !writers.has(f)) typed.delete(f);
+        const value = textOf(f);
+        before.set(f, value);
+        if (value === was && !writers.has(f)) typed.delete(f);
         else typed.set(f, was);
       }, capture);
       d.addEventListener('change', (e) => {
