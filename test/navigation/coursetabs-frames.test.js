@@ -309,7 +309,7 @@ test('four edited live frames refuse a fifth without opening or destroying a doc
   const show = vm.runInNewContext(part('  let drawerFrom = ', '  const drawerOn = ') + part('  const hostIn = ', '  // A frame is shown once') + part('  const show = async (cid) => {', '  // A tab: its frame') + '\nshow;', { PAGE: 'page', requestAnimationFrame() {}, nudge() {}, keepPage() {}, spare: new Map(), next: new Map(), popping: false,
     showTurn: 0, showing: '_2_1', shownFrom: '', shooting: null, on: true, frames, LIVE: 4,
     host: {}, strip: null, list: null, document: { activeElement: null }, location: {}, ctx: { site: 'ultra' },
-    say: (m) => notes.push(m), t: (s) => s,
+    say: (m) => notes.push(m), refused() {}, t: (s) => s,
     open: (c) => { shown.push(c); return null; }, drop: (c) => closed.push(c),
   });
   await show('_5_1');
@@ -495,7 +495,7 @@ test('native edits protect a live frame before window load and after a new docum
   const block = source.includes('  if (framed && !preview) {') ? part('  if (framed && !preview) {', '  // Ultra routes without reloading') : '';
   vm.runInNewContext(block, { PAGE: 'page', requestAnimationFrame() {}, nudge() {}, keepPage() {}, spare: new Map(), next: new Map(), popping: false,
     framed: '_2_1', preview: false, on: true, document: { addEventListener: (event, fn) => { handlers[event] = fn; } },
-    addEventListener() {}, toTop: (op) => sent.push(op),
+    addEventListener() {}, toTop: (op) => sent.push(op), fieldKind: () => 'other',
   });
   assert.equal(typeof handlers.input, 'function', 'protection is installed by the content module without waiting for window load');
   handlers.input({ isTrusted: false });

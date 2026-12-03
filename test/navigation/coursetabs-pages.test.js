@@ -112,7 +112,7 @@ function pages({ saved = new Map(), shooting = null } = {}) {
     split: (url) => { const i = url.indexOf('?'); return i < 0 ? [url, ''] : [url.slice(0, i), url.slice(i + 1)]; },
     readPrefs: async () => {}, hello: async () => {}, pass() {}, key: () => 'key', local: (fn) => fn({ get: (k, cb) => cb({}) }),
     t: (s) => s, P: () => ({ place: true }), save() {}, draw() {}, lay() {}, unpicture() {}, picture() {}, clearSlow() {}, later() {},
-    send: async () => null, say: (s) => notices.push(s),
+    send: async () => null, say: (s) => notices.push(s), refused() {},
   });
   const api = vm.runInContext(part('  let drawerFrom = ', '  const drawerOn = ') + part('  const pathOf = ', '  let showing = ') + part('  const drop = ', '  // Canvas loads a whole page')
     + part('  const openPage = ', '  // Canvas: a frame still loading')

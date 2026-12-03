@@ -41,7 +41,7 @@ function world({ at = '/courses/12/modules', showing = '12' } = {}) {
     split: (url) => { const i = url.indexOf('?'); return i < 0 ? [url, ''] : [url.slice(0, i), url.slice(i + 1)]; },
     shown: (e) => !!e, loading: () => false, pageable: (path) => !/^\/(?:login|logout|api)(?:\/|$)/.test(path),
     frameEl: (cid, url) => Object.assign(mkEl(blank()), { name: `gz-ctab:${cid}`, src: origin + url }),
-    save: () => calls.push(['save']), keepPage() {}, later() {}, showTurn: 0, waiting: '', wait: (cid) => calls.push(['wait', cid]), globalThis: {}, say: (s) => calls.push(['say', s]), t: (s) => s,
+    save: () => calls.push(['save']), keepPage() {}, later() {}, showTurn: 0, waiting: '', wait: (cid) => calls.push(['wait', cid]), globalThis: {}, say: (s) => calls.push(['say', s]), refused() {}, t: (s) => s,
     show: (cid) => calls.push(['show', cid]), reveal: (cid) => calls.push(['reveal', cid]),
     openAt: (cid, url) => calls.push(['course', cid, url]), openPage: (url) => calls.push(['page', url]),
     load: (cid, f, url) => { calls.push(['load', cid, url]); return true; }, guardFrame() {}, watch: () => calls.push(['watch']), hoist() {},

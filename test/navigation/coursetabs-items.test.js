@@ -44,7 +44,7 @@ const run = (over = {}) => {
     entry: () => `k${key}`, history: { pushState: () => { key++; did.push(['push']); }, back: () => did.push(['back']) },
     wait: (cid) => { c.waiting = cid; }, show: (cid) => { did.push(['show', cid]); c.showing = cid; },
     open: (cid, url) => { const f = frame(url, { ready: false }); c.frames.set(cid, f); did.push(['open', cid, url]); return f; },
-    toTop: (op, m) => did.push(['toTop', op, structuredClone(m)]), send: () => Promise.resolve(null), revoke() {}, say() {},
+    toTop: (op, m) => did.push(['toTop', op, structuredClone(m)]), send: () => Promise.resolve(null), revoke() {}, say() {}, refused() {},
     ...over,
   });
   const api = vm.runInContext(part('  const frameEl = ', '  // The stand-in over a frame') + `
