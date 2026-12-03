@@ -612,15 +612,18 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     f.edits = [...(f.edits || []).slice(-4), w];
     diag('info', `coursetabs: ${cid} edited (${w.ev} ${w.kind})`);
   };
-  // Read the current document's function in Glaze's isolated world. Page DOM events are public
-  // and cannot establish who answered. A navigation also replaces the document and its function.
+  // Whether a frame holds unsaved work now, asked of its own Glaze each time (trackWork, below): its function in Glaze's
+  // world (Chrome, Safari), else its answer on the document (worlds that share no expandos; the most held wins, so a
+  // page can't answer for it). No answer (a frame still loading, no Glaze there) holds nothing, as before any edit.
   const workIn = (f) => {
-    try {
-      const d = f.el.contentDocument;
-      if (d?.__gzCourseTabWork) return d.__gzCourseTabWork();
-      if (d?.location.href === 'about:blank' && !d.body?.childElementCount) return [];
-    } catch { /* inaccessible, or its reader is gone */ }
-    return [{ kind: 'unknown' }];
+    let d = null; try { d = f.el.contentDocument; } catch { return []; }
+    try { if (typeof d?.__gzCourseTabWork === 'function') return d.__gzCourseTabWork(); } catch { /* its reader is gone */ }
+    if (typeof d?.dispatchEvent !== 'function') return [];
+    let r = [];
+    const hear = (e) => { try { const v = JSON.parse(e.detail); if (Array.isArray(v) && v.length > r.length) r = v.slice(0, 20).filter((x) => /^[a-z:-]{1,24}$/.test(x?.kind) && Number.isInteger(x.n)).map((x) => ({ kind: x.kind, n: x.n })); } catch { /* not Glaze's answer */ } };
+    d.addEventListener('gz-ctab:held', hear);
+    try { d.dispatchEvent(new CustomEvent('gz-ctab:ask')); } catch { /* gone */ } finally { d.removeEventListener('gz-ctab:held', hear); }
+    return r;
   };
   const live = (f) => Object.defineProperty(f, 'dirty', { get: () => !!workIn(f).length, enumerable: true, configurable: true });
   // Every frame record with its course and role.
@@ -2284,6 +2287,11 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     };
     watchDoc(document);
     document.__gzCourseTabWork = work;
+    // On the document only where the page around can't read this world (Firefox): kinds and counts, which the site has.
+    document.addEventListener('gz-ctab:ask', () => {
+      let shared = false; try { shared = typeof window.top.document.__gzCourseTabEdited === 'function'; } catch { /* another site */ }
+      if (!shared) document.dispatchEvent(new CustomEvent('gz-ctab:held', { detail: JSON.stringify(work()) }));
+    }, { signal });
     frameWork = { read: work, stop() { controller.abort(); clearTimeout(focusTimer); } };
   };
   if (framed && !preview) {
