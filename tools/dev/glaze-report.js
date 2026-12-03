@@ -59,6 +59,13 @@ const summary = (r) => {
 if (require.main === module) {
   const file = process.argv[2];
   if (!file) { console.error('usage: node tools/dev/glaze-report.js <report.json>'); process.exit(2); }
-  console.log(summary(JSON.parse(fs.readFileSync(file, 'utf8'))));
+  try {
+    const report = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!isObj(report) || report.schema !== 1 || typeof report.summary !== 'string') throw new Error();
+    console.log(summary(report));
+  } catch {
+    console.error('Could not read a schema 1 Glaze report.');
+    process.exitCode = 1;
+  }
 }
 module.exports = { summary };

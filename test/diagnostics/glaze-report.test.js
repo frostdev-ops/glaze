@@ -42,3 +42,17 @@ test('the reader tolerates invalid dates and malformed optional feature collecti
   const s = { logs: [{ t: 1e100, l: 'error', m: 'example' }], features: { ai: { connections: [null], calls: { error: 'unread' } }, mods: [null] } };
   assert.match(summary({ summary: 'still readable', sections: s }), /still readable/);
 });
+
+
+test('a bad fetch leaves the previous report file intact', (t) => {
+  const fs = require('node:fs'), os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glaze-report-cli-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const ref = 'gr_abcdefghijkl', saved = path.join(dir, ref + '.json');
+  fs.copyFileSync(FIXTURE, saved);
+  fs.writeFileSync(path.join(dir, 'ssh'), '#!/bin/sh\necho unavailable\n', { mode: 0o700 });
+  const cli = path.join(__dirname, '../../tools/dev/glaze-report.sh');
+  const run = require('node:child_process').spawnSync(cli, [ref, dir], { env: { ...process.env, PATH: dir + ':' + process.env.PATH } });
+  assert.notEqual(run.status, 0);
+  assert.equal(fs.readFileSync(saved, 'utf8'), fs.readFileSync(FIXTURE, 'utf8'));
+});
