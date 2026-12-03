@@ -10,12 +10,10 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     : document.querySelector('meta[name="keywords"][content^="moodle,"]') ? 'moodle' : globalThis.GZ_SITE_CANVAS ? 'canvas' : 'other'}`);
   const clip = (x, n) => {
     let s = String(x);
-    if (s.length > n * 4) s = s.slice(0, n * 4).replace(/[\w.+@-]+$/, '');
-    return s.replace(/(\/\/)[^/\s?#"<>]*@/g, '$1').replace(/[^\s"<>]+/g, (word) => {
-      const cut = word.search(/[?#]/);
-      return cut > 0 || word.startsWith('?') ? word.slice(0, cut) : word;
-    })
-      .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, '[email]')
+    if (s.length > n * 4) s = s.slice(0, n * 4).replace(/\S+$/, '[token]');
+    return s.replace(/(\/\/)[^/\s?#"<>]*@/g, '$1')
+      .replace(/(?<![\w.%+'-])[\w.%+'-]+@[\w-]+(?:\.[\w-]+)+/g, '[email]')
+      .replace(/[^\s"<>]+/g, word => word.split(/[?#]/, 1)[0])
       .replace(/[\w-]{24,}/g, '[token]').slice(0, n);
   };
   const list = [], q = [];

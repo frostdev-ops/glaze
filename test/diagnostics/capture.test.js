@@ -565,3 +565,10 @@ test('legacy storage can prune its random page keys on later starts without re-r
   assert.deepEqual(local, { unrelated: 'untouched' });
   assert.ok(!next.reads.includes(null));
 });
+
+test('long tokens retain a redaction marker and email local parts are redacted in full', () => {
+  const p = load();
+  p.D.log('warn', 'a'.repeat(32000));
+  p.D.log('warn', "mail sam%work@college.edu or o'neil@school.edu");
+  assert.deepEqual(plain(p.D.entries().map(e => e.m)), ['[token]', 'mail [email] or [email]']);
+});
