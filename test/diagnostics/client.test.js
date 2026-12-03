@@ -143,3 +143,20 @@ test('review displays the schema number that the saved and sent payloads contain
   const get = await editor();
   assert.match(JSON.stringify(get('report-body').children), /"textContent":"schema"/);
 });
+
+
+test('deleting a report from another tab clears its reference and GitHub issue link', async () => {
+  const { editor } = require('../helpers/report-editor.cjs');
+  const { area } = require('../helpers/diag-env.cjs');
+  let changed;
+  const local = area({});
+  const get = await editor({ firefox: false, fetch: stub(201, { ok: true, ref: REF, token: TOKEN }),
+    storage: { local, onChanged: { addListener(fn) { changed = fn; } } } });
+  await get('report-send').fire('click');
+  const oldValue = local.data[E.SENT];
+  await local.set({ [E.SENT]: [] });
+  changed({ [E.SENT]: { oldValue, newValue: [] } }, 'local');
+  await new Promise(setImmediate);
+  assert.equal(get('report-ref-row').hidden, true);
+  assert.ok(!new URL(get('report-link').href).searchParams.get('body')?.includes(REF));
+});

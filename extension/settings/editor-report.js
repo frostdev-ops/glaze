@@ -214,8 +214,16 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     });
 
     const day = (ms) => when(ms);
+    const clearRef = () => {
+      $('report-ref-row').hidden = true;
+      $('report-ref').textContent = '';
+      link.href = baseIssue;
+    };
+    let draws = 0;
     const draw = async () => {
+      const version = ++draws;
       const { [SENT]: raw } = await chrome.storage.local.get(SENT).catch(() => ({}));
+      if (version !== draws) return;
       const sent = [...unsaved.values(), ...sentList(raw).filter((x) => !unsaved.has(x.ref) && !removed.has(x.ref))];
       $('report-sent-title').hidden = !sent.length;
       list.replaceChildren(...sent.map((x) => {
@@ -233,11 +241,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
             unsaved.delete(x.ref);
             try { await changeSent((entries) => entries.filter((y) => y.ref !== x.ref)); }
             catch { removed.add(x.ref); }
-            if ($('report-ref').textContent === x.ref) {
-              $('report-ref-row').hidden = true;
-              $('report-ref').textContent = '';
-              link.href = baseIssue;
-            }
+            if ($('report-ref').textContent === x.ref) clearRef();
             say(t('Deleted.'));
             draw();
           } finally { del.disabled = false; }
@@ -247,7 +251,12 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
       }));
     };
     draw();
-    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[SENT]) draw(); });
+    chrome.storage.onChanged.addListener((ch, area) => {
+      if (area !== 'local' || !ch[SENT]) return;
+      const ref = $('report-ref').textContent;
+      if (ref && sentList(ch[SENT].oldValue).some((x) => x.ref === ref) && !sentList(ch[SENT].newValue).some((x) => x.ref === ref)) clearRef();
+      draw();
+    });
 
   };
 
