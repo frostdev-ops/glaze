@@ -218,12 +218,26 @@ test('an immediate report includes the owner notice when a child answers the bro
   chrome.tabs.sendMessage = async (_, message, target) => {
     if (message.type === 'glaze:diag-flush' && target?.frameId === 0) {
       await new Promise(setImmediate);
-      local['diag:p:aaaaaaaaaaaa'] = { entries: [{ t: 25, c: 'page:canvas', l: 'warn', m: 'notice: course tabs full' }] };
+      local['diag:p:aaaaaaaaaaaa'] = { entries: [{ t: 25, c: 'page:canvas', l: 'warn', m: `notice: ${TABS_FULL} (room)` }] };
     }
     return { ok: true };
   };
   const r = await REPORT.answer({ op: 'build', summary: 'Course refused' }, own, { chrome, siteOf });
-  assert.ok(r.report.sections.logs.some((e) => e.m === 'notice: course tabs full'));
+  assert.ok(r.report.sections.logs.some((e) => e.m === `notice: ${TABS_FULL} (room)`));
+});
+
+// The owner's case: a course-tab refusal reaches the report with the rule that refused and what each frame holds.
+const TABS_FULL = 'Close a course tab before opening another to keep your unsaved work.';
+test('a course-tab refusal keeps its rule in the notice and its counts and frames beside it', async () => {
+  const entries = [
+    { t: 1, l: 'warn', c: 'page:ultra', m: `notice: ${TABS_FULL} (room)` },
+    { t: 1, l: 'warn', c: 'page:ultra', m: 'coursetabs: refused (room: 4 of LIVE 4 frames; unsaved: _102_1 live select, _103_1 live checkbox)' },
+    ...['canKeep', 'item'].map((rule, i) => ({ t: 2 + i, l: 'warn', c: 'page:ultra', m: `notice: ${TABS_FULL} (${rule})` })),
+    ...['visitTab', 'openAt', 'openPage', 'remoteClose', 'nativeRoute'].map((rule, i) => ({ t: 5 + i, l: 'warn', c: 'page:ultra', m: `notice: Close or unpin a tab to open another course tab. (${rule})` })),
+  ];
+  const { chrome } = fakeChrome({ local: { 'diag:p:aaaaaaaaaaaa': { v: 1, ctx: 'page:ultra', entries } } });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+  assert.deepEqual(report.sections.logs.map((e) => e.m), entries.map((e) => e.m));
 });
 
 test('older Writer progress and successful resize notices do not appear in a report', async () => {
