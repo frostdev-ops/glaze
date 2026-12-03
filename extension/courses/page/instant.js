@@ -186,12 +186,14 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
       lease.then(() => { if (x.ready) keepIdle(x); });
       if (x.ready) return;
       const [rec] = await Promise.all([copyOf(x.uid), settled]);
-      x.found = !rec ? 'none' : L.usable(rec, x.uid, kind, x.course) ? 'usable' : 'unusable';
-      if (v !== x || x.expired || x.ready || x.copy || !on() || !L.usable(rec, x.uid, kind, x.course)) return;
+      if (v !== x || x.expired || x.ready || x.copy || !on()) return;
+      const usable = L.usable(rec, x.uid, kind, x.course);
+      x.found = usable ? 'usable' : rec ? 'unusable' : 'none';
+      if (!usable) return;
       x.rec = rec;
       if (L.ready(kind, main(x))) return;
       paint(x);
-    }).catch((e) => { x.me = signedOut(e) ? 'signed-out' : 'failed'; if (signedOut(e)) drop(); });
+    }).catch((e) => { if (signedOut(e)) drop(); else x.me = 'failed'; });
     check(x);
   };
   const end = (x) => { stop(x); unpaint(x); if (v === x) v = null; };

@@ -1287,6 +1287,23 @@ test('a matching capture replaces a stored copy with obsolete record metadata', 
 
 // A diagnostic report's look (GZ_DIAG.state 'instant', docs/diagnostics.md): this visit's page kind and how far it got,
 // never the student's id, a course id or what the copy shows.
+test('diagnostics reuse the active visit\'s copy check and skip expired visits', async () => {
+  for (const expired of [false, true]) {
+    const p = site({ local: stored('_900_1', 'grades', 'ultra-instant-grades.html') });
+    const lib = p.c.GZ_INSTANT_LIB, usable = lib.usable;
+    let checks = 0, release;
+    lib.usable = (...args) => { checks++; return usable(...args); };
+    p.sync(true, new Promise((resolve) => { release = resolve; }));
+    p.answer('_900_1');
+    await settle();
+    if (expired) p.timers.find((timer) => timer.ms === 20000).f();
+    release();
+    await settle();
+    assert.equal(checks, expired ? 0 : 1);
+    assert.equal(!!p.copy(), !expired);
+  }
+});
+
 test('diagnostics: the visit\'s kind, whether a usable copy was found and painted, and whether Ultra\'s view came', async () => {
   const p = site({ local: stored('_900_1', 'grades', 'ultra-instant-grades.html') });
   p.sync();
