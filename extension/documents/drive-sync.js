@@ -1345,7 +1345,7 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
     };
     // busy: a run under way (one a stopped worker left counts for two minutes at most).
     const status = async () => { const s = await state(); return { on: !!s.on, last: s.last || null, problem: s.problem || null, busy: !!s.busy && now() - s.busy < 120e3 }; };
-    globalThis.GZ_DIAG?.state('drive', () => ({ runs: seen.runs, running: seen.running > 0, pushQueued: !!cancel || seen.waitingPushes > 0, staging, last: seen.last, skipped: { ...seen.skipped } }));
+    globalThis.GZ_DIAG?.state?.('drive', () => ({ runs: seen.runs, running: seen.running > 0, pushQueued: !!cancel || seen.waitingPushes > 0, staging, last: seen.last, skipped: { ...seen.skipped } }));
     return { set, run, touched, nudge, poke, status };
   };
 

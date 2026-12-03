@@ -421,7 +421,7 @@ var GZ_AI_LOCAL = globalThis.GZ_AI_LOCAL || (() => {
       ...(vision && { pictures: { context: windowOf(pics.model) } }) }], source: 'live', at: Date.now() };
   };
   // Pair cached rates with the first ten listed models locally. A catalog or storage key never becomes a report field.
-  globalThis.GZ_DIAG?.state('rime', () => ({
+  globalThis.GZ_DIAG?.state?.('rime', () => ({
     link: env?.link?.state?.() ?? null, broken, preparing: { text: !!preparing.text, pictures: !!preparing.pictures },
     models: listed.slice(0, 10).map((m) => {
       const rate = typeof m.id === 'string' && m.id.length <= 64 ? rates?.get(m.id) : undefined;

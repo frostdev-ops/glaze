@@ -970,7 +970,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (A().attemptAt(at.path) && !at.attempt) return;
     for (const b of A().boxes(document, at, (ed) => boxes.has(ed) || declined.has(ed) || Date.now() - (failed.get(ed) || 0) < 60000)) mount(b);
   };
-  globalThis.GZ_DIAG?.state('writer', () => {
+  globalThis.GZ_DIAG?.state?.('writer', () => {
     const sample = [];
     for (const b of boxes.values()) {
       sample.push({ kind: b.kind, mode: b.mode, frame: b.frame?.tagName === 'IFRAME' && b.frame.isConnected, ready: !!b.ready,

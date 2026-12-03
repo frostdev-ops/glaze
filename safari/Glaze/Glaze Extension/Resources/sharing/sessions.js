@@ -735,7 +735,7 @@ var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
     };
     // Changes share one waiting turn, their keys gathered for it (none: every session may have changed). Once it
     // starts, the next change asks for another: a write can land while it waits on the relay, and that turn sends it.
-    diagnostics?.state('sharing', () => ({ ports, transfer: !!transfer, refreshed,
+    diagnostics?.state?.('sharing', () => ({ ports, transfer: !!transfer, refreshed,
       sockets: [...live.values()].slice(0, 20).map((socket) => ({ sessions: socket.sids?.length || 0, ...socket.state?.() })) }));
     return { handle, backupNotes, keys, stop, changed: (keys) => {
       if (!ports) return;

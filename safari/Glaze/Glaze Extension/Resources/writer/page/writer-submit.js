@@ -522,7 +522,7 @@ var GZ_WRITER_SUBMIT = globalThis.GZ_WRITER_SUBMIT || (() => {
   };
   // armed(box): this step has the box's Ultra buttons (writer/page/writer.js holds a press until it does).
   const press = (box, b, type = 'click') => { if (live().has(box) && box.full && ownerOf(b) === box) act(box, b, { type, preventDefault() {}, stopImmediatePropagation() {} }); };
-  globalThis.GZ_DIAG?.state('writerSubmit', () => ({ running, armed: armed.size, giving, last }));
+  globalThis.GZ_DIAG?.state?.('writerSubmit', () => ({ running, armed: armed.size, giving, last }));
   return { hear, press, handIn, passing: (button) => button === passing, armed: (box) => live().has(box), disarm: (box) => armed.delete(box) };
 })();
 

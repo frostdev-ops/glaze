@@ -236,7 +236,7 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
     if (v && (!kind || v.path !== location.pathname)) end(v);
     if (kind && !v) start(kind);
   };
-  globalThis.GZ_DIAG?.state('instant', () => ({ on: on(), wanted, out, framed: framed(), picked, visit: v && { kind: v.kind, course: !!v.course, age: Date.now() - v.at,
+  globalThis.GZ_DIAG?.state?.('instant', () => ({ on: on(), wanted, out, framed: framed(), picked, visit: v && { kind: v.kind, course: !!v.course, age: Date.now() - v.at,
     student: !!v.uid, ...(v.me && { me: v.me }), lease: !!v.epoch, found: v.found || null, painted: !!v.painted, showing: !!v.copy, ready: !!v.ready, expired: !!v.expired,
     failed: !!v.failed, waiting: !!v.waiting, kept: !!v.kept } }));
   return { sync, signout, now: () => (v ? { kind: v.kind, painted: !!v.copy, ready: v.ready } : null) };
