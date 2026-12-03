@@ -582,9 +582,9 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   const toTop = (op, m = {}) => { try { window.top.postMessage({ gzCtab: op, ...m }, location.origin); } catch { /* gone */ } };
   // ---- for a problem report (diagnostics/capture.js) ------------------------------------------------------------
   // What kind of field an edit came from, never its text: the report says why a frame counted as unsaved work.
-  const SEARCH = /search|filter/i;
+  // Its words (camelCase split): a search or filter box, not "research".
   const searchBox = (el) => el.type === 'search' || el.getAttribute?.('role') === 'searchbox' || !!el.closest?.('[role="search"], search')
-    || SEARCH.test([el.name, el.id, el.placeholder, el.getAttribute?.('aria-label')].join(' '));
+    || [el.name, el.id, el.placeholder, el.getAttribute?.('aria-label')].join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).some((w) => w === 'search' || w === 'filter');
   const fieldKind = (e) => {
     if (e.type === 'submit') return 'form';
     const el = e.composedPath?.()[0] || e.target;
