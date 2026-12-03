@@ -31,3 +31,29 @@ test('stored session status and error contribute only known codes to reports', a
   await settle();
   assert.deepEqual(read().refreshed.status, { 'unknown:unknown': 1, 'offline:unknown': 1, 'big:state': 1, incomplete: 1, gone: 1 });
 });
+
+test('a report keeps the last completed refresh while its successor is running or cancelled', async (t) => {
+  let reached, resume;
+  const waiting = new Promise((resolve) => { reached = resolve; });
+  const gate = new Promise((resolve) => { resume = () => resolve(false); });
+  const { worker, records, read, settle } = device(t, { permission: () => { reached(); return gate; } });
+  records.push({ st: { server: Sharing.SERVER, gone: true } });
+  worker.connect();
+  await settle();
+  const completed = read().refreshed;
+  assert.deepEqual(completed.status, { gone: 1 });
+  records.push({ st: { server: Sharing.SERVER }, status: 'offline' });
+  worker.connect();
+  await waiting;
+  const during = read().refreshed;
+  worker.stop();
+  resume();
+  await settle();
+  assert.deepEqual(during, completed);
+  assert.deepEqual(read().refreshed, completed);
+
+  worker.connect();
+  await settle();
+  assert.equal(read().refreshed.sessions, 2);
+  assert.deepEqual(read().refreshed.status, { gone: 1, offline: 1 });
+});
