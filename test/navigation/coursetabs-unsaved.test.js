@@ -1,0 +1,206 @@
+// Unsaved work in a course tab's frame (navigation/page/coursetabs.js): text the student typed that is still in a field,
+// asked of the frame's own Glaze whenever the page around needs room, never a flag left set by any edit. A filter picked,
+// a box ticked, a search typed or a form sent doesn't keep a frame; typed text, Writer's unsent box and a tool the student
+// went into do, and the refusal keeps its words. The owner's report (2026-12-03): "cannot open course tab… despite not
+// having any unfinished work"; the page itself: checks/diagnostics/coursetabs-report-check.js.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { page, glaze, settle, origin, L } = require('../helpers/coursetabs-page.cjs');
+
+const NOTICE = 'Close a course tab before opening another to keep your unsaved work.';
+class CustomEvent { constructor(type, o) { this.type = type; this.detail = o?.detail; } }
+
+// ---- in a tab's frame: what its Glaze answers ----
+const inFrame = () => {
+  const p = page();
+  p.doc.dispatchEvent = p.fire;
+  p.doc.defaultView = { addEventListener: p.on };
+  const g = glaze(p, {}, (c) => { c.GZ_CTX.tabFrame = '_2_1'; c.CustomEvent = CustomEvent; c.URL = URL; });
+  const ask = () => {
+    let r;
+    const hear = (e) => { r = JSON.parse(e.detail); };
+    p.on('gz-ctab:held', hear);
+    p.fire({ type: 'gz-ctab:ask' });
+    p.off('gz-ctab:held', hear);
+    return r;
+  };
+  // A field of this page; the student's keys are a beforeinput, the text changing, then an input.
+  const field = (localName, more = {}) => ({ localName, type: localName === 'input' ? 'text' : undefined, value: '', defaultValue: '', isConnected: true, ownerDocument: p.doc,
+    getAttribute: () => null, closest: () => null, ...more });
+  const key = (el, text, trusted = true) => {
+    const e = { isTrusted: trusted, target: el, composedPath: () => [el] };
+    p.fire({ type: 'beforeinput', ...e });
+    if ('textContent' in el && el.isContentEditable) el.textContent = text; else el.value = text;
+    p.fire({ type: 'input', ...e });
+  };
+  return { p, g, ask, field, key };
+};
+
+test('a filter picked, a box ticked, a radio chosen or a search typed is no unsaved work', () => {
+  const { p, ask, field, key } = inFrame();
+  const select = field('select'), tick = field('input', { type: 'checkbox' }), radio = field('input', { type: 'radio' });
+  for (const el of [select, tick, radio]) for (const type of ['input', 'change']) p.fire({ type, isTrusted: true, target: el, composedPath: () => [el] });
+  key(field('input', { type: 'search' }), 'week 3');
+  key(field('input', { placeholder: 'Search content' }), 'week 3');
+  key(field('input', { getAttribute: (k) => (k === 'aria-label' ? 'Filter by name' : null) }), 'quiz');
+  assert.deepEqual(ask(), []);
+});
+
+test('typed text still in a textarea, a text input or a contenteditable is unsaved work; cleared or removed, it is not', () => {
+  const { ask, field, key } = inFrame();
+  const area = field('textarea'), line = field('input', { type: 'email' });
+  const host = field('div', { isContentEditable: true, textContent: '', parentElement: { isContentEditable: false } });
+  const inner = field('p', { isContentEditable: true, parentElement: host });
+  key(area, 'My answer');
+  key(line, 'me@school.test');
+  key(host, 'A reply');
+  assert.deepEqual(ask(), [{ kind: 'textarea', n: 1 }, { kind: 'input:email', n: 1 }, { kind: 'contenteditable', n: 1 }]);
+  // A key in a paragraph inside the editor is the editor's.
+  key(inner, 'more');
+  assert.deepEqual(ask().find((x) => x.kind === 'contenteditable'), { kind: 'contenteditable', n: 1 });
+  area.value = ''; line.isConnected = false; host.textContent = '';
+  assert.deepEqual(ask(), [], 'text cleared (a post sent), a field gone');
+});
+
+test('a field\'s own text before the first key is no unsaved work, and untrusted events never count', () => {
+  const { ask, field, key } = inFrame();
+  const edit = field('textarea', { value: 'Saved post', defaultValue: '' });
+  key(edit, 'Saved post!');
+  assert.deepEqual(ask(), [{ kind: 'textarea', n: 1 }]);
+  edit.value = 'Saved post';
+  assert.deepEqual(ask(), [], 'back to what the page gave it');
+  key(field('textarea'), 'scripted', false);
+  assert.deepEqual(ask(), []);
+});
+
+test('a sent form\'s text is no unsaved work until typed in again', () => {
+  const { p, ask, field, key } = inFrame();
+  const form = { contains: (x) => x === title };
+  const title = field('input', { form });
+  key(title, 'Draft title');
+  assert.equal(ask().length, 1);
+  p.fire({ type: 'submit', isTrusted: true, target: form, composedPath: () => [form] });
+  assert.deepEqual(ask(), []);
+  key(title, 'Draft title, v2');
+  assert.deepEqual(ask(), [{ kind: 'input:text', n: 1 }]);
+});
+
+const frameEl = (p, src, more = {}) => {
+  const on = {};
+  return { localName: 'iframe', src, isConnected: true, contentDocument: null, matches: () => false, closest: () => null,
+    addEventListener: (t, f) => { on[t] = f; }, load: () => on.load?.(), ...more };
+};
+
+test('another site\'s embed counts once the student went into it, until it navigates; a video player or Glaze\'s own frame never', () => {
+  const { p, ask } = inFrame();
+  const tool = frameEl(p, 'https://lti.tool.test/launch?x=1');
+  p.doc.activeElement = frameEl(p, 'https://www.youtube.com/embed/abc');
+  p.fire({ type: 'blur' }); p.clock.tick(1);
+  p.doc.activeElement = frameEl(p, 'safari-web-extension://glaze/options.html');
+  p.fire({ type: 'blur' }); p.clock.tick(1);
+  assert.deepEqual(ask(), []);
+  assert.deepEqual(ask(), [], 'an embed on the page, never gone into, is nothing');
+  p.doc.activeElement = tool;
+  p.fire({ type: 'blur' }); p.clock.tick(1);
+  assert.deepEqual(ask(), [{ kind: 'embed', host: 'lti.tool.test' }]);
+  tool.load();
+  assert.deepEqual(ask(), [], 'navigated: what was in it is gone already');
+});
+
+test('Writer\'s box counts while the site\'s editor under it holds other text than when the student went in, until it is sent', () => {
+  const { p, ask, field } = inFrame();
+  const ed = field('div', { isContentEditable: true, textContent: '' });
+  const root = { matches: (s) => s === '[data-gz-writer]', querySelector: (s) => (s === '.ql-editor, textarea' ? ed : null) };
+  p.doc.activeElement = frameEl(p, 'safari-web-extension://glaze/writer.html?host=x', { matches: (s) => s === '[data-gz-writer-frame]', nextElementSibling: root });
+  p.fire({ type: 'blur' }); p.clock.tick(1);
+  assert.deepEqual(ask(), []);
+  ed.textContent = 'Typed in Writer, kept in step';
+  assert.deepEqual(ask(), [{ kind: 'writer', n: 1 }]);
+  ed.textContent = '';
+  assert.deepEqual(ask(), [], 'posted: the site cleared its editor');
+});
+
+test('text typed in a same-origin embedded document (an editor\'s own frame) counts, and goes with that frame', () => {
+  const { p, ask } = inFrame();
+  const events = new Map();
+  const innerDoc = { activeElement: null, addEventListener: (t, f) => events.set(t, f) };
+  const holder = frameEl(p, 'about:blank', { contentDocument: innerDoc });
+  innerDoc.defaultView = { frameElement: holder, addEventListener() {} };
+  p.doc.activeElement = holder;
+  p.fire({ type: 'blur' }); p.clock.tick(1);
+  const body = { localName: 'body', isContentEditable: true, textContent: '', isConnected: true, ownerDocument: innerDoc, parentElement: { isContentEditable: false } };
+  const e = { isTrusted: true, target: body, composedPath: () => [body] };
+  events.get('beforeinput')(e); body.textContent = 'Essay'; events.get('input')(e);
+  assert.deepEqual(ask(), [{ kind: 'contenteditable', n: 1 }]);
+  holder.isConnected = false;
+  assert.deepEqual(ask(), []);
+});
+
+// ---- the page around: room for a fifth course ----
+const course = (i) => `_${i}_1`;
+const around = (answers) => {
+  const p = page(), logs = [];
+  let state = null;
+  const local = { [L.storeKey(origin, '_9_1')]: { tabs: [1, 2, 3, 4, 5, 6].map((i) => ({ cid: course(i), at: i })) } };
+  const g = glaze(p, local, (c) => { c.CustomEvent = CustomEvent; c.GZ_DIAG = { log: (l, m) => logs.push([l, m]), state: (k, f) => { if (k === 'coursetabs') state = f; } }; });
+  // Each frame's document answers as its Glaze would.
+  const make = p.doc.createElement;
+  p.doc.createElement = (t) => {
+    const el = make(t);
+    if (el.tagName === 'IFRAME') {
+      const on = new Map();
+      el.contentDocument = { addEventListener: (k, f) => on.set(k, f), removeEventListener: (k) => on.delete(k),
+        dispatchEvent: (e) => { if (e.type === 'gz-ctab:ask') on.get('gz-ctab:held')?.({ detail: JSON.stringify(answers(el.name.slice(8))) }); return true; } };
+    }
+    return el;
+  };
+  const frames = () => p.doc.querySelectorAll('iframe').map((e) => e.name.slice(8));
+  const said = () => p.doc.root.all().some((e) => e.textContent === NOTICE);
+  return { p, g, logs, frames, said, state: () => JSON.parse(JSON.stringify(state())) };
+};
+const fill = async (a) => {
+  a.g.api.sync(true);
+  await settle();
+  for (const i of [2, 3, 4, 5]) {
+    a.g.api.bar.visit(course(i));
+    await settle();
+    // What the student did there, as its frame says it.
+    const el = a.p.doc.querySelectorAll('iframe').find((e) => e.name === `gz-ctab:${course(i)}`);
+    for (const why of [{ ev: 'change', kind: 'select' }, { ev: 'change', kind: 'checkbox' }, { ev: 'input', kind: 'search' }, { ev: 'submit', kind: 'form' }])
+      a.p.fire({ type: 'message', origin, source: el.contentWindow, data: { gzCtab: 'edited', why } });
+  }
+};
+
+test('four tabs used without typing anything leave room: a fifth course opens, the least recently shown frame giving way', async () => {
+  const a = around(() => []);
+  await fill(a);
+  assert.deepEqual(a.frames().sort(), [2, 3, 4, 5].map(course));
+  a.g.api.bar.visit(course(6));
+  await settle();
+  assert.equal(a.said(), false, 'no refusal');
+  assert.equal(a.frames().includes(course(6)), true, 'the fifth course\'s frame');
+  assert.equal(a.frames().includes(course(2)), false, 'the least recently shown frame let go');
+  assert.equal(a.logs.some(([, m]) => m.startsWith('notice:')), false);
+  const st = a.state();
+  assert.equal(st.frames.every((f) => f.dirty === false && !f.held), true);
+  assert.deepEqual(st.frames.find((f) => f.cid === course(3)).edits.map((w) => w.kind), ['select', 'checkbox', 'search', 'form'], 'what was done there, for a report');
+});
+
+test('four frames holding typed text still refuse a fifth course, in the same words, and the report names them', async () => {
+  let typed = true;
+  const a = around(() => (typed ? [{ kind: 'textarea', n: 1 }] : []));
+  await fill(a);
+  a.g.api.bar.visit(course(6));
+  await settle();
+  assert.equal(a.said(), true, NOTICE);
+  assert.deepEqual(a.frames().sort(), [2, 3, 4, 5].map(course), 'no frame holding text is let go');
+  const notice = a.logs.find(([l, m]) => l === 'warn' && m.startsWith(`notice: ${NOTICE}`));
+  assert.match(notice?.[1] || '', /\(room: 4 of LIVE 4 frames; unsaved: _2_1 live textarea, _3_1 live textarea, _4_1 live textarea, _5_1 live textarea\)$/);
+  const st = a.state();
+  assert.deepEqual(st.frames.map((f) => [f.cid, f.dirty, f.held]), [2, 3, 4, 5].map((i) => [course(i), true, [{ kind: 'textarea', n: 1 }]]));
+  // Asked each time: once the text is sent, the frames make room again.
+  typed = false;
+  a.g.api.bar.visit(course(6));
+  await settle();
+  assert.equal(a.frames().includes(course(6)), true);
+});

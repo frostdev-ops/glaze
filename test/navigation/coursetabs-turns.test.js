@@ -35,7 +35,7 @@ function world({ at = '/courses/12/modules', showing = '12' } = {}) {
   first.el.style.visibility = ''; first.el.inert = false;
   const history = { state: null, pushState(s) { entries.push(['push', s.gzTurn]); this.state = s; }, replaceState(s) { entries.push(['replace', s.gzTurn]); this.state = s; } };
   const c = vm.createContext({
-    L, PAGE: 'page', ctx: { site: 'canvas' }, preview: false, framed: '', on: true, showing, host, history, location: { origin, pathname: '/', search: '' },
+    L, PAGE: 'page', live: (f) => f, ctx: { site: 'canvas' }, preview: false, framed: '', on: true, showing, host, history, location: { origin, pathname: '/', search: '' },
     frames: new Map([['12', first]]), tabs: [{ cid: '12', path: at, top: 40 }], document: { activeElement: first.el },
     performance: { now: () => clock }, setTimeout: (fn, ms) => { timers.set(++id, { fn, at: clock + (ms || 0) }); return id; }, clearTimeout: (i) => timers.delete(i),
     split: (url) => { const i = url.indexOf('?'); return i < 0 ? [url, ''] : [url.slice(0, i), url.slice(i + 1)]; },

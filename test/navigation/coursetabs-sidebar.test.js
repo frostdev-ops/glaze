@@ -39,7 +39,7 @@ const topPage = ({ site = 'canvas', who = '3', replies = [], lib = true } = {}) 
   const spare = new Map([['25', [frameOf('25-before')]]]);
   const next = new Map([['26', frameOf('26-next')]]);
   const c = {
-    PAGE: 'page', L, framed: '', preview: false, on: true, signedOut: false, pic: null, who, showing: site === 'canvas' ? '25' : '_25_1', frames, spare, next, host, popping: false, keepPage() {},
+    PAGE: 'page', L, framed: '', preview: false, on: true, signedOut: false, pic: null, who, showing: site === 'canvas' ? '25' : '_25_1', frames, spare, next, host, popping: false, live: (f) => f, keepPage() {},
     location: { origin: site === 'canvas' ? O : 'https://bb.school.test' }, ctx: { site, need: async () => { if (lib) c.GZ_SIDEBAR = S; } },
     GZ_SIDEBAR: lib ? S : undefined, Number, JSON, Promise, structuredClone, setTimeout, clearTimeout,
     document: { body: { children: [nav, app, host, script] } },

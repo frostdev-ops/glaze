@@ -27,7 +27,7 @@ const rig = (site = 'ultra') => {
   };
   const loading = frame(false, () => fdoc), drawn = frame(true);
   const frames = new Map([['_2_1', loading], ['_3_1', drawn]]);
-  const c = vm.createContext({ PAGE: 'page', requestAnimationFrame() {}, nudge() {}, keepPage() {}, spare: new Map(), next: new Map(), popping: false,
+  const c = vm.createContext({ PAGE: 'page', requestAnimationFrame() {}, nudge() {}, keepPage() {}, spare: new Map(), next: new Map(), popping: false, live: (f) => f,
     showTurn: 0, showing: '', shownFrom: '', shooting: null, on: true, framed: '', pic: null, waiting: '', primed: '', LIVE: 4, frames, host, strip, list, bar, L,
     ctx: { site, scene() {} }, html: { toggleAttribute() {} }, sessionStorage: { setItem() {}, removeItem() {} }, document: doc,
     location: { origin, pathname: '/ultra/courses/_1_1/outline', search: '' }, Date, Promise, performance: { now: () => now },
