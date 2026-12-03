@@ -95,7 +95,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
       try {
         const j = JSON.stringify(f()), b = j ? new TextEncoder().encode(j).length : 0;
         out[k] = b > 32768 ? { error: 'too large', bytes: b } : j ? JSON.parse(j) : null;
-      } catch (e) { out[k] = { error: clip(text(e), 500) }; }
+      } catch { out[k] = { error: 'unavailable' }; }
     }
     return out;
   };
