@@ -136,21 +136,23 @@ test('a Look from someone else may not hide signing out or the account, link wit
 const offer = async (code) => {
   const source = read('settings/options.js');
   const section = source.slice(source.indexOf('  const tryCode ='), source.indexOf("  $('#share-try').addEventListener"));
-  const notes = [], paints = [], hints = [];
+  const notes = [], paints = [], hints = [], logs = [];
   const controls = {
     '#share-code': { value: code }, '#share-offer': {},
     '#share-what': { replaceChildren() {}, append: (...xs) => notes.push(...xs.map((x) => x.textContent ?? x)) },
   };
   const context = vm.createContext({
     GZ_SHARE: S, GZ_XPARTS: X, GZ_PARTS, GZ_SANITIZE: D.GZ_SANITIZE, GZ_MATCH_PRESET: D.GZ_MATCH_PRESET,
-    GZ_CARDS, GZ_FONTS: F, GZ_I18N: { ui: () => 'en', locale: () => 'en' },
+    GZ_CARDS, GZ_FONTS: F, navigator: { language: 'en' }, GZ_DIAG: { log: (level, message) => logs.push([level, message]) },
     s: D.GZ_SANITIZE(), offer: null, from: null, offerFile: '', offerGeneration: 0, letGo() {}, URL, Intl,
     $: (id) => controls[id], document: { createElement: () => ({}) }, fontName: (f) => f.name,
-    t: (s, vars = {}) => s.replace(/\{(\w+)(?:\|\w+)?\}/g, (_, k) => vars[k]),
-    endOffer() {}, hint: (...xs) => hints.push(xs), preview() {}, drawLooks() {}, GZ_UI: { paint: (s) => paints.push(s) },
+    endOffer() {}, hint: (...xs) => { hints.push(xs); if (xs[1]) context.GZ_I18N.notice(xs[0]); }, preview() {}, drawLooks() {}, GZ_UI: { paint: (s) => paints.push(s) },
   });
+  vm.runInContext(read('i18n/de.js'), context);
+  vm.runInContext(read('core/i18n.js'), context);
+  context.t = context.GZ_I18N.t;
   await vm.runInContext(section + '\ntryCode();', context);
-  return { text: notes.join(' '), paints, hints, offer: context.offer };
+  return { text: notes.join(' '), paints, hints, logs, offer: context.offer };
 };
 
 test("the editor refuses the audit's Look and says why; a Look that may be offered shows everything it does", async () => {
@@ -158,6 +160,7 @@ test("the editor refuses the audit's Look and says why; a Look that may be offer
   assert.equal(refused.paints.length, 0, 'nothing previewed');
   assert.equal(refused.hints.length, 1);
   assert.equal(refused.hints[0][1], true, 'said as a refusal');
+  assert.deepEqual(refused.logs, [['warn', "notice: Glaze won't use this Look. {reason}"]]);
   assert.match(refused.hints[0][0], /^Glaze won't use this Look\. It hides Sign out, /);
   for (const s of ['Its link Grades goes to grades-portal.example without https.', 'Its link Sign out could pass']) assert.ok(refused.hints[0][0].includes(s), s);
   // The same Look without what it may not do: offered, and every hidden item, link host and part named.

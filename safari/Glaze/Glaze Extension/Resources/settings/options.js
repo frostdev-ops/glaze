@@ -1331,7 +1331,7 @@ GZ_UI.load().then((s) => {
     // Every code is someone else's Look here (pasted, the gallery's, a Look share's): one that takes away signing out or
     // the account, or adds a link without https or named as Glaze's own, is refused whole, with its reasons.
     const refused = GZ_XPARTS.outside(got.parts);
-    if (refused.length) { endOffer(); return hint([t("Glaze won't use this Look."), ...refused.map(say)].join(' '), true); }
+    if (refused.length) { endOffer(); return hint(t("Glaze won't use this Look. {reason}", { reason: refused.map(say).join(' ') }), true); }
     from = gallery;
     offer = GZ_SANITIZE({ ...s, colors: got.colors, look: { ...s.look, ...got.look }, bg: { ...s.bg, ...got.bg }, nav: GZ_SHARE.nav(s.nav, got.nav), navbar: { ...s.navbar, ...got.navbar || {} }, sidebar: { ...s.sidebar, ...got.sidebar || {} } });
     offer.preset = GZ_MATCH_PRESET(offer.colors, s.presets);

@@ -2199,7 +2199,7 @@
   'Changes the text of {part} to “{text}”.': 'Ändert den Text von {part} in „{text}“.',
   'Makes {n} parts of your school pages see-through: {parts}.': {"one": "Macht {n} Teil der Schulseiten durchsichtig: {parts}.", "other": "Macht {n} Teile der Schulseiten durchsichtig: {parts}."},
   'Changes how {n} parts of your school pages look: {parts}.': {"one": "Ändert das Aussehen von {n} Teil der Schulseiten: {parts}.", "other": "Ändert das Aussehen von {n} Teilen der Schulseiten: {parts}."},
-  "Glaze won't use this Look.": 'Glaze verwendet diesen Look nicht.',
+  "Glaze won't use this Look. {reason}": 'Glaze verwendet diesen Look nicht. {reason}',
   'It hides {items}, which only you can hide.': 'Er blendet {items} aus, und das darfst nur du.',
   'Its link {name} goes to {host} without https.': 'Sein Link {name} führt ohne https zu {host}.',
   'Its link {name} could pass for signing out or Glaze settings.': 'Sein Link {name} könnte für Abmelden oder die Glaze-Einstellungen gehalten werden.',
