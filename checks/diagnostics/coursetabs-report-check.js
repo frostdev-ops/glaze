@@ -101,10 +101,12 @@ const logged = (opts, since) => wait(() => opts.evaluate(async ({ n, since }) =>
       await chrome.storage.local.set({ ultra: [site], [`ctabs:${site}:${uid}`]: { tabs: cids.map((cid, i) => ({ cid, name: `Synthetic course ${i + 1}`, path: `/ultra/courses/${cid}/outline`, top: 0, at: i, pin: false })) } });
     }, { settings, site, uid, cids });
     await env.ultraReady(opts);
-    page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e)));
 
     // Four tabs, each used as the student says, then a fifth course.
     const open4 = async (use) => {
+      // A tab of its own each time: what one tab keeps (its frames, its session) never carries into the next.
+      await page?.close();
+      page = await ctx.newPage(); page.on('pageerror', (e) => errors.push(String(e)));
       await page.goto(`${site}/ultra/courses/${cids[0]}/outline`);
       await page.locator(`#gz-ctabs [data-course-id="${cids[1]}"]`).waitFor();
       for (const [i, cid] of cids.slice(1, 5).entries()) {
@@ -143,8 +145,10 @@ const logged = (opts, since) => wait(() => opts.evaluate(async ({ n, since }) =>
     if (!owner.refused) {
       ok(notices(a).length === 0, 'no refusal in the report\'s log');
       ok((st?.frames || []).every((f) => f.dirty === false), 'no frame counts as unsaved work');
-      ok((st?.frames || []).some((f) => f.edits?.some((w) => w.kind === 'select')) && (st?.frames || []).some((f) => f.edits?.some((w) => w.kind === 'checkbox')),
-        'the report keeps what was done in the frames still open (a filter, a box), as kinds');
+      // The least recently shown (the filter's) gave way; the others' edits stay, as kinds.
+      const kinds = (cid) => (st?.frames || []).find((f) => f.cid === cid)?.edits?.map((w) => w.kind) || [];
+      ok(!kinds(cids[1]).length && kinds(cids[2]).includes('checkbox') && kinds(cids[3]).includes('search') && kinds(cids[4]).includes('form'),
+        `the report keeps what was done in the frames still open, as kinds (${JSON.stringify(cids.slice(1, 5).map(kinds))})`);
     }
 
     // Unsent text in four tabs: still refused, and the report says which frames hold it.
