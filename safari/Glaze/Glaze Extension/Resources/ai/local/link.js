@@ -24,7 +24,15 @@ var GZ_AI_LOCAL_LINK = globalThis.GZ_AI_LOCAL_LINK || (() => {
   const create = (env) => {
     const later = env.setTimeout || setTimeout, cancelTimer = env.clearTimeout || clearTimeout;
     const kind = typeof env.offscreen?.createDocument === 'function' ? 'offscreen' : typeof env.Worker === 'function' ? 'worker' : null;
-    const calls = new Map(); // id → { resolve, reject, onEvent }
+    const calls = new Map(); // id → { resolve, reject, onEvent, op }
+    const counts = {}; // At most the host's operations and 'other'.
+    const removeCall = (id) => {
+      const call = calls.get(id);
+      if (!call) return false;
+      calls.delete(id);
+      if (--counts[call.op] === 0) delete counts[call.op];
+      return true;
+    };
     let port = null, opening = null, closing = null, waiting = null, seq = 0, keepTimer = null;
     let connects = 0, dropped = null, failed = null; // what a report shows (state below)
 
@@ -33,7 +41,7 @@ var GZ_AI_LOCAL_LINK = globalThis.GZ_AI_LOCAL_LINK || (() => {
       if (port) dropped = { at: Date.now(), reason, calls: calls.size };
       port = null;
       cancelTimer(keepTimer); keepTimer = null;
-      for (const [id, c] of calls) { calls.delete(id); c.reject(fail(reason)); }
+      for (const [id, c] of calls) { removeCall(id); c.reject(fail(reason)); }
     };
     const heard = (m) => {
       if (m?.type === 'idle') {
@@ -48,9 +56,9 @@ var GZ_AI_LOCAL_LINK = globalThis.GZ_AI_LOCAL_LINK || (() => {
       }
       const c = calls.get(m?.id);
       if (!c) return;
-      if (m.type === 'done') { calls.delete(m.id); c.resolve(m.result); }
+      if (m.type === 'done') { removeCall(m.id); c.resolve(m.result); }
       else if (m.type === 'error') {
-        calls.delete(m.id);
+        removeCall(m.id);
         failed = { at: Date.now(), op: c.op, category: reportCode(CATEGORIES, m.error?.category), reason: reportCode(REASONS, m.error?.reason) };
         c.reject(Object.assign(new Error('local host'), m.error || {}));
       }
@@ -117,19 +125,17 @@ var GZ_AI_LOCAL_LINK = globalThis.GZ_AI_LOCAL_LINK || (() => {
       if (signal?.aborted) throw signal.reason;
       const id = ++seq;
       return new Promise((resolve, reject) => {
-        const stop = () => { if (!calls.delete(id)) return; try { p.postMessage({ id, op: 'cancel' }); } catch { /* gone */ } reject(signal.reason); };
+        const stop = () => { if (!removeCall(id)) return; try { p.postMessage({ id, op: 'cancel' }); } catch { /* gone */ } reject(signal.reason); };
         const done = (f) => (v) => { signal?.removeEventListener('abort', stop); f(v); };
-        calls.set(id, { resolve: done(resolve), reject: done(reject), onEvent, op: reportCode(OPS, op) });
+        const code = reportCode(OPS, op);
+        calls.set(id, { resolve: done(resolve), reject: done(reject), onEvent, op: code });
+        counts[code] = (counts[code] || 0) + 1;
         signal?.addEventListener('abort', stop, { once: true });
-        try { p.postMessage({ ...args, id, op }); } catch { calls.delete(id); reject(fail('host')); }
+        try { p.postMessage({ ...args, id, op }); } catch { removeCall(id); reject(fail('host')); }
         keep();
       });
     };
-    const state = () => {
-      const ops = {};
-      for (const c of calls.values()) ops[c.op] = (ops[c.op] || 0) + 1;
-      return { kind, up: !!port, opening: !!opening, closing: !!closing, connects, calls: ops, dropped, failed };
-    };
+    const state = () => ({ kind, up: !!port, opening: !!opening, closing: !!closing, connects, calls: { ...counts }, dropped, failed });
     return { call, accept, kind, state, get up() { return !!port; }, close: () => { const p = port; drop(p, 'closed'); try { p?.disconnect(); } catch { /* gone */ } } };
   };
   return { LIMIT, PAGE, WORKER, PORT, create };
