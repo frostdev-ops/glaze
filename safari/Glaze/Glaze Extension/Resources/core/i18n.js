@@ -6,52 +6,52 @@
 // {name|lower} lowercases what fills it. Anything missing falls back to English.
 var GZ_I18N = (() => {
   // English forms for keys that count. The key is the 'other' form.
-  const EN = {
-    '{n} items · {done} done': { one: '{n} item · {done} done', other: '{n} items · {done} done' },
-    'Course progress: {done} of {n} items complete': { one: 'Course progress: {done} of {n} item complete', other: 'Course progress: {done} of {n} items complete' },
-    '{n} new': { one: '{n} new', other: '{n} new' },
-    '{n} new items': { one: '{n} new item', other: '{n} new items' },
-    '{n} new grades: open the gradebook': { one: '{n} new grade: open the gradebook', other: '{n} new grades: open the gradebook' },
-    '{n} new items: open the course': { one: '{n} new item: open the course', other: '{n} new items: open the course' },
-    '{n} new items: show them': { one: '{n} new item: show it', other: '{n} new items: show them' },
-    '{got} of {n} points': { one: '{got} of {n} point', other: '{got} of {n} points' },
-    'With those scores: {pct} overall.': { one: 'With that score: {pct} overall.', other: 'With those scores: {pct} overall.' },
-    'Out of reach: full marks on the {n} items left would make {pct}.': { one: 'Out of reach: full marks on the {n} item left would make {pct}.', other: 'Out of reach: full marks on the {n} items left would make {pct}.' },
-    "You'd need about {pct} on each of the {n} items left.": { one: "You'd need about {pct} on the item left.", other: "You'd need about {pct} on each of the {n} items left." },
-    'Saved {n} files': { one: 'Saved {n} file', other: 'Saved {n} files' },
-    '{n} failed': { one: '{n} failed', other: '{n} failed' },
-    '{n} unopened left out': { one: '{n} unopened left out', other: '{n} unopened left out' },
-    '{n} fonts': { one: '{n} font', other: '{n} fonts' },
-    '{n} settings': { one: '{n} setting', other: '{n} settings' },
-    'Downloads {fonts} (web fonts).': { one: 'Downloads {fonts} (a web font).', other: 'Downloads {fonts} (web fonts).' },
-    'Hides {n} parts of your school pages: {parts}.': { one: 'Hides {n} part of your school pages: {parts}.', other: 'Hides {n} parts of your school pages: {parts}.' },
-    'Makes {n} parts of your school pages see-through: {parts}.': { one: 'Makes {n} part of your school pages see-through: {parts}.', other: 'Makes {n} parts of your school pages see-through: {parts}.' },
-    'Changes how {n} parts of your school pages look: {parts}.': { one: 'Changes how {n} part of your school pages looks: {parts}.', other: 'Changes how {n} parts of your school pages look: {parts}.' },
-    'Brings {n} course card styles for your Canvas Dashboard.': { one: 'Brings {n} course card style for your Canvas Dashboard.', other: 'Brings {n} course card styles for your Canvas Dashboard.' },
-    '{n} card styles from a theme take turns on the cards that have no style of their own.': { one: '{n} card style from a theme takes turns on the cards that have no style of their own.', other: '{n} card styles from a theme take turns on the cards that have no style of their own.' },
-    '{name}: {n} layers.': { one: '{name}: {n} layer.', other: '{name}: {n} layers.' },
-    'Layers {n} animated backgrounds.': { one: 'Layers {n} animated background.', other: 'Layers {n} animated backgrounds.' },
-    'Changes {n} animations.': { one: 'Changes {n} animation.', other: 'Changes {n} animations.' },
-    'Plays effects for {n} events.': { one: 'Plays effects for {n} event.', other: 'Plays effects for {n} events.' },
-    '{n} checks open': { one: '{n} check open', other: '{n} checks open' },
-    '{n} pages': { one: '{n} page', other: '{n} pages' },
-    '{n} words': { one: '{n} word', other: '{n} words' },
-    '{n} papers': { one: '{n} paper', other: '{n} papers' },
-    '{n} documents': { one: '{n} document', other: '{n} documents' },
-    '{n} slides': { one: '{n} slide', other: '{n} slides' },
-    '{n} papers and documents': { one: '{n} paper or document', other: '{n} papers and documents' },
-    "{n} paragraphs aren't double-spaced": { one: "{n} paragraph isn't double-spaced", other: "{n} paragraphs aren't double-spaced" },
-    "{n} paragraphs have other line spacing": { one: "{n} paragraph has other line spacing", other: "{n} paragraphs have other line spacing" },
-    'At least {n} words': { one: 'At least {n} word', other: 'At least {n} words' },
-    'At most {n} words': { one: 'At most {n} word', other: 'At most {n} words' },
-    'Reply to {n} classmates': { one: 'Reply to {n} classmate', other: 'Reply to {n} classmates' },
-    'Cite {n} sources': { one: 'Cite {n} source', other: 'Cite {n} sources' },
-    '{n} issues': { one: '{n} issue', other: '{n} issues' },
-    'AI found {n} issues.': { one: 'AI found {n} issue.', other: 'AI found {n} issues.' },
-    'Quotes of {n} words or more go in a block quote': { one: 'Quotes of {n} word or more go in a block quote', other: 'Quotes of {n} words or more go in a block quote' },
-    '{n} tokens': { one: '{n} token', other: '{n} tokens' },
-    '{n} models': { one: '{n} model', other: '{n} models' },
-  };
+  const EN = Object.fromEntries([
+    ['{n} items · {done} done', '{n} item · {done} done'],
+    ['Course progress: {done} of {n} items complete', 'Course progress: {done} of {n} item complete'],
+    ['{n} new', '{n} new'],
+    ['{n} new items', '{n} new item'],
+    ['{n} new grades: open the gradebook', '{n} new grade: open the gradebook'],
+    ['{n} new items: open the course', '{n} new item: open the course'],
+    ['{n} new items: show them', '{n} new item: show it'],
+    ['{got} of {n} points', '{got} of {n} point'],
+    ['With those scores: {pct} overall.', 'With that score: {pct} overall.'],
+    ['Out of reach: full marks on the {n} items left would make {pct}.', 'Out of reach: full marks on the {n} item left would make {pct}.'],
+    ["You'd need about {pct} on each of the {n} items left.", "You'd need about {pct} on the item left."],
+    ['Saved {n} files', 'Saved {n} file'],
+    ['{n} failed', '{n} failed'],
+    ['{n} unopened left out', '{n} unopened left out'],
+    ['{n} fonts', '{n} font'],
+    ['{n} settings', '{n} setting'],
+    ['Downloads {fonts} (web fonts).', 'Downloads {fonts} (a web font).'],
+    ['Hides {n} parts of your school pages: {parts}.', 'Hides {n} part of your school pages: {parts}.'],
+    ['Makes {n} parts of your school pages see-through: {parts}.', 'Makes {n} part of your school pages see-through: {parts}.'],
+    ['Changes how {n} parts of your school pages look: {parts}.', 'Changes how {n} part of your school pages looks: {parts}.'],
+    ['Brings {n} course card styles for your Canvas Dashboard.', 'Brings {n} course card style for your Canvas Dashboard.'],
+    ['{n} card styles from a theme take turns on the cards that have no style of their own.', '{n} card style from a theme takes turns on the cards that have no style of their own.'],
+    ['{name}: {n} layers.', '{name}: {n} layer.'],
+    ['Layers {n} animated backgrounds.', 'Layers {n} animated background.'],
+    ['Changes {n} animations.', 'Changes {n} animation.'],
+    ['Plays effects for {n} events.', 'Plays effects for {n} event.'],
+    ['{n} checks open', '{n} check open'],
+    ['{n} pages', '{n} page'],
+    ['{n} words', '{n} word'],
+    ['{n} papers', '{n} paper'],
+    ['{n} documents', '{n} document'],
+    ['{n} slides', '{n} slide'],
+    ['{n} papers and documents', '{n} paper or document'],
+    ["{n} paragraphs aren't double-spaced", "{n} paragraph isn't double-spaced"],
+    ["{n} paragraphs have other line spacing", "{n} paragraph has other line spacing"],
+    ['At least {n} words', 'At least {n} word'],
+    ['At most {n} words', 'At most {n} word'],
+    ['Reply to {n} classmates', 'Reply to {n} classmate'],
+    ['Cite {n} sources', 'Cite {n} source'],
+    ['{n} issues', '{n} issue'],
+    ['AI found {n} issues.', 'AI found {n} issue.'],
+    ['Quotes of {n} words or more go in a block quote', 'Quotes of {n} word or more go in a block quote'],
+    ['{n} tokens', '{n} token'],
+    ['{n} models', '{n} model'],
+  ].map(([other, one]) => [other, { one, other }]));
 
   // The languages Glaze has besides English, one catalogue each in i18n/. Pages can load their own on demand.
   const CODES = ['de', 'es', 'fr', 'nl', 'pt-BR'];
@@ -99,9 +99,27 @@ var GZ_I18N = (() => {
     said.set(out, key);
     return out;
   };
+  // A caller can pass a storage exception or a remote error as its reason. Keep only Glaze's codes.
+  let reasons;
+  const noticeReason = (why) => {
+    if (typeof why !== 'string' || !why || why.length > 40) return '';
+    reasons ??= new Set(`ai array-part attach big bounds build busy cancel cancelled cap cap-cells cap-sheets
+      changed chart check claimed classes conflict connection-lost contact converting count decode delete download
+      downloading drive drop error exists export extension failed file format formula full fullscreen gone held import
+      incomplete invalid invalid-response json large last-sheet limit link list load locked long made many media missing
+      name navigated network next none not-found often open page partial pass pdf pdf:empty pdf:too-big permission
+      preview provider-unavailable quota range read read-only redirect reference refresh refusal refused removed
+      request-rejected restore review rule save scale setup signature size steps submit summary sync terms text
+      timeout timer type unavailable unconfirmed upload wear write Error TypeError RangeError QuotaExceededError
+      PdfTooManyPagesError PdfTooLargeError PdfClosedError PdfInvalidError PdfLockedError PdfPasswordError
+      PdfProtectedError PdfSignedError PdfWriteError PdfXfaError`.split(/\s+/));
+    const known = reasons.has(why) || /^(?:own tab|no request|none saved|course changed|too many documents|viewer:(?:init|kind|error|draw|read))$/.test(why)
+      || /^(?:(?:HTTP |pdf:|(?:request-rejected|provider-unavailable|invalid-response) )[1-5]\d{2}|[1-9]\d{0,2} courses)$/.test(why);
+    return known ? ` (${why})` : '';
+  };
   // A message shown about something Glaze couldn't do, for a diagnostic report (diagnostics/capture.js).
   const notice = (text, why) => {
-    if (text) globalThis.GZ_DIAG?.log('warn', `notice: ${said.get(text) ?? `[text, ${String(text).length} chars]`}${why ? ` (${why})` : ''}`);
+    if (text) globalThis.GZ_DIAG?.log('warn', `notice: ${said.get(text) ?? `[text, ${String(text).length} chars]`}${noticeReason(why)}`);
   };
 
   // The browser's own language, for the editor and the popup.

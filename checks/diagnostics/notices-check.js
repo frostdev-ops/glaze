@@ -11,7 +11,7 @@ const site = 'https://school.instructure.com';
 const ext = env.staged(process.env.EXT || path.join(__dirname, '../../extension'), []);
 // What a page feature's helper does on a failure (planner/page/notes.js fail, courses/page/cards.js say), run by the worker in the
 // page's isolated world as a file of the staged copy.
-fs.writeFileSync(path.join(ext, 'notice-probe.js'), `globalThis.GZ_I18N?.notice(GZ_I18N.t('Not saved: {error}', { error: 'Jane Doe' }), 'probe');
+fs.writeFileSync(path.join(ext, 'notice-probe.js'), `globalThis.GZ_I18N?.notice(GZ_I18N.t('Not saved: {error}', { error: 'Jane Doe' }), 'write');
 `);
 const fixture = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
 const id = [...crypto.createHash('sha256').update(ext).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
@@ -61,7 +61,7 @@ let entries = [];
     }, 'the notice in the page\'s log');
     const notices = entries.filter((e) => /^notice:/.test(e.m));
     check(notices.length === 1 && notices[0].l === 'warn' && notices[0].c === 'page:canvas', `one warn entry from page:canvas (${notices.length})`);
-    check(notices[0].m === 'notice: Not saved: {error} (probe)', `logged as its template with its reason (${notices[0].m})`);
+    check(notices[0].m === 'notice: Not saved: {error} (write)', `logged as its template with its reason (${notices[0].m})`);
     check(!/Jane/.test(JSON.stringify(entries)), 'the name it filled in stays out');
     console.log(JSON.stringify({ checks: results.length }, null, 2));
   } finally {
