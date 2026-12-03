@@ -524,7 +524,7 @@ const pageOf = ({ files, drive, path = '/writer.html', status = { ok: true, conn
   vm.runInContext(fs.readFileSync(require.resolve('../../extension/documents/drive.js'), 'utf8'), ctx);
   const settle = async () => { for (let i = 0; i < 10; i++) await new Promise((r) => setImmediate(r)); };
   const changed = async (next) => { Object.assign(status, next); for (const f of heard) f({ google: {} }, 'local'); await settle(); };
-  return { page: ctx.GZ_DRIVE.page, api: { notify: (m) => notes.push(m) }, notes, settle, changed };
+  return { ctx, page: ctx.GZ_DRIVE.page, api: { notify: (m) => notes.push(m) }, notes, settle, changed };
 };
 
 test('Safari Documents polls with the state of its own Picker invocation', async () => {
@@ -658,4 +658,26 @@ test('Sync\'s answer cut off while its body is read is a network failure, not a 
   await assert.rejects(c.changes('1234'), (e) => e.why === 'network');
   const bad = D2.create({ fetch: async () => new Response('{"changes": [', { status: 200 }), token: async () => 'tok-1', interactive: false });
   await assert.rejects(bad.changes('1234'), (e) => e.why === 'bad', 'an answer that came whole but isn\'t JSON is still bad');
+});
+
+test('Drive logs the file-count limit and the failed export while showing the existing status messages', async () => {
+  const p = pageOf({ files: Array.from({ length: 21 }, () => ({})), drive: harness([]).drive, path: '/papers.html' });
+  const actions = {}, shown = [], warnings = [];
+  p.ctx.GZ_DOC_KINDS = K;
+  p.ctx.GZ_WRITER_PAPERS = { KEYS: { PAPER: 'writerPaper:' } };
+  p.ctx.chrome.storage.local = { get: async () => ({}) };
+  p.ctx.GZ_I18N.notice = (text, why) => warnings.push([text, why]);
+  const say = (text, why) => { shown.push(text); if (why) p.ctx.GZ_I18N.notice(text, why); };
+  await p.settle();
+  p.page.home({
+    item: (slot, label, select) => { actions[slot] = select; },
+    export: async () => null,
+  }, { bring() {}, say });
+  actions.toolbar();
+  for (let i = 0; i < 50 && !shown.some((text) => text.includes('20 files')); i++) await p.settle();
+  const limit = 'Choose up to 20 files at a time.', unread = 'That file could not be read.';
+  assert.ok(shown.some((text) => text.includes(limit)));
+  actions.card({ key: 'doc:1', kind: 'pdf' }); await p.settle();
+  assert.equal(shown.at(-1), unread);
+  assert.deepEqual(warnings.filter(([, why]) => why === 'count' || why === 'export'), [[limit, 'count'], [unread, 'export']]);
 });
