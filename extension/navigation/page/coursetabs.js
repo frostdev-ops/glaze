@@ -1168,6 +1168,8 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       back(f.el.contentDocument, 0);
     } catch { /* gone */ }
   };
+  // Read-only document viewers: a student goes into one to scroll a file, and nothing typed there is lost.
+  const VIEWER = /^https:\/\/(([\w-]+\.)*canvadocs\.instructure\.com\/|view\.officeapps\.live\.com\/|docs\.google\.com\/(viewer|gview)[?/]|drive\.google\.com\/file\/d\/[\w-]+\/preview|([\w-]+\.)*box\.com\/embed\/|onedrive\.live\.com\/embed)/;
   const PLAYER = /^https:\/\/([\w-]+\.)*(youtube(-nocookie)?\.com|vimeo\.com|kaltura\.com|instructuremedia\.com|panopto\.(com|eu)|vidgrid\.com|wistia\.(com|net)|loom\.com|echo360\.(org|net)|yuja\.com|brightcove\.net|mediasite\.com|dailymotion\.com|soundcloud\.com|spotify\.com)\//;
   // Dirty pages cannot be evicted to enforce the cache bounds. Keep the student on their current page when full.
   const canKeep = (cid, replacing) => {
@@ -2200,7 +2202,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
         if (watchWriter(a)) return;
         if (inner) { watchDoc(inner); d = inner; continue; }
         let own = false; try { own = a.src.toLowerCase().startsWith(chrome.runtime.getURL('').toLowerCase()); } catch { /* reloaded */ }
-        return !own && !PLAYER.test(a.src) ? a : null;
+        return !own && !PLAYER.test(a.src) && !VIEWER.test(a.src) ? a : null;
       }
     };
     const went = () => {
