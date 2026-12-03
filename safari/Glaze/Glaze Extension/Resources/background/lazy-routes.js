@@ -38,6 +38,7 @@ var GZ_LAZY_ROUTES = (() => {
     'drive-sync': { stage: 4, files: ['documents/drive-sync.js'] },
     'drive-store': { stage: 4, files: ['background/drive-store.js'] },
     zip: { stage: 4, files: ['core/zip.js'] },
+    diag: { stage: 4, files: ['diagnostics/redact.js', 'diagnostics/report.js'] },
     // The storage broker's (BROKER_FILES in background.js), one group per kind of write.
     'broker:classes': { stage: 4, files: ['planner/classes.js'] },
     'broker:syllabus': { stage: 4, files: ['planner/classes.js', 'planner/syllabus.js'] },
@@ -91,7 +92,7 @@ var GZ_LAZY_ROUTES = (() => {
     'glaze:quick-ticket': [], 'glaze:sessions-open': [], 'glaze:settings-ticket': [], 'glaze:settings-claim': [], 'glaze:settings-action': [], 'glaze:settings-tab': [],
     'glaze:settings-at': [], 'glaze:landed': [], 'glaze:ultraMine': [], 'glaze:ultraCopy': [], 'glaze:consent': [], 'glaze:local': [], 'glaze:allow': [],
     'glaze:allow-init': [], 'glaze:allow-tab': [], 'glaze:allow-answer': [], 'glaze:here': [], 'glaze:canvas-view': [], 'glaze:attempt-kind': [], 'glaze:snap': [],
-    'glaze:gradescope-page': [], 'glaze:pearson-math': [], 'glaze:pearson-embed': [],
+    'glaze:gradescope-page': [], 'glaze:pearson-math': [], 'glaze:pearson-embed': [], 'glaze:diag-report': ['diag'],
     options: [], papers: [], 'clear-history': [], canvas: [], moodle: [], ultra: [],
   };
   const rules = [

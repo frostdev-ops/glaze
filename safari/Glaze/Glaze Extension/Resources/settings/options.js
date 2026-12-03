@@ -1887,6 +1887,8 @@ GZ_UI.load().then((s) => {
 
   // Report a problem: a GitHub issue filled in here with the version, browser and system (core/widgets.js feedback).
   $('#report-link').href = GZ_WIDGETS.feedback({ version: chrome.runtime.getManifest().version, ua: navigator.userAgent, lang: navigator.language });
+  // Or a diagnostic report to frostdev.io (settings/editor-report.js).
+  GZ_REPORTEDIT.mount({ t, ownTabAt, when: (at) => new Intl.DateTimeFormat(GZ_I18N.locale(GZ_I18N.ui()), { dateStyle: 'medium', timeStyle: 'medium' }).format(at) });
 
   fill();
   requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(startPreviews)));
