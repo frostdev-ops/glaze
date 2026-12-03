@@ -2152,6 +2152,18 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     }
     return true;
   };
+  const watchWriter = (frame) => {
+    if (!frame.matches('[data-gz-writer-frame]')) return false;
+    const root = (frame.closest('dialog.gz-writer-window') || frame).nextElementSibling;
+    if (root?.matches('[data-gz-writer]')) {
+      const ed = root.querySelector('.ql-editor') || root.querySelector('iframe')?.contentDocument?.body || root.querySelector('textarea');
+      if (ed) {
+        if (!typed.has(ed)) typed.set(ed, textOf(ed));
+        writers.add(ed);
+      }
+    }
+    return true;
+  };
   // Focus can move between sibling embeds without blurring the outer window again.
   let focusedTool;
   const activeTool = () => {
@@ -2161,14 +2173,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
       if (a?.localName !== 'iframe') return;
       let inner = null; try { inner = a.contentDocument; } catch { /* another site */ }
-      if (a.matches('[data-gz-writer-frame]')) {
-        const root = (a.closest('dialog.gz-writer-window') || a).nextElementSibling;
-        // Ultra's editor; Canvas's (its editor's own document), or its Inbox's textarea.
-        let ed = null;
-        if (root?.matches('[data-gz-writer]')) { try { ed = root.querySelector('.ql-editor') || root.querySelector('iframe')?.contentDocument?.body || root.querySelector('textarea'); } catch { /* gone */ } }
-        if (ed && !typed.has(ed)) { typed.set(ed, textOf(ed)); writers.add(ed); }
-        return;
-      }
+      if (watchWriter(a)) return;
       if (inner) { watchDoc(inner); d = inner; continue; }
       let own = false; try { own = a.src.startsWith(chrome.runtime.getURL('')); } catch { /* reloaded */ }
       return !own && !PLAYER.test(a.src) ? a : null;
@@ -2189,7 +2194,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     // their replacement documents before the first key, including focus moving between siblings.
     const watchFrame = (el) => {
       if (el?.localName !== 'iframe') return;
-      try { watchDoc(el.contentDocument); } catch { /* cross-origin tool */ }
+      try { if (!watchWriter(el)) watchDoc(el.contentDocument); } catch { /* cross-origin tool */ }
     };
     d.addEventListener('load', (e) => watchFrame(e.target), true);
     for (const el of d.querySelectorAll?.('iframe') || []) watchFrame(el);

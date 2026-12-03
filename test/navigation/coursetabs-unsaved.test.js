@@ -364,3 +364,17 @@ test('prevented keystrokes, undone edits and a submitted form repopulated by the
   key(f, 'Next edit');
   assert.equal(ask().length, 1);
 });
+
+test('Writer captures its opening text before the first focus query', () => {
+  const { p, ask, field } = inFrame();
+  const ed = field('div', { isContentEditable: true, textContent: 'Original' });
+  const root = { matches: () => true, querySelector: () => ed };
+  const writer = frameEl(p, 'safari-web-extension://glaze/writer.html?host=x', {
+    matches: (s) => s === '[data-gz-writer-frame]', nextElementSibling: root,
+  });
+  p.fire({ type: 'load', target: writer });
+  ed.textContent = 'Edited in Writer';
+  assert.deepEqual(ask(), [{ kind: 'writer', n: 1 }]);
+  ed.textContent = 'Original';
+  assert.deepEqual(ask(), []);
+});
