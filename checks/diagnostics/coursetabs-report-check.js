@@ -65,12 +65,6 @@ const report = async (opts, name) => {
 };
 const notices = (r, since = 0) => (r.sections.logs || []).filter((e) => e.l === 'warn' && e.t >= since && e.m.startsWith(`notice: ${NOTICE}`));
 const states = (r) => r.sections.page?.state?.coursetabs;
-// A student reports a while after the notice, when the page has written it (a warning is written within a few seconds). A
-// report built at once can miss it: the flush to every frame of the tab is answered by the first frame, often a course frame
-// with nothing to write, before the page's own write lands.
-const logged = (opts, since) => wait(() => opts.evaluate(async ({ n, since }) => Object.entries(await chrome.storage.local.get(null))
-  .some(([k, v]) => k.startsWith('diag:p:') && v.entries?.some((e) => e.t >= since && e.m.startsWith(`notice: ${n}`))), { n: NOTICE, since }), Boolean, 'the page has written the refusal to its log', 10000);
-
 (async () => {
   let ctx;
   try {
@@ -130,9 +124,8 @@ const logged = (opts, since) => wait(() => opts.evaluate(async ({ n, since }) =>
         page.waitForResponse((r) => r.url() === site + '/probe-save' && r.status() === 204), page.keyboard.press('Enter'),
       ]); }
     });
-    await page.screenshot({ path: path.join(out, 'owner.png') });
-    if (owner.refused) await logged(opts, 0);
     const a = await report(opts, 'owner-report.json');
+    await page.screenshot({ path: path.join(out, 'owner.png') });
     const st = states(a);
     ok(st && Array.isArray(st.frames), 'the report carries the course tabs\' state');
     ok(st?.caps?.LIVE === 4, 'the state names the cap of live frames (4)');
@@ -158,9 +151,8 @@ const logged = (opts, since) => wait(() => opts.evaluate(async ({ n, since }) =>
     // Unsent text in four tabs: still refused, and the report says which frames hold it.
     const since = Date.now();
     const typed = await open4(async (f) => { await f.locator('#probe-text').click(); await page.keyboard.type('My answer, not sent yet'); });
-    await page.screenshot({ path: path.join(out, 'typed.png') });
-    if (typed.refused) await logged(opts, since);
     const b = await report(opts, 'typed-report.json');
+    await page.screenshot({ path: path.join(out, 'typed.png') });
     ok(typed.refused && typed.on !== `gz-ctab:${cids[5]}`, 'with unsent text in four tabs a fifth course is refused');
     const tb = states(b);
     const hold = (tb?.frames || []).filter((f) => f.role === 'live' && f.dirty === true);

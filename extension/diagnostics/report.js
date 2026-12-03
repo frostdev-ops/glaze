@@ -421,7 +421,11 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const waits = [];
     for (const t of tabs) {
       if (!t?.url || !(await safe(() => siteOf(t)))) continue;
-      waits.push(within(c.tabs.sendMessage(t.id, { type: 'glaze:diag-flush' }), FLUSH_WAIT));
+      // A broadcast can be acknowledged by a child before its owner writes a refusal.
+      // Keep the broadcast for every listener and wait for the owner explicitly.
+      const message = { type: 'glaze:diag-flush' };
+      waits.push(within(c.tabs.sendMessage(t.id, message), FLUSH_WAIT),
+        within(c.tabs.sendMessage(t.id, message, { frameId: 0 }), FLUSH_WAIT));
     }
     waits.push(within(c.runtime.sendMessage({ type: 'glaze:diag-flush' }), FLUSH_WAIT));
     if (typeof globalThis.GZ_DIAG?.flush === 'function') waits.push(within(globalThis.GZ_DIAG.flush(), FLUSH_WAIT));
