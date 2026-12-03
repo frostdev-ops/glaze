@@ -29,19 +29,19 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     try { json = await res.json(); } catch { /* no JSON */ }
     return { status: res.status, json };
   };
-  // → { ok: true, ref, token } | { ok: false, error, network? }
+  // Server error text is for display. Diagnostics use only the operation and HTTP status.
   const submit = async (report, { fetch }) => {
     const r = await post(fetch, 'submit', report);
     if (r.network) return { ok: false, network: true };
     if (r.status === 201 && r.json?.ok === true && receipt(r.json)) return { ok: true, ref: r.json.ref, token: r.json.token };
-    return { ok: false, error: said(r.json, r.status) };
+    return { ok: false, status: r.status, error: said(r.json, r.status) };
   };
   // → { ok: true } once the server holds no such report (deleted now, or not there: 404 says both alike).
   const remove = async (ref, token, { fetch }) => {
     const r = await post(fetch, 'delete', { ref, token });
     if (r.network) return { ok: false, network: true };
     if ((r.status === 200 && r.json?.ok === true) || r.status === 404) return { ok: true };
-    return { ok: false, error: said(r.json, r.status) };
+    return { ok: false, status: r.status, error: said(r.json, r.status) };
   };
   const sentList = (raw) => (Array.isArray(raw) ? raw : []).filter((x) => receipt(x) && Number.isFinite(x.sent) && Number.isFinite(new Date(x.sent).getTime()))
     .map((x) => ({ ref: x.ref, token: x.token, sent: x.sent })).slice(0, KEEP);
@@ -115,6 +115,10 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     const firefox = location.protocol === 'moz-extension:';
     let ctx = null, report = null, busy = false;
     const say = (text) => { status.textContent = text; };
+    const showFailure = (target, result, key) => {
+      target.textContent = result.network ? t('Couldn’t reach frostdev.io.') : result.error;
+      globalThis.GZ_I18N?.notice?.(t(key), result.network ? 'network' : `HTTP ${result.status}`);
+    };
     const ask = (m) => Promise.resolve().then(() => chrome.runtime.sendMessage({ type: 'glaze:diag-report', ...m })).catch(() => null);
 
     // All receipt writes run in top-level Settings, which shares this extension-origin lock across tabs.
@@ -194,7 +198,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
         if (!dialog.open || report !== reviewed) return;
         error.textContent = t('Sending…');
         const r = await submit(reviewed, { fetch: (u, i) => fetch(u, i) });
-        if (!r.ok) { (error.textContent = r.network ? t('Couldn’t reach frostdev.io.') : r.error, globalThis.GZ_I18N?.notice?.(error.textContent, r.network ? 'network' : String(r.error).slice(0, 200))); return; }
+        if (!r.ok) { showFailure(error, r, 'Couldn’t send the report.'); return; }
         const receipt = { ref: r.ref, token: r.token, sent: Date.now() };
         try { await changeSent((entries) => record(entries, receipt)); }
         catch { unsaved.set(r.ref, receipt); }
@@ -237,7 +241,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
           del.disabled = true;
           try {
             const r = await remove(x.ref, x.token, { fetch: (u, i) => fetch(u, i) });
-            if (!r.ok) { say(r.network ? t('Couldn’t reach frostdev.io.') : r.error); globalThis.GZ_I18N?.notice?.(status.textContent, r.network ? 'network' : String(r.error).slice(0, 200)); return; }
+            if (!r.ok) { showFailure(status, r, 'Couldn’t delete the report.'); return; }
             unsaved.delete(x.ref);
             try { await changeSent((entries) => entries.filter((y) => y.ref !== x.ref)); }
             catch { removed.add(x.ref); }

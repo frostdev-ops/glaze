@@ -26,10 +26,10 @@ test('Send posts the report as JSON to the one endpoint, without credentials or 
 
 test('Send shows what the server said, as it said it', async () => {
   assert.deepEqual(await E.submit({}, { fetch: stub(422, { error: 'Invalid report', problems: { summary: 'required', contact: 'not an email' } }) }),
-    { ok: false, error: 'Invalid report · summary: required · contact: not an email' });
-  assert.deepEqual(await E.submit({}, { fetch: stub(429, { error: 'Too many reports today' }) }), { ok: false, error: 'Too many reports today' });
-  assert.deepEqual(await E.submit({}, { fetch: stub(413) }), { ok: false, error: 'HTTP 413' });
-  assert.deepEqual(await E.submit({}, { fetch: stub(201, { ok: true, ref: 'nope', token: TOKEN }) }), { ok: false, error: 'HTTP 201' }, 'a malformed answer is no success');
+    { ok: false, status: 422, error: 'Invalid report · summary: required · contact: not an email' });
+  assert.deepEqual(await E.submit({}, { fetch: stub(429, { error: 'Too many reports today' }) }), { ok: false, status: 429, error: 'Too many reports today' });
+  assert.deepEqual(await E.submit({}, { fetch: stub(413) }), { ok: false, status: 413, error: 'HTTP 413' });
+  assert.deepEqual(await E.submit({}, { fetch: stub(201, { ok: true, ref: 'nope', token: TOKEN }) }), { ok: false, status: 201, error: 'HTTP 201' }, 'a malformed answer is no success');
   assert.deepEqual(await E.submit({}, { fetch: stub('down') }), { ok: false, network: true });
 });
 
@@ -39,9 +39,27 @@ test('Delete sends the reference and token; gone already counts as deleted', asy
   assert.equal(fetch.calls[0].url, 'https://frostdev.io/glaze/reports/api/delete');
   assert.deepEqual(JSON.parse(fetch.calls[0].init.body), { ref: REF, token: TOKEN });
   assert.deepEqual(await E.remove(REF, TOKEN, { fetch: stub(404, { error: 'Not found' }) }), { ok: true });
-  assert.deepEqual(await E.remove(REF, TOKEN, { fetch: stub(503, { error: 'Busy' }) }), { ok: false, error: 'Busy' });
+  assert.deepEqual(await E.remove(REF, TOKEN, { fetch: stub(503, { error: 'Busy' }) }), { ok: false, status: 503, error: 'Busy' });
   assert.deepEqual(await E.remove(REF, TOKEN, { fetch: stub('down') }), { ok: false, network: true });
 });
+
+for (const [action, status, target, expected] of [
+  ['Send', 422, 'report-error', 'Couldn’t send the report.'],
+  ['Delete', 503, 'report-status', 'Couldn’t delete the report.'],
+]) {
+  test(`${action} shows server details and gives diagnostics only the operation and HTTP status`, async () => {
+    const { editor } = require('../helpers/report-editor.cjs');
+    const notices = [];
+    const reply = { error: 'Private student name', problems: { summary: 'Private draft text' } };
+    const get = await editor({ firefox: false, fetch: stub(status, reply),
+      storage: { local: { get: async () => ({ [E.SENT]: [{ ref: REF, token: TOKEN, sent: 1 }] }) } },
+      globals: { GZ_I18N: { notice: (...args) => notices.push(args) } } });
+    const button = action === 'Send' ? get('report-send') : get('report-sent').children[0].children[1];
+    await button.fire('click');
+    assert.equal(get(target).textContent, 'Private student name · summary: Private draft text');
+    assert.deepEqual(notices, [[expected, `HTTP ${status}`]]);
+  });
+}
 
 test('the sent list: newest first, at most 20, only well-formed rows', () => {
   let list = [];

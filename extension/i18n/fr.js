@@ -3207,6 +3207,8 @@
   "Firefox didn’t allow sending it.": "Firefox n’a pas autorisé l’envoi.",
   "Sending…": "Envoi…",
   "Couldn’t reach frostdev.io.": "Impossible de joindre frostdev.io.",
+  "Couldn’t send the report.": "Impossible d’envoyer le rapport.",
+  "Couldn’t delete the report.": "Impossible de supprimer le rapport.",
   "Sent. Keep this tab open to delete the report.": "Envoyé. Gardez cet onglet ouvert pour pouvoir supprimer le rapport.",
   "Sent.": "Envoyé.",
   "Site navigation colors": "Couleurs de la navigation du site",

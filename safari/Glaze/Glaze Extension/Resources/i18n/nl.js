@@ -3207,6 +3207,8 @@
   "Firefox didn’t allow sending it.": "Firefox stond versturen niet toe.",
   "Sending…": "Versturen…",
   "Couldn’t reach frostdev.io.": "frostdev.io was niet bereikbaar.",
+  "Couldn’t send the report.": "Het rapport kon niet worden verzonden.",
+  "Couldn’t delete the report.": "Het rapport kon niet worden verwijderd.",
   "Sent. Keep this tab open to delete the report.": "Verstuurd. Houd dit tabblad open om het rapport te kunnen verwijderen.",
   "Sent.": "Verstuurd.",
   "Site navigation colors": "Kleuren van de sitenavigatie",
