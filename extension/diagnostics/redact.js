@@ -5,7 +5,7 @@
 // when safe (value). route() is a page's path with its ids as :id. Classic script for the worker; module.exports for node.
 var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
   const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
-  const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>()[\]{}]+/gi;
+  const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi;
   // 24+ of a token's characters, with a digit and a letter among them: a key or a token, not a long name or host.
   const TOKEN = /(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}/g;
   // A field whose name says it holds a secret; the storage section's own names (bytes, count) never match.
@@ -14,28 +14,29 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   // A URL without its query and fragment.
-  const bare = (u) => u.replace(/[?#].*$/, '');
+  const bare = (u) => u.split(/[?#]/, 1)[0].replace(/(:\/\/)[^/]*@/, '$1');
   // One string, scrubbed. o: { secrets: RegExp|null, texts: RegExp|null, email: keep emails }.
   const scrub = (s, o = {}) => {
     let out = String(s);
     if (o.secrets) out = out.replace(o.secrets, '[secret]');
     if (o.texts) out = out.replace(o.texts, '[text]');
-    out = out.replace(URL_RE, bare);
+    out = out.replace(URL_RE, bare).replace(/\b(Bearer|Basic)\s+\S+/gi, '$1 [secret]');
     if (!o.email) out = out.replace(EMAIL, '[email]');
     return out.replace(TOKEN, '[token]');
   };
   // Exact strings, longest first, as one pattern; shorter than `min` they say too little to look for.
   const pattern = (list, min) => {
     const words = [...new Set((list || []).filter((x) => typeof x === 'string').map((x) => x.trim()).filter((x) => x.length >= min))]
-      .sort((a, b) => b.length - a.length).slice(0, 4000);
+      .sort((a, b) => b.length - a.length);
     return words.length ? new RegExp(words.map(escape).join('|'), 'g') : null;
   };
 
   // The whole report, as a new object. known: { secrets: [strings], texts: [strings] } from the store (report.js known).
   const report = (r, known = {}) => {
-    const secrets = pattern(known.secrets, 6), texts = pattern(known.texts, 4);
+    const secrets = pattern(known.secrets, 1), texts = pattern(known.texts, 4);
     const walk = (v, key, depth) => {
-      if (typeof v === 'string') return key !== null && SECRET_KEY.test(key) && v ? '[secret]' : scrub(v, { secrets, texts });
+      if (key !== null && SECRET_KEY.test(key) && v && (typeof v === 'string' || typeof v === 'object')) return '[secret]';
+      if (typeof v === 'string') return scrub(v, { secrets, texts });
       if (typeof v === 'number' || typeof v === 'boolean' || v === null) return v;
       if (depth > 40) return null;
       if (Array.isArray(v)) return v.map((x) => walk(x, null, depth + 1));
@@ -51,7 +52,7 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
     return {
       ...(r.schema !== undefined && { schema: r.schema }),
       summary: scrub(String(r.summary ?? ''), { secrets }),
-      contact: String(r.contact ?? '').replace(TOKEN, '[token]'),
+      contact: /^[^\s@]+@[^\s@]+$/.test(r.contact || '') && scrub(r.contact, { secrets, email: true }) === r.contact ? r.contact : '',
       ...out,
     };
   };
@@ -89,7 +90,7 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
   const secretsIn = (v, key = null, out = [], depth = 0) => {
     if (typeof v === 'string') { if (key !== null && SECRET_KEY.test(key) && v) out.push(v); return out; }
     if (!v || typeof v !== 'object' || depth > 20) return out;
-    for (const [k, x] of Array.isArray(v) ? v.map((x) => [key, x]) : Object.entries(v)) secretsIn(x, k, out, depth + 1);
+    for (const [k, x] of Array.isArray(v) ? v.map((x) => [key, x]) : Object.entries(v)) secretsIn(x, key && SECRET_KEY.test(key) ? key : k, out, depth + 1);
     return out;
   };
 

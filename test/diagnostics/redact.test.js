@@ -128,3 +128,13 @@ test('a route keeps the page kind and loses ids and file names', () => {
   assert.equal(R.route('/courses/4412/files/9/My%20Essay.pdf?download=1'), '/courses/:id/files/:id/:name');
   assert.equal(R.route('/mod/forum/view.php'), '/mod/forum/view.php');
 });
+
+test('credential redaction covers short values, nested credentials, contact and URL authority', () => {
+  const out = R.report({ summary: 'key xyz at https://pat:pw@school.example/p?q=x[y]#tail or Bearer tiny', contact: 'xyz@reply.example',
+    sections: { credentials: { account: 'Pat', codes: ['ant'] }, apiKeys: ['abc'], key: true } }, { secrets: ['xyz'] });
+  assert.doesNotMatch(JSON.stringify(out), /xyz|Pat|ant|abc|pat:pw|\[y\]|tail|tiny/);
+  assert.equal(out.sections.key, true);
+  assert.equal(R.report({ contact: 'me@reply.example' }).contact, 'me@reply.example');
+  assert.equal(R.report({ contact: 'private note' }).contact, '');
+});
+
