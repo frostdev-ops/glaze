@@ -1,6 +1,6 @@
 # Privacy Policy — Glaze
 
-_Last updated: 2026-11-01_
+_Last updated: 2026-12-03_
 
 ## User-installed mods
 
@@ -648,6 +648,12 @@ ones described below as on this device only or never synced.
   first. No sketch is written to `storage.local` or sent to a server. They are cleared on browser close, sign-out,
   account change or disabling tabs/Glaze. Session-only account metadata keeps up to 64 document/tab ids per site with
   birth times and a cache generation, so an old top-level page cannot restore a previous account's sketches.
+- **Glaze's own errors** (every browser), in `chrome.storage.local`, on this device only: the errors and warnings
+  Glaze's own code logs, as time, level, where (the background, a kind of school page, or which Glaze page) and the
+  message, with addresses cut to their path and long tokens and emails replaced as they are kept, under `diag:bg` and
+  `diag:p:*`. Kept 7 days at most and 512 KB in all; never the site's own errors or a mod's, and never in **Back up…**,
+  Google Drive sync or Restore. Nothing reads them but a problem report you review and send (see "Problem reports").
+  `diag:sent` keeps the reference and delete token of each report you sent, the last 20, for **Delete**.
 - **The last Safari update-check attempt**, in `chrome.storage.local`, on this device only: a timestamp
   that limits requests to the native app to once every 24 hours when Safari starts Glaze's background worker.
 
@@ -1207,11 +1213,47 @@ the card readers cache failures for a minute before another pass may ask again. 
 a module.
 
 The extension's own links are opened only when you click them: the footer link to the project's GitHub page, "Open the
-gallery" in the editor (see below), and **Report a problem** (the editor, and What Glaze can do on Canvas), which opens a
-new issue on `github.com/frostdev-ops/glaze` with your Glaze version, browser, system and language filled in, and nothing
+gallery" in the editor (see below), and **Open a GitHub issue** (Settings → About; **Report a problem** in What Glaze can
+do on Canvas), which opens a new issue on `github.com/frostdev-ops/glaze` with your Glaze version, browser, system and language filled in, and nothing
 about your school. That text is part of the link, so GitHub receives it when the page opens, with ordinary connection
 information; nothing is posted until you submit the issue yourself, and you can change or delete any of it first. Web addresses in
 your Dashboard notes are links too, opened in a new tab without telling the site where you came from.
+
+A problem report goes to `https://frostdev.io/glaze/reports/api/submit` only when you press **Send** on one you reviewed,
+and `…/api/delete` is asked only when you press **Delete** (see "Problem reports").
+
+## Problem reports
+
+**Settings → About → Report a problem** builds a report on this device when you press **Review…** and shows all of it;
+nothing is sent until you press **Send**, and **Save file** keeps it as a file instead, with no server. Send posts it,
+without cookies, to `https://frostdev.io/glaze/reports/api/submit`, where Glaze's maintainers read it to fix the
+problem. On Firefox, Send first asks for the **technical and interaction data** consent. A report holds:
+
+- what you wrote, and the email for a reply if you gave one;
+- Glaze's version, your browser, system, language and time zone, and how Glaze was installed;
+- your screen and window size, color scheme and accessibility preferences, the device's memory and cores where the
+  browser says, and how much storage Glaze uses;
+- the browser permissions Glaze holds, the school sites you approved, and your settings, where text you typed shows only
+  as its length;
+- the state of Glaze's features: which AI connections and models are set (never their keys), recent AI calls' outcomes,
+  whether Rime is downloaded, whether Google Drive and Calendar are connected and their last problem, how many share
+  sessions and which relay, your mods (id, version, kind, permissions), whether agent access is on and how many apps,
+  and how many papers, tasks, notes, classes and memories you have (never what they say);
+- how many keys and bytes Glaze stores, by kind, and its database names;
+- the background's state: its scripts' sites, alarms and how long it has run;
+- when the report is about a school page (the one Settings is open in, or the tab you came from): the site, the kind of
+  page (`/courses/:id/…`, never ids), its window size and scheme, and which of Glaze's parts are on it; its layout, as
+  element names, ids, classes and roles with no text, only when you tick **Include the layout of …** (off by default);
+- Glaze's own errors from the last 7 days (see "What Glaze stores").
+
+Before anything shows, Glaze removes every AI key, Google token, share key and delete token, the mod author key and
+agent access's secrets, and replaces your course names and nicknames, paper, note and task titles, account emails,
+addresses' queries and anything that looks like a token wherever they would appear. Grades, memories, papers, notes and
+tasks themselves are never read into it.
+
+frostdev.io keeps a report until 30 days after its problem is marked fixed or closed, and 180 days at most, then deletes
+it. It receives ordinary connection information too, such as your IP address, and counts reports per network each day to
+limit them. **Delete** beside a sent report in Settings → About deletes it from frostdev.io at once.
 
 ## The Looks gallery
 

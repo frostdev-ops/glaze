@@ -22,6 +22,8 @@ Settings shares setup’s theme thumbnails and motion choices. **Frost** in the 
 
 **Settings → Course pages → Speed** groups instant pages, course-data prefetch and loading feedback. **Score bars** is under **Settings → Study → Grades and GPA**. Existing section links still work. On narrow screens, **Show preview** stays at the bottom of the window and opens the full preview; Escape closes it. Writer’s paper sample follows its format, zoom, ruler and Light page choices. The paper sample uses invented content. AI settings opens directly to its controls, without decorative illustrations.
 
+**Settings → About → Report a problem**: say what went wrong, add an email for a reply if you like, and tick **Include the layout of …** to add the school page's structure (no text). **Review…** shows the whole report, section by section; **Send** posts it to frostdev.io and shows its reference with **Copy**, **Save file** keeps it as a file, and each sent report has **Delete**. **Open a GitHub issue** is the other way, naming the report just sent. See [problem reports](diagnostics.md).
+
 **School** in the header opens **Settings → Privacy and data → School**, with links to Google Drive, Google Calendar and AI settings. **Setup** reopens the first-install guide in its own tab on Chrome, Edge and Firefox. Safari uses its app’s setup flow. Every advanced control, per-section reset and search remains available.
 
 ## Mods

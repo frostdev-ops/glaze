@@ -1,0 +1,105 @@
+# Problem reports
+
+A student who hits a problem opens **Settings → About → Report a problem**, says what went wrong, reviews the whole report
+and presses **Send**. It goes to frostdev.io, where maintainers read it in HQ; nothing leaves the device before Send.
+**Save file** keeps the same report as a JSON file without any server, and **Open a GitHub issue** is still there for
+anyone who would rather write one.
+
+## What a report holds, and why
+
+Everything a maintainer needs to find and fix the problem without asking the student again, and nothing of the
+student's own: no AI key, OAuth or refresh token, share key or delete token, Agents pairing, memory record, paper, note,
+task, course name or grade.
+
+| Section | What | Why |
+| --- | --- | --- |
+| `glaze` | version, browser, engine, system, channel (`chrome-store`, `edge-store`, `firefox-amo`, `safari-appstore`, `safari-dmg`, `unpacked`, `other`), language, time zone | which build, where |
+| `environment` | screen, viewport, device pixel ratio, color scheme, contrast, reduced motion, memory and cores where the browser says, storage use and quota, online | layout and resource problems |
+| `permissions` | `permissions.getAll()`: permissions, origins, Firefox data collection | a feature that needs a grant |
+| `sites` | the school sites approved for Canvas, Moodle and Blackboard Ultra | whether Glaze runs there |
+| `settings` | `storage.sync`, values only when safe: booleans, numbers, colors and short names as they are; any other text as `"[text, N chars]"`; maps keyed by ids or origins as a count | which switches are on |
+| `features` | AI (on, mode, feature switches, the models chosen, each connection by kind and whether it has a key, the last ten calls' outcomes), Rime (update check, models on disk), Google (connected, how, Drive sync and Calendar status and last problem), sharing (sessions, relay host), mods (id, version, on, kind, permissions), agent access (on, link state, app count), Writer and planner counts | what was in play |
+| `storage` | per area, the key count and bytes per key group (the key up to its first `:`), bytes in use; IndexedDB database names | quota and corruption |
+| `background` | the worker's kind and uptime, registered content scripts (id, matches), alarms | the worker's state |
+| `page` | only when the report is about a school page: LMS, origin, route (`/courses/:id/assignments/:id`), `frame` (`embedded`: Settings opened as a page of that site; `tab`: the school tab Settings came from), frame count, viewport, scheme, Glaze's marks there (`data-gz-*` attributes, `gz-` parts, Glaze's own frames), and, only when the student ticks **Include the layout of …** (off by default), `outline`: the page's elements as nested `[tag, id, classes, role, children]`, no text | what the page looked like to Glaze |
+| `logs` | Glaze's own errors, warnings and notes from the local log (below), newest last | what failed |
+| `trimmed` | what was cut to fit 1 MiB: `logs` (the number of oldest entries), `outline` (`depth N` or `dropped`) | |
+
+Which page: Settings framed in a school page reports on that page. Settings in its own tab (from the toolbar popup or a
+bookmark) reports on the school tab it was opened from, else the school tab last used in that window; the tick names the
+site, so the student sees which. A framed Glaze page never calls `tabs.*` (Safari reloads the site's page): the worker does
+every tab call (`background.js` `glaze:diag-report`, `diagnostics/report.js`) and reads the page through
+`diagnostics/page.js`, run in its frames only then.
+
+Before the logs are read, every open school tab (all its frames) and every Glaze page is asked to write what it holds
+(`{ type: 'glaze:diag-flush' }`, 1.5 s at most each).
+
+The last pass (`diagnostics/redact.js`) goes over the whole report: emails become `[email]` (the contact field aside),
+URLs lose their query and fragment, 24+ characters of a token with a digit and a letter become `[token]`, any string held
+under a field named like a secret becomes `[secret]`, and every secret and student text the store holds (AI keys, share
+seeds and delete tokens, the mod author key, Drive's page token, course names and nicknames, paper, note and task
+titles, account emails) is replaced wherever it turns up: `[secret]`, or `[text]` outside the summary the student wrote.
+The review dialog shows the report after this pass, exactly as Send posts it.
+
+## The local log
+
+Glaze keeps its own errors and warnings on the device (`diagnostics/capture.js`), so a report can say what failed:
+
+- Each entry is `{ t, l, c, m, s?, n? }`: time (ms), level (`error`, `warn`, `info`), context (`background`,
+  `page:ultra|canvas|moodle|other`, or the Glaze page: `settings`, `popup`, `welcome`, `writer`, `papers`, `reader`,
+  `quick`, `offscreen`, `preview`), message (≤ 2000 characters), stack (≤ 4000), and repeats when consecutive entries
+  are the same.
+- Captured: Glaze's own `console.error` and `console.warn`, uncaught errors and rejections from Glaze's own files, and
+  `GZ_DIAG.log(level, message)`. Never the site's own errors, and never mods.
+- At capture, URLs lose queries and fragments, long tokens become `[token]` and emails `[email]`.
+- `storage.local`: `diag:bg` (the worker, ≤ 200 entries) and `diag:p:<random>` (one per page load or Glaze page, ≤ 100
+  entries, with `ctx`, `origin`, `route`, `started`). Entries older than 7 days go, at most 60 page records stay, and
+  all of `diag:*` stays under 512 KB. No `diag:*` key goes into **Back up…**, Google Drive sync or Restore.
+- `diag:sent`: the reports sent from this device, `{ ref, token, sent }`, newest first, at most 20, for **Delete**.
+
+## Schema 1
+
+```json
+{
+  "schema": 1,
+  "summary": "what the student typed, 1–4000 characters",
+  "contact": "an email for a reply, ≤ 120 characters, or empty",
+  "created": "2026-12-03T15:04:05.000Z",
+  "glaze": { "version": "4.0.13", "browser": "Chrome 143", "engine": "chromium", "os": "macOS 27.2",
+             "channel": "chrome-store", "language": "en-US", "timezone": "America/New_York" },
+  "sections": { "environment": {}, "permissions": {}, "sites": {}, "settings": {}, "features": {}, "storage": {},
+                "background": {}, "page": {}, "logs": [], "trimmed": {} }
+}
+```
+
+Every section is optional; a section that could not be read is `{ "error": "unread" }`. The whole report is at most
+1 MiB as UTF-8 JSON: the oldest logs go first, then the outline's deepest levels, then the outline.
+
+## Sending and deleting
+
+`settings/editor-report.js` posts from the Settings page (an extension origin, which the server requires):
+
+- `POST https://frostdev.io/glaze/reports/api/submit`, `Content-Type: application/json`, no cookies or referrer →
+  `201 { ok, ref: "gr_…", token }`. Errors show the server's own text (`error`, and each of `problems`).
+- `POST https://frostdev.io/glaze/reports/api/delete` `{ ref, token }` → `200 { ok }`, or 404 when there is no such report.
+  **Delete** in Settings removes it from frostdev.io and from `diag:sent`.
+- Firefox asks for the **technical and interaction data** consent (`data_collection: ['technicalAndInteraction']`, an
+  optional data collection permission) in Send's click. A Settings frame has no permissions API in Firefox, so there Send
+  opens Settings' own tab with the draft kept.
+- After Send, the reference shows with **Copy**, and **Open a GitHub issue** names it in the issue's body.
+
+frostdev.io keeps a report until 30 days after it is marked fixed or closed, and 180 days at most.
+
+## Reading a report
+
+Maintainers and agents fetch one by its reference:
+
+```sh
+tools/dev/glaze-report.sh gr_abcdefghijkl [folder]   # → <folder>/gr_abcdefghijkl.json, then a summary
+node tools/dev/glaze-report.js <report.json>          # the summary of a saved file
+```
+
+The script runs the gallery container's own CLI over SSH
+(`ssh loothing-vps docker exec glaze-gallery node gallery.mjs --glaze-report <ref>`); `--glaze-reports
+[open|new|investigating|fixed|closed|all]` there lists them. The summary prints the header, what the student wrote, the
+errors and warnings grouped by context, the page, and what the features say is wrong; the JSON has the rest.
