@@ -484,7 +484,12 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
   const said = new Map();
   const status = async (m, env) => recordStatus(m, await statusNow(m, env));
   const recordStatus = (m, r) => {
-    if (A().FEATURES.includes(m.feature)) said.set(m.feature, { at: Date.now(), on: !!r.on, allowed: !!r.allowed, ...(r.ready !== undefined && { ready: !!r.ready }), ...(r.why && { why: r.why }), ...(r.reason && { reason: String(r.reason).slice(0, 40) }), ...(r.provider && { provider: r.provider }) });
+    if (A().FEATURES.includes(m.feature)) {
+      // Providers can return explanatory text. Only the broker's known reason codes and Rime's pending catalog go in a report.
+      const knownReason = r.reason && (r.reason === 'pending' || Object.hasOwn(F().REASONS, r.reason));
+      said.set(m.feature, { at: Date.now(), on: !!r.on, allowed: !!r.allowed, ...(r.ready !== undefined && { ready: !!r.ready }),
+        ...(r.why && { why: r.why }), ...(knownReason && { reason: r.reason }), ...(r.provider && { provider: r.provider }) });
+    }
     return r;
   };
   globalThis.GZ_DIAG?.state('ai', () => {

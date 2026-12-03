@@ -64,3 +64,21 @@ test('lastMinute includes both ordinary and task-specific starts and excludes ex
   assert.equal((await start(3, 'completion', completion)).error, 'input');
   assert.equal(snapshot().lastMinute, 2);
 });
+
+test('a provider may explain its status to the feature but reports retain only known reason codes', async (t) => {
+  let reason = 'https://school.test/private/student';
+  require('../../extension/ai/providers.js').add({
+    id: 'device', config: () => ({}), caps: () => ({}), run() {}, prepare() {},
+    status: async () => ({ state: 'unavailable', reason })
+  });
+  const ask = open(t, { settings: async () => ({ on: true, use: 'device', features: { ask: true } }) });
+  const check = id => ask({ op: 'status', id, feature: 'ask' });
+  assert.equal((await check(1)).reason, reason);
+  assert.equal(snapshot().status.ask.why, 'unavailable');
+  assert.equal(snapshot().status.ask.reason, undefined);
+  for (const [index, code] of ['webgpu', 'pending'].entries()) {
+    reason = code;
+    assert.equal((await check(2 + index)).reason, code);
+    assert.equal(snapshot().status.ask.reason, code);
+  }
+});
