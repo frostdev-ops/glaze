@@ -18,3 +18,16 @@ test('the clean report check detects a fifth retained frame even if the filter r
   assert.ok(assertions([...clean, { role: 'live', cid: 'filter', dirty: false }]).includes(false));
   assert.ok(assertions(clean.slice(0, 3)).includes(false));
 });
+
+test('only a visible course-tab status can satisfy the refusal check', async () => {
+  const NOTICE = 'Close a course tab before opening another to keep your unsaved work.';
+  let visible = false;
+  const status = { textContent: NOTICE, checkVisibility: () => visible };
+  const document = { body: { innerText: 'Article quoting ' + NOTICE },
+    querySelectorAll: (s) => s.includes('iframe') ? [] : [status] };
+  const block = source.slice(source.indexOf('const noticeShown ='), source.indexOf('const pick ='));
+  const noticeShown = vm.runInNewContext(block + '\nnoticeShown;', { NOTICE, document, page: { evaluate: (read, n) => read(n) } });
+  assert.equal(await noticeShown(), false);
+  visible = true;
+  assert.equal(await noticeShown(), true);
+});

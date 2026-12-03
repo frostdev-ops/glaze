@@ -31,8 +31,12 @@ const onScreen = () => page.evaluate(() => {
   return f ? f.name : 'top';
 });
 // Whether the refusal shows in any of this tab's documents.
-const noticeShown = () => page.evaluate((n) => [document, ...[...document.querySelectorAll('#gz-ctabs-frames > iframe')].map((f) => { try { return f.contentDocument; } catch { return null; } })]
-  .some((d) => d?.body?.innerText.includes(n)), NOTICE);
+const noticeShown = () => page.evaluate((n) => {
+  const frames = document.querySelectorAll('#gz-ctabs-frames[data-on] > iframe:not([inert])');
+  const docs = [document, ...[...frames].filter((f) => f.checkVisibility({ visibilityProperty: true })).map((f) => f.contentDocument)];
+  return docs.some((d) => d && [...d.querySelectorAll('#gz-ctabs-say, #gz-ctabs .gz-ctabs-note')]
+    .some((el) => el.textContent === n && el.checkVisibility({ visibilityProperty: true })));
+}, NOTICE);
 const pick = async (cid) => {
   const end = Date.now() + 20000;
   for (;;) {
