@@ -108,3 +108,16 @@ test('an unclassified attempt reports the exact kind sent to the worker, even wi
   assert.equal(s.attempt, sent.kind);
   clean(s, ['private', 'account', 'school.blackboard.com', '_31_1']);
 });
+
+test('writerSubmit releases its armed count when Writer drops the last paper', async () => {
+  const c = content({ fixture: 'attempt' });
+  const submit = require.resolve('../../extension/writer/page/writer-submit.js');
+  require('node:vm').runInContext(require('node:fs').readFileSync(submit, 'utf8'), c.ctx);
+  await c.start();
+  c.emit({ type: 'submit:arm' });
+  await new Promise(setImmediate);
+  assert.equal(snap(c.diag, 'writerSubmit').armed, 1);
+  c.ctx.GZ_WRITER.drop();
+  assert.equal(snap(c.diag, 'writer').boxes.length, 0);
+  assert.equal(snap(c.diag, 'writerSubmit').armed, 0);
+});

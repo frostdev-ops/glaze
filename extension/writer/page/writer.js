@@ -867,6 +867,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (box.focused) focusMode(box, false);
     remember(box);
     boxes.delete(box.editor);
+    globalThis.GZ_WRITER_SUBMIT?.disarm?.(box);
     globalThis.GZ_WRITER_CONTEXT_DISCUSSION?.unwatch(box);
     globalThis.GZ_WRITER_QUOTE?.disarm(box);
     for (const b of box.openers?.values() || []) b.remove();
