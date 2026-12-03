@@ -57,7 +57,7 @@ const ACTIONS = {
   'sharing/sessions': ['ss-status', 'ss-resume', 'ss-pause', 'ss-refresh', 'ss-sessions', 'ss-name', 'ss-title', 'ss-kind', 'ss-sources', 'ss-expire', 'ss-create', 'ss-invite', 'ss-join'],
   'sharing/calendar': ['gcal', 'gcal-connect', 'gcal-code', 'gcal-link', 'gcal-reconnect', 'gcal-share', 'gcal-disconnect', 'gcal-pair', 'gcal-id', 'gcal-copy'],
   'writer/papers': ['writer-paper-list', 'writer-clear-all'], 'writer/proofing': ['writer-words', 'writer-words-clear'],
-  'backup/privacy': ['export', 'import-btn', 'import', 'reset-all'], 'about/glaze': ['report-link', 'news', 'news-close'],
+  'backup/privacy': ['export', 'import-btn', 'import', 'reset-all'], 'about/glaze': ['report-link', 'report-summary', 'report-contact', 'report-outline', 'report-review', 'report-copy', 'report-sent', 'news', 'news-close'],
 };
 // Each section's everyday controls stay in view; the rest sit in its "More options" (details.more). Keys and action IDs listed
 // here are inside it; every other key and action of the inventory is outside it.

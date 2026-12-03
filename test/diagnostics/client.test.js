@@ -1,0 +1,61 @@
+// Settings' end of a report (settings/editor-report.js): Send and Delete against a stand-in frostdev.io, the sent list
+// kept for Delete, and the GitHub issue naming a sent report.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const E = require('../../extension/settings/editor-report.js');
+
+const REF = 'gr_abcdefghijk2', TOKEN = 'A'.repeat(40) + '_-9';
+const stub = (status, json, calls = []) => Object.assign(async (url, init) => {
+  calls.push({ url, init });
+  if (status === 'down') throw new TypeError('Failed to fetch');
+  return { status, json: async () => { if (json === undefined) throw new SyntaxError('no JSON'); return json; } };
+}, { calls });
+
+test('Send posts the report as JSON to the one endpoint, without credentials or referrer, and takes the reference and token', async () => {
+  const fetch = stub(201, { ok: true, ref: REF, token: TOKEN });
+  const report = { schema: 1, summary: 'x', sections: {} };
+  assert.deepEqual(await E.submit(report, { fetch }), { ok: true, ref: REF, token: TOKEN });
+  const [{ url, init }] = fetch.calls;
+  assert.equal(url, 'https://frostdev.io/glaze/reports/api/submit');
+  assert.equal(init.method, 'POST');
+  assert.deepEqual(init.headers, { 'Content-Type': 'application/json' });
+  assert.deepEqual(JSON.parse(init.body), report);
+  assert.equal(init.credentials, 'omit');
+  assert.equal(init.referrerPolicy, 'no-referrer');
+});
+
+test('Send shows what the server said, as it said it', async () => {
+  assert.deepEqual(await E.submit({}, { fetch: stub(422, { error: 'Invalid report', problems: { summary: 'required', contact: 'not an email' } }) }),
+    { ok: false, error: 'Invalid report · summary: required · contact: not an email' });
+  assert.deepEqual(await E.submit({}, { fetch: stub(429, { error: 'Too many reports today' }) }), { ok: false, error: 'Too many reports today' });
+  assert.deepEqual(await E.submit({}, { fetch: stub(413) }), { ok: false, error: 'HTTP 413' });
+  assert.deepEqual(await E.submit({}, { fetch: stub(201, { ok: true, ref: 'nope', token: TOKEN }) }), { ok: false, error: 'HTTP 201' }, 'a malformed answer is no success');
+  assert.deepEqual(await E.submit({}, { fetch: stub('down') }), { ok: false, network: true });
+});
+
+test('Delete sends the reference and token; gone already counts as deleted', async () => {
+  const fetch = stub(200, { ok: true });
+  assert.deepEqual(await E.remove(REF, TOKEN, { fetch }), { ok: true });
+  assert.equal(fetch.calls[0].url, 'https://frostdev.io/glaze/reports/api/delete');
+  assert.deepEqual(JSON.parse(fetch.calls[0].init.body), { ref: REF, token: TOKEN });
+  assert.deepEqual(await E.remove(REF, TOKEN, { fetch: stub(404, { error: 'Not found' }) }), { ok: true });
+  assert.deepEqual(await E.remove(REF, TOKEN, { fetch: stub(503, { error: 'Busy' }) }), { ok: false, error: 'Busy' });
+  assert.deepEqual(await E.remove(REF, TOKEN, { fetch: stub('down') }), { ok: false, network: true });
+});
+
+test('the sent list: newest first, at most 20, only well-formed rows', () => {
+  let list = [];
+  for (let i = 0; i < 25; i++) list = E.record(list, { ref: `gr_${'a'.repeat(11)}${'234567abcdefghijklmnopqrstuvwxyz'[i]}`, token: TOKEN, sent: i });
+  assert.equal(list.length, 20);
+  assert.equal(list[0].sent, 24);
+  assert.deepEqual(E.sentList([{ ref: REF, token: TOKEN, sent: 1, extra: 1 }, { ref: 'x', token: TOKEN, sent: 1 }, null, 'no']), [{ ref: REF, token: TOKEN, sent: 1 }]);
+  assert.equal(E.record([{ ref: REF, token: TOKEN, sent: 1 }], { ref: REF, token: TOKEN, sent: 2 }).length, 1, 'one row per report');
+});
+
+test('the GitHub issue names the report just sent, once', () => {
+  const href = 'https://github.com/frostdev-ops/glaze/issues/new?labels=bug&body=Hello%0A-+Glaze%3A+4.0.13';
+  const once = E.issue(href, REF);
+  assert.equal(new URL(once).searchParams.get('body'), `Hello\n- Glaze: 4.0.13\n- Report: ${REF}`);
+  assert.equal(new URL(E.issue(once, 'gr_zzzzzzzzzzzz')).searchParams.get('body'), 'Hello\n- Glaze: 4.0.13\n- Report: gr_zzzzzzzzzzzz');
+  assert.equal(new URL(once).searchParams.get('labels'), 'bug');
+});

@@ -1,0 +1,28 @@
+{
+  "_note": "Synthetic problem report in Glaze's own schema 1 (diagnostics/report.js), for tools/dev/glaze-report.js; hosts are example ones.",
+  "schema": 1,
+  "summary": "Writer's Submit button does nothing on the assignment page.\nIt worked yesterday.",
+  "contact": "student@example.edu",
+  "created": "2026-12-03T15:04:05.000Z",
+  "glaze": { "version": "4.0.13", "browser": "Chrome 143", "engine": "chromium", "os": "macOS 27.2", "channel": "chrome-store", "language": "en-US", "timezone": "America/New_York" },
+  "sections": {
+    "features": {
+      "ai": { "on": true, "connections": [{ "id": "openai", "provider": "openai", "key": true }, { "id": "custom", "provider": "openai", "key": false }],
+        "calls": [{ "task": "writer-feedback", "feature": "writing", "state": "error", "category": "auth", "status": 401, "provider": "openai", "model": "gpt-6-luna" }] },
+      "google": { "connected": true, "drive": { "on": true, "problem": "quota", "fails": 2 }, "calendar": null },
+      "agents": { "on": false, "link": null, "apps": 0 },
+      "mods": [{ "id": "abcdefghijklmnop", "version": "1.2.0", "enabled": false, "kind": "declarative" }]
+    },
+    "page": { "lms": "ultra", "origin": "https://school.example", "route": "/ultra/courses/:id/outline", "frame": "embedded", "frames": 3,
+      "viewport": { "w": 1280, "h": 800 }, "scheme": "dark", "glaze": { "root": ["data-gz-dark"], "marks": { "data-gz-writer": 1 }, "parts": { "gz-wr": 4 }, "frames": { "writer.html": 1 } },
+      "outline": ["body", "", "", "", []], "outlineNodes": 1 },
+    "logs": [
+      { "t": 1764774000000, "l": "info", "c": "background", "m": "started" },
+      { "t": 1764774001000, "l": "warn", "c": "page:ultra", "m": "Writer: no submit sheet yet", "n": 3 },
+      { "t": 1764774002000, "l": "error", "c": "writer", "m": "TypeError: Cannot read properties of null (reading 'click')", "s": "at submit (writer/writer-submit.js:120:5)" },
+      { "t": 1764774003000, "l": "error", "c": "page:ultra", "m": "Writer: submit timed out" }
+    ],
+    "storage": { "error": "unread" },
+    "trimmed": { "logs": 12 }
+  }
+}

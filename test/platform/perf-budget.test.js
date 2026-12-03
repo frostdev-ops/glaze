@@ -513,6 +513,7 @@ test('PDF timeouts under a minute are reviewed and retain their clear', () => {
 const STYLE_READS = [
   ['ai/page/current-view.js', 'getComputedStyle(el)', 1], // One instruction root per Ask turn: at most 64 ancestors and 256 nodes; cached styles exclude hidden text.
   ['core/page/widgets.js', 'getComputedStyle(x.el)', 1], // only the requested tile, once per palette command, before deciding whether it can take focus
+  ['diagnostics/page.js', "querySelectorAll('*')", 1], // Only when the student reviews a problem report in Settings: injected then, once per frame, never part of a page's life.
   ['navigation/nav.js', "querySelectorAll('*')", 1], // Only the parsed copy of Glaze's own bar, once at first paint, inside a template, not the page.
   ['writer/writer-ultra.js', "querySelectorAll('*')", 1], // Only the recognized Quill body at takeover or after a foreign edit; mounted boxes are skipped on observer passes.
   ['courses/page/rubric.js', 'getComputedStyle(a.box)', 1], // One recognized rubric section's padding and font per layout pass; no descendant sweep.

@@ -123,6 +123,12 @@ const SITES = {
     { at: 'const nearby = async (site, { f = fetch', kind: 'open', why: 'no-cors existence checks whose answer is never read; the homepage read only when held' },
   ],
   'settings/editor-xbg.js': [{ at: 'fetch(`assets/shaders/', kind: 'extension' }],
+  // A problem report, on the student's Send or Delete in Settings → About (contract: frostdev.io's reports API).
+  'settings/editor-report.js': [
+    { at: 'res = await fetch(API + path', kind: 'required', host: 'https://frostdev.io', literal: "'https://frostdev.io/glaze/reports/api/'" },
+    { at: 'await submit(report, { fetch: (u, i) => fetch(u, i) })', kind: 'via', to: 'settings/editor-report.js' },
+    { at: 'await remove(x.ref, x.token, { fetch: (u, i) => fetch(u, i) })', kind: 'via', to: 'settings/editor-report.js' },
+  ],
   // Ultra's bar keeps its own sheet's text for the next page's first paint (navigation/nav.js first).
   'navigation/page/navbar.js': [{ at: "fetch(chrome.runtime.getURL('navigation/page/navbar.css'))", kind: 'extension' }],
   // A deck's card picture carries the bundled faces its slide 1 uses (vendor/fonts), read from the extension itself.

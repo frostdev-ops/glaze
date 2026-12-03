@@ -37,7 +37,7 @@ test('package-firefox.sh builds a Firefox manifest whose background scripts all 
     for (const f of ['sharing/relay.js', 'sharing/sessions.js']) assert.ok(reached(f), f);
     for (const f of ['navigation/page/sidebar.js', 'navigation/page/sidebar.css', 'courses/page/docreview.js', 'courses/page/docreview.css']) assert.ok(files.has(f), f);
     // Nothing without consent; agent access sends the student's course data to an app on this computer, outside the browser.
-    assert.deepEqual(m.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'], optional: ['websiteContent'] });
+    assert.deepEqual(m.browser_specific_settings.gecko.data_collection_permissions, { required: ['none'], optional: ['websiteContent', 'technicalAndInteraction'] });
     assert.equal(m.oauth2, undefined);
     assert.deepEqual(m.optional_permissions, ['nativeMessaging'], 'agent access asks for native messaging');
     assert.ok(m.permissions.includes('identity'), 'Drive\'s web sign-in: held from install, as Firefox has no optional identity');
