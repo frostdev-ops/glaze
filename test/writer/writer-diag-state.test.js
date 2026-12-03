@@ -66,3 +66,34 @@ test('writer stops pulling boxes once the twenty report slots are full', async (
   assert.equal(visited, 20);
   assert.ok(Buffer.byteLength(JSON.stringify(s)) < 32768);
 });
+
+test('a retained draft in the recovery textarea is neither a live frame nor a handback', async () => {
+  const c = content({ helper: 'fail' });
+  await c.start();
+  const b = c.native();
+  c.emit({ type: 'change', html: '<p>Private draft</p>', text: 'Private draft' });
+  c.ctx.chrome.runtime.sendMessage = async () => ({ ok: false });
+  b.root.previousElementSibling.dispatchEvent({ type: 'load' });
+  await new Promise(setImmediate);
+  await c.boot(b.root.previousElementSibling);
+  assert.equal(c.doc.querySelector('[data-gz-writer-recovery]').value, 'Private draft');
+  assert.equal(b.root.style.display, 'none');
+  const s = snap(c.diag, 'writer');
+  assert.deepEqual([s.boxes.find((box) => box.kind === b.kind).frame, s.gaveBack], [false, 0]);
+  assert.ok(c.diag.logs.some(([, m]) => m.includes('recovery editor (refused, reopened 1)')));
+  clean([s, c.diag.logs], ['Private draft']);
+});
+
+test('Writer counts a requested handback once the native editor has the draft', async () => {
+  const c = content({ helper: 'fail' });
+  await c.start();
+  const b = c.native();
+  c.emit({ type: 'change', html: '<p>My draft</p>', text: 'My draft' });
+  c.emit({ type: 'native' });
+  assert.equal(b.root.style.display, 'none');
+  assert.equal(snap(c.diag, 'writer').gaveBack, 0);
+  c.helper('ok');
+  c.emit({ type: 'native' });
+  assert.equal(b.editor.textContent, 'My draft');
+  assert.equal(snap(c.diag, 'writer').gaveBack, 1);
+});

@@ -352,12 +352,14 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   const recover = (box, preserveNative = false, why = '') => {
     if (boxes.get(box.editor) !== box) return;
     failed.set(box.editor, Date.now());
-    gaveBack++;
-    globalThis.GZ_DIAG?.log('warn', `Writer: a ${box.mode} ${box.kind} box went back to the site's editor (${why}, reopened ${box.reopens || 0})`);
     remember(box);
     retire(box);
     // A paper lives in Writer's storage, out of reach now: Ultra's editor comes back as it was, and a reload brings Writer.
-    if (box.mode === 'paper' || !box.snapshot || !sameBox(box)) { drop(box); return; }
+    const dropNow = box.mode === 'paper' || !box.snapshot || !sameBox(box);
+    const native = dropNow || preserveNative;
+    if (native) gaveBack++;
+    globalThis.GZ_DIAG?.log('warn', `Writer: a ${box.mode} ${box.kind} box ${native ? "went back to the site's editor" : 'opened the recovery editor'} (${why}, reopened ${box.reopens || 0})`);
+    if (dropNow) { drop(box); return; }
     // Even an invalidated extension keeps the student's plain text available to copy or hand back. Never insert it as HTML.
     const wrap = document.createElement('div'), field = document.createElement('textarea'), back = document.createElement('button');
     field.setAttribute('data-gz-writer-recovery', '');
@@ -888,6 +890,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   // Back to Blackboard's editor, which this editor then stays.
   const giveBack = (box, focus) => {
     if (!sync(box, box.latest)) return;
+    gaveBack++;
     drop(box);
     declined.add(box.editor);
     if (focus) (A().focus || ((ed) => ed.focus()))(box.editor);
@@ -969,7 +972,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   globalThis.GZ_DIAG?.state('writer', () => {
     const sample = [];
     for (const b of boxes.values()) {
-      sample.push({ kind: b.kind, mode: b.mode, frame: !!b.frame?.isConnected, ready: !!b.ready,
+      sample.push({ kind: b.kind, mode: b.mode, frame: b.frame?.tagName === 'IFRAME' && b.frame.isConnected, ready: !!b.ready,
         reopens: b.reopens || 0, recovered: !!b.recovered, unsynced: !!b.unsynced, owns: !!b.owns, sending: !!b.sending, posting: !!b.postSend, flushing: !!b.flushing, held: !!b.held,
         full: !!b.full, room: !!b.room, paper: !!b.context?.paper, ask: !!b.askBinding });
       if (sample.length === 20) break;
