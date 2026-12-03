@@ -32,7 +32,7 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
   };
 
   // The whole report, as a new object. known: { secrets: [strings], texts: [strings] } from the store (report.js known).
-  const report = (r, known = {}) => {
+  const report = (r, known = {}, { schemaKeys = false } = {}) => {
     const secrets = pattern(known.secrets, 1), texts = pattern(known.texts, 4);
     const walk = (v, key, depth) => {
       if (key !== null && SECRET_KEY.test(key) && v && (typeof v === 'string' || typeof v === 'object')) return '[secret]';
@@ -43,7 +43,7 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
       if (Array.isArray(v)) return v.map((x) => walk(x, null, depth + 1));
       if (isObj(v)) {
         const out = {};
-        for (const [k, x] of Object.entries(v)) if (x !== undefined) out[scrub(k, { secrets, texts })] = walk(x, k, depth + 1);
+        for (const [k, x] of Object.entries(v)) if (x !== undefined) out[schemaKeys ? k : scrub(k, { secrets, texts })] = walk(x, k, depth + 1);
         return out;
       }
       return null;

@@ -489,7 +489,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     if (tab && site && (!m.origin || site.origin === m.origin)) await run('page', () => page(c, tab, site, { outline: m.outline === true && m.origin === site.origin, framed: s.frameId > 0 }));
     await run('logs', () => logs(c, siteOf));
     const report = { schema: 1, summary, contact, created: new Date(env.now?.() ?? Date.now()).toISOString(), glaze: await glaze(c, nav), sections };
-    return { ok: true, report: fit(R.report(report, known)) };
+    return { ok: true, report: fit(R.report(report, known, { schemaKeys: true })) };
   };
 
   return { LIMIT, COLLECT, answer, fit, bytes, contextTab, prefixOf, browserOf, engineOf };

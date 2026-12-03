@@ -201,6 +201,15 @@ test('Writer counts saved drafts under the key prefix used by the draft store', 
 });
 
 
+test('a student title matching a schema field cannot remove sections from review', async () => {
+  const { chrome } = fakeChrome({ local: { writerPapers: [{ title: 'sections' }, { title: 'glaze' }] } });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'report' }, own, { chrome, siteOf, navigator: nav });
+  assert.ok(report.sections && report.glaze);
+  assert.ok(report.sections.features.writer);
+  assert.ok(!Object.hasOwn(report, '[text]'));
+});
+
+
 test('storage groups retain s in their names and split keys on whitespace', () => {
   assert.equal(REPORT.prefixOf('canvas'), 'canvas');
   assert.equal(REPORT.prefixOf('courses example'), 'courses');
