@@ -57,7 +57,7 @@ const boot = async ({ site = 'ultra', bodyReady = site === 'ultra', missingPart 
   if (bodyReady) dcl();
   const local = { get: (k, cb) => (cb ? cb({}) : Promise.resolve({})), set: (o, cb) => { cb?.(); return Promise.resolve(); }, remove: (k, cb) => { cb?.(); return Promise.resolve(); } };
   const location = { protocol: 'https:', origin, host: origin.slice(8), hostname: origin.slice(8), pathname, href: `${origin}${pathname}`, search: '', hash: '' };
-  const c = vm.createContext({ document, console, Intl, URL, URLSearchParams, TextEncoder, structuredClone, crypto: require('node:crypto').webcrypto, location,
+  const c = vm.createContext({ document, console, Intl, URL, URLSearchParams, TextEncoder, structuredClone, AbortController, crypto: require('node:crypto').webcrypto, location,
     navigator: { language: 'en' }, Element: El, HTMLElement: El, SVGElement: class {}, Node: El, NodeFilter: { SHOW_TEXT: 4 },
     getComputedStyle: () => ({ getPropertyValue: () => '', color: 'rgb(0, 0, 0)', backgroundColor: 'rgba(0, 0, 0, 0)', backgroundImage: 'none', position: 'static', transitionDuration: '0s' }),
     CSS: { supports: () => false, escape: (s) => s }, matchMedia: () => ({ matches: false, addEventListener() {} }), Image: class {},

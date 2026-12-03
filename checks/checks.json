@@ -66,6 +66,7 @@
     "courses/ultra-test-attempt-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
     "courses/ultra-test-dropdown-check.js": {"needs":["runner"],"limit":180,"args":["{out}"]},
     "diagnostics/capture-check.js": {"needs":["runner"],"limit":180,"args":["{out}"]},
+    "diagnostics/coursetabs-report-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
     "diagnostics/notices-check.js": {"needs":["runner"],"limit":180,"args":["{out}"]},
     "diagnostics/report-check.js": {"needs":["runner"],"limit":180,"args":["{out}"]},
     "documents/documents-ai-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
