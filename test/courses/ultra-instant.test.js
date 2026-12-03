@@ -1256,6 +1256,25 @@ test('pagehide retries a copy whose idle send failed', async () => {
   assert.equal(attempts, 2);
 });
 
+test('the visit reports a kept copy only after the worker confirms retention', async () => {
+  let answer;
+  const p = site({ send: (m) => m.op === 'begin' ? { epoch: 'e1' } : new Promise((resolve) => { answer = resolve; }) });
+  p.sync(); p.answer('_900_1'); await settle();
+  p.fill('ultra-instant-grades.html'); await p.frame1();
+  for (const f of p.idle.splice(0)) f();
+  assert.equal(typeof answer, 'function');
+  assert.equal(p.diag.instant().visit.kept, false, 'still waiting for the worker');
+  answer({ ok: true, kept: false });
+  await settle();
+  assert.equal(p.diag.instant().visit.kept, false, 'a newer visit won');
+
+  p.main.querySelector('.base-grades-course-tile').append('updated');
+  for (const f of p.events.get('pagehide')) f();
+  answer({ ok: true });
+  await settle();
+  assert.equal(p.diag.instant().visit.kept, true);
+});
+
 test('a matching capture replaces a stored copy with obsolete record metadata', async () => {
   const w = workerEnv(), uid = '_900_1', key = L.key(ORIGIN, uid, 'grades');
   const sender = { id: 'glaze', frameId: 0, url: ORIGIN + '/ultra/grades', tab: { id: 4, url: ORIGIN + '/ultra/grades' } };

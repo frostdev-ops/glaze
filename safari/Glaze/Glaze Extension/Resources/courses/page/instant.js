@@ -133,9 +133,12 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
     const shown = JSON.stringify([x.uid, c.full, c.nodes]);
     if (x.sent === shown) return;
     x.sent = shown;
+    x.kept = false;
     const attempt = x.attempt = {};
     send({ op: 'put', epoch: x.epoch, record: { v: L.VERSION, uid: x.uid, kind: x.kind, ...(x.course && { course: x.course }), at: x.at, full: c.full, nodes: c.nodes } }).then((reply) => {
-      if (!reply?.ok && x.attempt === attempt) x.sent = null;
+      if (x.attempt !== attempt) return;
+      x.kept = reply?.ok === true && reply.kept !== false;
+      if (!reply?.ok) x.sent = null;
     });
   };
   const keepIdle = (x) => (globalThis.requestIdleCallback ? requestIdleCallback(() => keep(x), { timeout: 2000 }) : setTimeout(() => keep(x), 200));
@@ -233,7 +236,7 @@ var GZ_INSTANT = globalThis.GZ_INSTANT || (() => {
   };
   globalThis.GZ_DIAG?.state('instant', () => ({ on: on(), wanted, out, framed: framed(), picked, visit: v && { kind: v.kind, course: !!v.course, age: Date.now() - v.at,
     student: !!v.uid, ...(v.me && { me: v.me }), lease: !!v.epoch, found: v.found || null, painted: !!v.painted, showing: !!v.copy, ready: !!v.ready, expired: !!v.expired,
-    failed: !!v.failed, waiting: !!v.waiting, kept: !!v.sent } }));
+    failed: !!v.failed, waiting: !!v.waiting, kept: !!v.kept } }));
   return { sync, signout, now: () => (v ? { kind: v.kind, painted: !!v.copy, ready: v.ready } : null) };
 })();
 
