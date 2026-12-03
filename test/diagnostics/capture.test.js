@@ -1,0 +1,320 @@
+// Glaze's own errors and warnings, kept on this device for a diagnostic report (extension/diagnostics/capture.js, store.js):
+// what each context captures and names, the scrub, the collapse, how seldom it writes, the prune, Reset everything, and that
+// no diag:* key goes into Back up…, Google Drive sync or Restore.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ROOT = path.join(__dirname, '../../extension');
+const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+const BASE = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/';
+const DAY = 864e5;
+
+// One context with capture.js (and store.js where `store`), under a stub browser and a clock the test moves.
+const load = ({ href = 'https://school.instructure.com/courses/12/assignments/34?token=x#y', base = BASE, head = [], globals = {}, store = false, local = {} } = {}) => {
+  const clock = { now: 1_700_000_000_000 };
+  const timers = [], writes = [], reads = [], printed = [], win = {}, doc = {}, onMessage = [];
+  const area = {
+    get: async (k) => { reads.push(k); const ks = k == null ? Object.keys(local) : [k].flat(); return Object.fromEntries(ks.filter((x) => x in local).map((x) => [x, structuredClone(local[x])])); },
+    getKeys: async () => { reads.push('keys'); return Object.keys(local); },
+    set: async (o) => { writes.push(structuredClone(o)); Object.assign(local, structuredClone(o)); },
+    remove: async (k) => { writes.push({ removed: [k].flat() }); for (const x of [k].flat()) delete local[x]; },
+  };
+  const document = { visibilityState: 'visible', addEventListener: (t, f) => (doc[t] ||= []).push(f), querySelector: (s) => (head.includes(s) ? {} : null) };
+  const ctx = vm.createContext({
+    console: { error: (...a) => printed.push(['error', ...a]), warn: (...a) => printed.push(['warn', ...a]), log() {} },
+    chrome: { runtime: { getURL: (p = '') => base + p, onMessage: { addListener: (f) => onMessage.push(f) }, onStartup: { addListener() {} }, onInstalled: { addListener() {} } },
+      storage: { local: area, onChanged: { addListener() {} } } },
+    ...(href && { location: new URL(href), document }),
+    addEventListener: (t, f) => (win[t] ||= []).push(f),
+    setTimeout: (f, ms) => timers.push({ f, at: clock.now + ms }), clearTimeout: (i) => { if (timers[i - 1]) timers[i - 1].f = null; },
+    Date: { now: () => clock.now }, TextEncoder, crypto, structuredClone, ...globals,
+  });
+  vm.runInContext(read('diagnostics/capture.js'), ctx, { filename: `${base}diagnostics/capture.js` });
+  if (store) vm.runInContext(read('diagnostics/store.js'), ctx, { filename: `${base}diagnostics/store.js` });
+  const settle = async () => { for (let i = 0; i < 20; i++) await new Promise(setImmediate); };
+  const advance = async (ms) => {
+    clock.now += ms;
+    for (const t of timers) if (t.f && t.at <= clock.now) { const f = t.f; t.f = null; f(); }
+    await settle();
+  };
+  const fire = async (type, e) => { for (const f of win[type] || []) f(e); await settle(); };
+  const hide = async () => { document.visibilityState = 'hidden'; for (const f of doc.visibilitychange || []) f(); await settle(); };
+  const send = (m) => new Promise((resolve) => {
+    let open = false;
+    for (const f of onMessage) if (f(m, { id: 'x' }, resolve) === true) open = true;
+    if (!open) resolve('no answer');
+  });
+  return { ctx, D: ctx.GZ_DIAG, local, writes, reads, printed, timers, clock, advance, fire, hide, send, settle, run: (code) => vm.runInContext(code, ctx) };
+};
+const pageKeys = (local) => Object.keys(local).filter((k) => k.startsWith('diag:p:'));
+const own = (f) => `${BASE}${f}`;
+
+test('console.error and console.warn still print, and are kept with their context', () => {
+  const p = load({ globals: { GZ_SITE_CANVAS: {} } });
+  p.run("console.error('Glaze: failed', 3); console.warn('slow', { a: 1 })");
+  assert.deepEqual(p.printed, [['error', 'Glaze: failed', 3], ['warn', 'slow', { a: 1 }]]);
+  assert.deepEqual(p.D.entries().map(({ l, c, m }) => ({ l, c, m })), [
+    { l: 'error', c: 'page:canvas', m: 'Glaze: failed 3' }, { l: 'warn', c: 'page:canvas', m: 'slow {"a":1}' }]);
+  assert.equal(p.D.entries()[0].t, p.clock.now);
+});
+
+test('an Error passed to the console keeps its stack', () => {
+  const p = load();
+  p.run("console.error('load', new Error('boom'))");
+  const [e] = p.D.entries();
+  assert.match(e.m, /^load Error: boom$/);
+  assert.match(e.s, /boom/);
+});
+
+test('each context is named as the contract says', () => {
+  const name = (o) => { const p = load(o); p.D.log('info', 'x'); return p.D.entries()[0].c; };
+  assert.equal(name({ href: 'https://x.blackboard.com/ultra/course' }), 'page:ultra');
+  assert.equal(name({ href: 'https://school.edu/', globals: { GZ_SITE_ULTRA: {} } }), 'page:ultra');
+  assert.equal(name({ href: 'https://school.edu/my/', head: ['meta[name="keywords"][content^="moodle,"]'], globals: { GZ_SITE_CANVAS: {} } }), 'page:moodle');
+  assert.equal(name({ href: 'https://canvas.school.edu/', globals: { GZ_SITE_CANVAS: {} } }), 'page:canvas');
+  assert.equal(name({ href: 'https://school.edu/' }), 'page:other');
+  for (const [file, ctx] of [['options.html', 'settings'], ['popup.html', 'popup'], ['settings/welcome.html', 'welcome'], ['writer.html', 'writer'],
+    ['papers.html', 'papers'], ['reader.html', 'reader'], ['sharing/quick.html', 'quick'], ['ai/local/host.html', 'offscreen'], ['preview.html', 'preview'],
+    ['background/background.js', 'background'], ['_generated_background_page.html', 'background']]) assert.equal(name({ href: own(`${file}?a=1`) }), ctx, file);
+  assert.equal(name({ href: null }), 'background');
+});
+
+test('uncaught errors and rejections are kept only from Glaze\'s own files on a school page', async () => {
+  const p = load();
+  await p.fire('error', { message: 'Uncaught TypeError: a', filename: own('content/content.js'), error: { stack: `TypeError: a\n    at x (${own('content/content.js')}:1:2)` } });
+  await p.fire('error', { message: 'Uncaught page', filename: 'https://school.instructure.com/app.js', error: { stack: 'Error: page\n    at https://school.instructure.com/app.js:1:1' } });
+  await p.fire('error', { message: 'Script error.', filename: '' });
+  await p.fire('unhandledrejection', { reason: { message: 'r', stack: `Error: r\n    at ${own('core/page.js')}:2:3` } });
+  await p.fire('unhandledrejection', { reason: { message: 'page r', stack: 'Error: page r\n    at https://cdn.example/x.js:1:1' } });
+  await p.fire('unhandledrejection', { reason: 'just a string' });
+  assert.deepEqual(p.D.entries().map((e) => e.m), ['Uncaught TypeError: a', 'Unhandled rejection: r']);
+});
+
+test('Safari\'s stacks name the extension in lower case while getURL keeps the case', async () => {
+  const p = load({ base: 'safari-web-extension://ABCD-1234/' });
+  await p.fire('error', { message: 'x', filename: 'safari-web-extension://abcd-1234/content/content.js' });
+  const f = load({ base: 'moz-extension://5e1f/' });
+  await f.fire('unhandledrejection', { reason: { message: 'y', stack: 'y@moz-extension://5e1f/content/content.js:1:1' } });
+  assert.equal(p.D.entries().length, 1);
+  assert.equal(f.D.entries().length, 1);
+});
+
+test('in Glaze\'s own pages every uncaught error and rejection is Glaze\'s', async () => {
+  const p = load({ href: own('options.html') });
+  await p.fire('error', { message: 'x', filename: '' });
+  await p.fire('unhandledrejection', { reason: 'plain' });
+  assert.deepEqual(p.D.entries().map((e) => e.m), ['x', 'Unhandled rejection: plain']);
+});
+
+test('messages and stacks are scrubbed and cut when captured', () => {
+  const p = load();
+  p.D.log('warn', 'GET https://school.edu/api/v1/users/self?access_token=abc#frag failed for jane.doe+1@school.edu key AbCdEfGhIjKlMnOpQrStUvWx_-12 short abc123');
+  assert.equal(p.D.entries()[0].m, 'GET https://school.edu/api/v1/users/self failed for [email] key [token] short abc123');
+  p.D.log('error', 'x'.repeat(5000));
+  assert.equal(p.D.entries()[1].m, '[token]');
+  p.D.log('error', 'a b '.repeat(3000));
+  assert.equal(p.D.entries()[2].m.length, 2000);
+  p.run("console.error(Object.assign(new Error('s'), { stack: 'a '.repeat(5000) }))");
+  assert.equal(p.D.entries()[3].s.length, 4000);
+});
+
+test('repeats collapse into one entry with a count', () => {
+  const p = load();
+  for (let i = 0; i < 3; i++) p.D.log('warn', 'same');
+  p.D.log('error', 'same');
+  p.D.log('warn', 'same');
+  assert.deepEqual(p.D.entries().map(({ l, m, n }) => [l, m, n]), [['warn', 'same', 3], ['error', 'same', undefined], ['warn', 'same', undefined]]);
+});
+
+test('a page keeps its newest 100 entries; other levels are ignored', () => {
+  const p = load();
+  for (let i = 0; i < 130; i++) p.D.log('info', `e${i}`);
+  p.D.log('debug', 'no');
+  const all = p.D.entries();
+  assert.equal(all.length, 100);
+  assert.equal(all[0].m, 'e30');
+  assert.equal(all.at(-1).m, 'e129');
+});
+
+test('a page with nothing to keep reads and writes nothing, even when it hides', async () => {
+  const p = load();
+  await p.fire('pagehide', {});
+  await p.hide();
+  await p.advance(60000);
+  assert.deepEqual(p.writes, []);
+  assert.deepEqual(p.reads, []);
+  assert.equal(p.timers.length, 0, 'no timer while there is nothing to write');
+});
+
+test('a page writes its entries in batches: at most once per 30 s, and at once when it hides', async () => {
+  const p = load({ href: 'https://school.blackboard.com/ultra/courses/_12345_1/outline/file/_678_1?x=1' });
+  p.D.log('error', 'one');
+  p.D.log('error', 'two');
+  await p.advance(999);
+  assert.equal(p.writes.length, 0);
+  await p.advance(1);
+  assert.equal(p.writes.length, 1);
+  const [key] = Object.keys(p.writes[0]);
+  assert.match(key, /^diag:p:[a-z2-7]{12}$/);
+  const rec = p.local[key];
+  assert.deepEqual({ ...rec, entries: rec.entries.map((e) => e.m) }, { v: 1, ctx: 'page:ultra', origin: 'https://school.blackboard.com', route: '/ultra/courses/:id/outline/file/:id', started: rec.started, entries: ['one', 'two'] });
+  p.D.log('error', 'three');
+  await p.advance(20000);
+  assert.equal(p.writes.length, 1, 'not within 30 s of the last');
+  await p.advance(10000);
+  assert.equal(p.writes.length, 2);
+  p.D.log('warn', 'four');
+  await p.fire('pagehide', {});
+  assert.equal(p.writes.length, 3);
+  assert.deepEqual(p.local[key].entries.map((e) => e.m), ['one', 'two', 'three', 'four']);
+  await p.advance(60000);
+  assert.equal(p.writes.length, 3, 'nothing new, nothing written');
+  p.D.log('warn', 'five');
+  await p.hide();
+  assert.equal(p.writes.length, 4);
+  assert.deepEqual(p.reads, [], 'a content script never reads storage');
+});
+
+test('a page writes at most 20 times per load', async () => {
+  const p = load();
+  for (let i = 0; i < 30; i++) { p.D.log('error', `e${i}`); await p.advance(31000); }
+  assert.equal(p.writes.length, 20);
+});
+
+test('glaze:diag-flush writes what is pending now and answers ok', async () => {
+  const p = load();
+  assert.equal(await p.send({ type: 'other' }), 'no answer');
+  assert.deepEqual(await p.send({ type: 'glaze:diag-flush' }), { ok: true });
+  assert.equal(p.writes.length, 0, 'nothing pending, nothing written');
+  p.D.log('error', 'now');
+  assert.deepEqual(await p.send({ type: 'glaze:diag-flush' }), { ok: true });
+  assert.equal(p.writes.length, 1);
+  assert.equal(p.local[pageKeys(p.local)[0]].entries[0].m, 'now');
+});
+
+test('GZ_DIAG.flush writes at once', async () => {
+  const p = load();
+  p.D.log('warn', 'x');
+  await p.D.flush();
+  assert.equal(p.writes.length, 1);
+});
+
+test('the background writes diag:bg through the store, merging with what is kept, newest 200', async () => {
+  const old = { t: 1_700_000_000_000 - 1000, l: 'warn', c: 'background', m: 'again', n: 2 };
+  const p = load({ href: own('background/background.js'), store: true, local: { 'diag:bg': { v: 1, entries: [old] } } });
+  p.D.log('warn', 'again');
+  p.D.log('error', 'new');
+  await p.advance(1000);
+  assert.deepEqual(p.local['diag:bg'].entries.map(({ m, n }) => [m, n]), [['again', 3], ['new', undefined]]);
+  for (let i = 0; i < 250; i++) p.D.log('info', `b${i}`);
+  await p.advance(30000);
+  const kept = p.local['diag:bg'].entries;
+  assert.equal(kept.length, 200);
+  assert.equal(kept.at(-1).m, 'b249');
+  assert.deepEqual(pageKeys(p.local), []);
+});
+
+test('the store prunes: 7 days, the newest 60 pages, 512 KB in all; diag:sent and other keys stay', async () => {
+  const p = load({ href: null, store: true });
+  const now = p.clock.now;
+  const e = (t, m = 'x') => ({ t, l: 'error', c: 'page:canvas', m });
+  const local = p.local;
+  local['diag:bg'] = { v: 1, entries: [e(now - 8 * DAY, 'old'), e(now - DAY, 'kept')] };
+  local['diag:p:oldoldoldold'] = { v: 1, ctx: 'page:canvas', started: now - 9 * DAY, entries: [e(now - 9 * DAY)] };
+  local['diag:p:mixedmixedmi'] = { v: 1, ctx: 'page:canvas', started: now - 9 * DAY, entries: [e(now - 8 * DAY), e(now - 2 * DAY, 'new')] };
+  for (let i = 0; i < 70; i++) local[`diag:p:page${String(i).padStart(8, '0')}`] = { v: 1, ctx: 'page:canvas', started: now - DAY + i, entries: [e(now - DAY + i)] };
+  local['diag:sent'] = [{ ref: 'gr_a', token: 't', sent: now - 30 * DAY }];
+  local.enabled = true;
+  await p.run('GZ_DIAG_STORE').commit(p.ctx.chrome.storage.local, [], now);
+  assert.deepEqual(local['diag:bg'].entries.map((x) => x.m), ['kept']);
+  assert.equal(local['diag:p:oldoldoldold'], undefined);
+  const pages = pageKeys(local);
+  assert.equal(pages.length, 60);
+  assert.ok(!pages.includes('diag:p:mixedmixedmi'), 'older than the newest 60');
+  assert.ok(pages.includes('diag:p:page00000069') && !pages.includes('diag:p:page00000009'));
+  assert.deepEqual(local['diag:sent'], [{ ref: 'gr_a', token: 't', sent: now - 30 * DAY }]);
+  assert.equal(local.enabled, true);
+
+  const writes = p.writes.length;
+  await p.run('GZ_DIAG_STORE').commit(p.ctx.chrome.storage.local, [], now);
+  assert.equal(p.writes.length, writes, 'nothing to prune, nothing written');
+
+  const big = 'y'.repeat(1900);
+  for (const k of pageKeys(local)) local[k].entries = Array.from({ length: 10 }, (_, i) => e(now - 1000 + i, `${big}${i}`));
+  await p.run('GZ_DIAG_STORE').commit(p.ctx.chrome.storage.local, [], now);
+  const total = Object.entries(local).filter(([k]) => k.startsWith('diag:')).reduce((n, [k, v]) => n + Buffer.byteLength(JSON.stringify({ [k]: v })), 0);
+  assert.ok(total <= 512 * 1024, `${total} bytes`);
+  assert.ok(pageKeys(local).length < 60 && pageKeys(local).length > 0);
+  assert.ok(local['diag:sent']);
+});
+
+test('the store keeps a page record whose entries are within 7 days, trimming only the old ones', async () => {
+  const p = load({ href: null, store: true });
+  const now = p.clock.now;
+  p.local['diag:p:aaaaaaaaaaaa'] = { v: 1, ctx: 'popup', started: now - 9 * DAY, entries: [{ t: now - 8 * DAY, l: 'warn', c: 'popup', m: 'a' }, { t: now - DAY, l: 'warn', c: 'popup', m: 'b' }] };
+  await p.run('GZ_DIAG_STORE').commit(p.ctx.chrome.storage.local, [], now);
+  assert.deepEqual(p.local['diag:p:aaaaaaaaaaaa'].entries.map((e) => e.m), ['b']);
+});
+
+test('Reset removes diag:bg and diag:p:* only', async () => {
+  const p = load({ href: null, store: true, local: { 'diag:bg': { v: 1, entries: [] }, 'diag:p:abcabcabcabc': {}, 'diag:sent': [], 'diag:other': 1, theme: 'x' } });
+  await p.run('GZ_DIAG_STORE').reset(p.ctx.chrome.storage.local);
+  assert.deepEqual(Object.keys(p.local).sort(), ['diag:other', 'diag:sent', 'theme']);
+});
+
+test('Reset everything (the worker\'s site reset) clears the log', () => {
+  const src = read('background/background.js');
+  const body = src.slice(src.indexOf('const forgetAll = async () => {'), src.indexOf('chrome.runtime.onMessage.addListener((m, s, reply) => {\n  if (m?.type !== \'glaze:sites\')'));
+  assert.match(body, /GZ_DIAG_STORE\.reset\(chrome\.storage\.local\)/);
+});
+
+test('no diag:* key goes into Google Drive sync', () => {
+  const D = require('../../extension/background/drive-store.js');
+  for (const k of ['diag:bg', 'diag:p:abcabcabcabc', 'diag:sent']) {
+    assert.equal(D.catOf('local', k), null, k);
+    assert.equal(D.catOf('sync', k), null, k);
+  }
+  assert.equal(D.catOf('sync', 'enabled'), 'settings');
+});
+
+test('no diag:* key goes into Back up… or comes back from a Restore', async () => {
+  const B = require('../../extension/background/backup.js');
+  const entries = B.pack({ settings: { enabled: true, 'diag:sent': [1] }, tasks: { tasks: {}, pets: {} }, local: { 'diag:bg': { v: 1, entries: [] }, 'diag:p:abcabcabcabc': { v: 1 }, 'diag:sent': [] } });
+  for (const e of entries) assert.ok(!new TextDecoder().decode(e.data).includes('diag:'), e.name);
+  const file = { name: 'glaze-settings.json', size: 100, type: 'application/json', text: async () => JSON.stringify({ enabled: true, theme: 'mocha', 'diag:bg': { v: 1, entries: [] } }) };
+  const plan = await B.read(file);
+  assert.equal(plan.kind, 'settings');
+  assert.ok(!Object.keys(plan.cats.settings).some((k) => k.startsWith('diag:')));
+});
+
+// ---- where it loads ------------------------------------------------------------------------------------------------
+
+const CAPTURE = 'diagnostics/capture.js';
+test('every LMS content script, and so every registered school site, loads capture first', () => {
+  const m = JSON.parse(read('manifest.json'));
+  const lms = m.content_scripts.filter((c) => c.js.includes('content/content.js'));
+  assert.equal(lms.length, 3);
+  for (const c of lms) assert.equal(c.js[0], CAPTURE, c.matches[0]);
+  for (const c of m.content_scripts.filter((x) => !x.js.includes('content/content.js'))) assert.ok(!c.js.includes(CAPTURE), 'only the LMS entries');
+});
+
+test('the worker and the event page load capture first, and the store with it', () => {
+  const src = read('background/background.js');
+  assert.ok(src.startsWith(`importScripts('../${CAPTURE}', '../diagnostics/store.js');\n`));
+  const E = require('../../tools/build/event-page.js');
+  const list = E.scripts(src);
+  assert.equal(list[0], CAPTURE);
+  assert.ok(list.includes('diagnostics/store.js'));
+});
+
+test('each Glaze page loads capture as its first script; the mod sandbox never does', () => {
+  for (const page of ['options.html', 'popup.html', 'settings/welcome.html', 'writer.html', 'papers.html', 'reader.html', 'sharing/quick.html', 'preview.html', 'ai/local/host.html']) {
+    const first = read(page).match(/<script\b[^>]*\bsrc="([^"]+)"/)?.[1];
+    assert.equal(path.posix.join(path.posix.dirname(page), first), CAPTURE, page);
+  }
+  assert.ok(!read('mods/host.html').includes('capture.js'));
+  assert.ok(!read('pearson-math.html').includes('capture.js'));
+});
