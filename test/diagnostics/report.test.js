@@ -177,3 +177,18 @@ test('exported logs keep the message and stack, scrubbed, and an unknown context
   const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
   assert.deepEqual(report.sections.logs, [{ t: 123, l: 'error', c: 'background', m: 'TypeError: Cannot read properties of null (reading \'click\') for [email]', s: 'at fn (/background/background.js:10:5)' }]);
 });
+
+// contract §4: what features registered with GZ_DIAG.state, read as the report is built.
+test('state: the page\'s features (top frame, then framed pages that have any) and the worker\'s', async () => {
+  const a = { id: 5, windowId: 1, url: `${SCHOOL}/courses/123/assignments/9` };
+  const tabs = { caps: { live: 4 }, frames: [{ cid: '_1_1', dirty: true, why: 'change:select' }] };
+  const frames = () => [top({ state: { coursetabs: tabs } }), { frameId: 4, result: { top: false, glaze: {}, state: { writer: { open: 1 } } } }, { frameId: 6, result: { top: false, glaze: {}, state: {} } }];
+  const { chrome } = fakeChrome({ tabs: [settingsTab, a], frames });
+  globalThis.GZ_DIAG = { states: () => ({ drive: { syncing: false } }) };
+  try {
+    const r = await REPORT.answer({ op: 'build', summary: 'It broke', tab: 5, outline: false }, own, { chrome, siteOf, navigator: nav });
+    assert.deepEqual(r.report.sections.page.state, { coursetabs: tabs });
+    assert.deepEqual(r.report.sections.page.frameStates, [{ frame: 4, state: { writer: { open: 1 } } }]);
+    assert.deepEqual(r.report.sections.background.state, { drive: { syncing: false } });
+  } finally { delete globalThis.GZ_DIAG; }
+});

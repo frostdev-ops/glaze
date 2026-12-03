@@ -61,3 +61,17 @@ test('a form control named id cannot interrupt layout collection', () => {
   assert.deepEqual(P.glaze({ documentElement: root, querySelectorAll: () => all(root) }).parts, {});
   assert.equal(P.outline(root).tree[4][0][0], 'form');
 });
+
+test('read() carries the features\' state registered in this frame', () => {
+  globalThis.chrome = { runtime: { getURL: (file) => 'chrome-extension://abc/' + file } };
+  globalThis.location = { href: 'https://x.instructure.com/courses/1' };
+  const root = node('HTML', { kids: [node('BODY')] });
+  Object.assign(globalThis, { window: {}, innerWidth: 800, innerHeight: 600, matchMedia: () => ({ matches: false }),
+    document: { documentElement: root, body: root.children[0], querySelectorAll: () => all(root) }, GZ_DIAG: { states: () => ({ coursetabs: { frames: [] } }) } });
+  globalThis.window.top = globalThis.window;
+  try {
+    assert.deepEqual(P.read(false).state, { coursetabs: { frames: [] } });
+    delete globalThis.GZ_DIAG;
+    assert.equal(P.read(false).state, undefined, 'no capture, no state');
+  } finally { for (const k of ['location', 'chrome', 'window', 'innerWidth', 'innerHeight', 'matchMedia', 'document', 'GZ_DIAG']) delete globalThis[k]; }
+});
