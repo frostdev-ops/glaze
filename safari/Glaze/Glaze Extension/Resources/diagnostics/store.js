@@ -35,8 +35,8 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
     if (bg.length) keep(BG, { v: 1, entries: bg }); else if (BG in got) drop.push(BG);
     for (const p of pages) keep(p.k, p.rec);
     for (const k of mine) if (k.startsWith(PAGE) && !pages.some((p) => p.k === k)) drop.push(k);
-    if (Object.keys(set).length) await area.set(set);
     if (drop.length) await area.remove(drop);
+    if (Object.keys(set).length) await area.set(set);
   });
   const reset = (area) => serial(async () => {
     const drop = (await keysOf(area)).filter(ours);

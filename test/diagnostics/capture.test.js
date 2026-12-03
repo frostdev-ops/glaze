@@ -415,3 +415,14 @@ test('a capped page does not acknowledge new entries as persisted', async () => 
   assert.deepEqual(plain(await p.send({ type: 'glaze:diag-flush' })), { ok: false });
   assert.equal(p.writes.length, 20);
 });
+
+test('retrying a failed prune cannot count the same background batch twice', async () => {
+  const p = load({ href: null, store: true, local: { 'diag:p:expired': { entries: [] } } });
+  const area = p.ctx.chrome.storage.local, remove = area.remove;
+  area.remove = async () => { throw Error('temporarily unavailable'); };
+  p.D.log('warn', 'once');
+  assert.equal(await p.D.flush(), false);
+  area.remove = remove;
+  assert.equal(await p.D.flush(), true);
+  assert.deepEqual(p.local['diag:bg'].entries.map(e => e.n || 1), [1]);
+});
