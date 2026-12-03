@@ -5,23 +5,33 @@
 var GZ_DIAG_PAGE = globalThis.GZ_DIAG_PAGE || (() => {
   const MAX_NODES = 6000, MAX_DEPTH = 40, MAX_CLASSES = 8;
   const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'LINK', 'META', 'BR', 'WBR']);
+  // Attribute names, custom element names, IDs and class names can all contain a student's text.
+  const words = (s) => new Set(s.split(' '));
+  const TAGS = words('a abbr address area article aside audio b blockquote body button canvas caption code col colgroup dd details dialog div dl dt em fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hr i iframe img input label legend li main math nav ol option p picture pre progress section select small source span strong sub summary sup svg table tbody td textarea tfoot th thead time tr u ul video');
+  const ROLES = words('alert application article banner button cell checkbox columnheader combobox complementary contentinfo dialog document feed form grid gridcell group heading img link list listbox listitem log main menu menubar menuitem navigation note option presentation progressbar radio radiogroup region row rowgroup rowheader search separator status switch tab table tablist tabpanel textbox toolbar tooltip tree treeitem');
+  const PARTS = words('gz-root gz-w gz-navbar gz-writer gz-wr gz-sidebar gz-tabs gz-card gz-modal gz-panel gz-nav gz-rail gz-dash gz-settings gz-pv gz-rime');
+  const CLASSES = words('card ic-app active disabled hidden selected');
+  const MARKS = words('data-gz-dark data-gz-navbar data-gz-writer data-gz-theme data-gz-look data-gz-ready data-gz-page data-gz-sidebar data-gz-tabs data-glaze');
+  const FRAMES = words('writer.html options.html papers.html popup.html reader.html quick.html');
+  const part = (s) => { const prefix = s.split('-').slice(0, 2).join('-'); return PARTS.has(prefix) ? prefix : ''; };
   // Glaze's marks on the page, by name: how many elements carry each.
   const glaze = (doc) => {
     const marks = {}, parts = {}, frames = {};
     const count = (o, k) => { if (Object.keys(o).length < 200 || o[k]) o[k] = (o[k] || 0) + 1; };
     for (const el of doc.querySelectorAll('*')) {
-      for (const a of el.getAttributeNames()) if (/^data-(gz|glaze)\b/.test(a)) count(marks, a);
+      for (const a of el.getAttributeNames()) if (MARKS.has(a)) count(marks, a);
       const id = el.id || '';
-      if (/^gz-/.test(id)) count(parts, id.split('-').slice(0, 2).join('-'));
-      for (const c of el.classList || []) if (/^gz-/.test(c)) count(parts, c.split('-').slice(0, 2).join('-'));
+      if (part(id)) count(parts, part(id));
+      for (const c of el.classList || []) if (part(c)) count(parts, part(c));
       if (el.tagName === 'IFRAME') {
         try {
           const u = new URL(el.src, location.href);
-          if (/-extension:$/.test(u.protocol)) count(frames, u.pathname.slice(1));
+          const file = u.pathname.slice(1);
+          if (FRAMES.has(file) && u.href.split(/[?#]/)[0] === chrome.runtime.getURL(file)) count(frames, file);
         } catch { /* no address */ }
       }
     }
-    return { marks, parts, frames, root: doc.documentElement.getAttributeNames().filter((a) => /^data-(gz|glaze)\b/.test(a)) };
+    return { marks, parts, frames, root: doc.documentElement.getAttributeNames().filter((a) => MARKS.has(a)) };
   };
   // The structure, no text: [tag, id, classes, role, children].
   const outline = (root) => {
@@ -32,7 +42,9 @@ var GZ_DIAG_PAGE = globalThis.GZ_DIAG_PAGE || (() => {
       if (depth < MAX_DEPTH && el.tagName !== 'svg' && el.tagName !== 'SVG') {
         for (const c of el.children) { const k = walk(c, depth + 1); if (k) kids.push(k); }
       }
-      return [el.tagName.toLowerCase(), el.id || '', [...(el.classList || [])].slice(0, MAX_CLASSES).join(' '), el.getAttribute('role') || '', kids];
+      const tag = el.tagName.toLowerCase(), role = el.getAttribute('role');
+      const classes = [...(el.classList || [])].slice(0, MAX_CLASSES).map((c) => CLASSES.has(c) ? c : part(c)).filter(Boolean);
+      return [TAGS.has(tag) ? tag : 'element', part(el.id || ''), classes.join(' '), ROLES.has(role) ? role : '', kids];
     };
     const tree = walk(root, 0);
     return { tree, nodes: Math.min(n, MAX_NODES), cut: n > MAX_NODES };

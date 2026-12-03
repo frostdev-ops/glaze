@@ -21,15 +21,28 @@ test('the outline is tags, ids, classes and roles, never text, scripts or an svg
 });
 
 test('Glaze\'s marks, parts and frames on the page, counted', () => {
+  globalThis.chrome = { runtime: { getURL: (file) => 'chrome-extension://abc/' + file } };
   globalThis.location = { href: 'https://x.instructure.com/courses/1' };
   try {
     const root = node('HTML', { attrs: { 'data-gz-dark': '', lang: 'en' }, kids: [
       node('NAV', { id: 'gz-navbar-main', attrs: { 'data-gz-navbar': '1' } }),
       node('DIV', { cls: ['gz-w-tile', 'other'], attrs: { 'data-gz-navbar': '' } }),
       node('IFRAME', { src: 'chrome-extension://abc/writer.html?pass=1' }),
+      node('IFRAME', { src: 'chrome-extension://other/writer.html' }),
       node('IFRAME', { src: 'https://lti.example/tool' }),
     ] });
     const doc = { documentElement: root, querySelectorAll: () => all(root) };
     assert.deepEqual(P.glaze(doc), { marks: { 'data-gz-dark': 1, 'data-gz-navbar': 2 }, parts: { 'gz-navbar': 1, 'gz-w': 1 }, frames: { 'writer.html': 1 }, root: ['data-gz-dark'] });
-  } finally { delete globalThis.location; }
+  } finally { delete globalThis.location; delete globalThis.chrome; }
+});
+
+
+test('page metadata keeps student identifiers out of the outline, marks and extension frame names', () => {
+  const privateName = 'personal-lab-journal';
+  const root = node('BODY', { attrs: { ['data-gz-' + privateName]: '' }, kids: [
+    node('CUSTOM-' + privateName.toUpperCase(), { id: privateName, cls: [privateName, 'gz-personal-lab-journal'], attrs: { role: privateName } }),
+    node('IFRAME', { src: 'chrome-extension://other/' + privateName + '.html' }),
+  ] });
+  const doc = { documentElement: root, querySelectorAll: () => all(root) };
+  assert.doesNotMatch(JSON.stringify([P.outline(root), P.glaze(doc)]), /personal/i);
 });
