@@ -57,6 +57,21 @@ Glaze keeps its own errors and warnings on the device (`diagnostics/capture.js`)
   all of `diag:*` stays under 512 KB. No `diag:*` key goes into **Back up…**, Google Drive sync or Restore.
 - `diag:sent`: the reports sent from this device, `{ ref, token, sent }`, newest first, at most 20, for **Delete**.
 
+## Feature state and notices
+
+Errors alone don't explain most problems: a refusal a student sees is no error, and its cause is state. So:
+
+- A feature registers what it knows with `GZ_DIAG.state(name, () => snapshot)`. Nothing runs until a report is built;
+  then each snapshot (JSON, at most 32 KB; a throw becomes `{ error }`) goes into `sections.page.state` (the school
+  page's top frame), `sections.page.frameStates` (its framed pages) or `sections.background.state` (the worker).
+  Snapshots hold ids, counts, flags and reasons, never page text, field values or names.
+- Every message Glaze shows about something it couldn't do is logged too:
+  `GZ_DIAG.log('warn', 'notice: <the English text>')`, with the rule that refused in the message.
+- `info` entries (routine changes worth knowing later) stay in memory: they're written with the next warning or error,
+  or when a report flushes the page, never on their own.
+
+When a student reports a message, find the `notice:` entry in the log, then the state of the feature that said it.
+
 ## Schema 1
 
 ```json
