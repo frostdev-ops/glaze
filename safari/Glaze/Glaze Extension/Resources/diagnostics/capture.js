@@ -41,10 +41,14 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
       } else throw 0;
     } catch { dirty = bg; }
   };
-  const log = (l, m, s) => {
+  const log = (l, m, s, args) => {
     if (busy || !['error', 'warn', 'info'].includes(l)) return;
     busy = true;
     try {
+      if (args) {
+        m = args.map(text).join(' ');
+        s = args.find((x) => typeof x?.stack === 'string')?.stack;
+      }
       const e = { t: Date.now(), l, c: ctx(), m: clip(m, 2000) };
       if (s) e.s = clip(s, 4000);
       put(list, e);
@@ -60,7 +64,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
   };
   for (const l of ['error', 'warn']) {
     const f = con?.[l];
-    if (f) con[l] = function (...a) { log(l, a.map(text).join(' '), a.find((x) => typeof x?.stack === 'string')?.stack); return f.apply(this, a); };
+    if (f) con[l] = function (...a) { log(l, null, null, a); return f.apply(this, a); };
   }
   const mine = (x) => ext || (typeof x === 'string' && x.toLowerCase().includes(own));
   const on = (t, f) => globalThis.addEventListener?.(t, f);

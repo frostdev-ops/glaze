@@ -333,3 +333,15 @@ test('without getKeys, the startup prune reads diag:bg alone, never all of stora
   assert.ok(!reads.includes(null) && !reads.includes(undefined), JSON.stringify(reads));
   assert.equal(local['diag:bg'], undefined, 'the old entries go');
 });
+
+test('console still prints its original arguments if diagnostic formatting fails or logs recursively', () => {
+  const p = load();
+  p.run(`const arg = { get message() { throw Error('unavailable'); } };
+    console.warn(arg);
+    const nested = { toJSON() { console.warn('nested', this); return 'outer'; } };
+    console.error(nested);`);
+  assert.equal(p.printed.length, 3);
+  assert.equal(p.printed[0][1], p.run('arg'));
+  assert.equal(p.printed.find(([level]) => level === 'error')[1], p.run('nested'));
+  assert.deepEqual(plain(p.D.entries().map(e => e.m)), ['"outer"']);
+});
