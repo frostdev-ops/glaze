@@ -118,3 +118,10 @@ test('a storage failure after submission leaves the report deletable without sen
   assert.deepEqual(requests[1][1], { ref: REF, token: TOKEN });
   assert.equal(saved('report-link').href.includes(REF), false);
 });
+
+
+test('receipt fields must be strings and the receipt date must render', async () => {
+  const r = await E.submit({}, { fetch: stub(201, { ok: true, ref: [REF], token: [TOKEN] }) });
+  assert.equal(r.ok, false);
+  assert.deepEqual(E.sentList([{ ref: [REF], token: TOKEN, sent: 1 }, { ref: REF, token: TOKEN, sent: 1e100 }]), []);
+});

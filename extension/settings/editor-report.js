@@ -10,6 +10,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
   const SENT = 'diag:sent', KEEP = 20;
   const COLLECT = { data_collection: ['technicalAndInteraction'] };
   const REF = /^gr_[a-z2-7]{12}$/, TOKEN = /^[A-Za-z0-9_-]{43}$/;
+  const receipt = (v) => typeof v?.ref === 'string' && REF.test(v.ref) && typeof v.token === 'string' && TOKEN.test(v.token);
   const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 
   // What the server said, as it said it: its error, then each problem.
@@ -32,7 +33,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
   const submit = async (report, { fetch }) => {
     const r = await post(fetch, 'submit', report);
     if (r.network) return { ok: false, network: true };
-    if (r.status === 201 && r.json?.ok === true && REF.test(r.json.ref) && TOKEN.test(r.json.token)) return { ok: true, ref: r.json.ref, token: r.json.token };
+    if (r.status === 201 && r.json?.ok === true && receipt(r.json)) return { ok: true, ref: r.json.ref, token: r.json.token };
     return { ok: false, error: said(r.json, r.status) };
   };
   // → { ok: true } once the server holds no such report (deleted now, or not there: 404 says both alike).
@@ -42,7 +43,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     if ((r.status === 200 && r.json?.ok === true) || r.status === 404) return { ok: true };
     return { ok: false, error: said(r.json, r.status) };
   };
-  const sentList = (raw) => (Array.isArray(raw) ? raw : []).filter((x) => isObj(x) && REF.test(x.ref) && TOKEN.test(x.token) && Number.isFinite(x.sent))
+  const sentList = (raw) => (Array.isArray(raw) ? raw : []).filter((x) => receipt(x) && Number.isFinite(x.sent) && Number.isFinite(new Date(x.sent).getTime()))
     .map((x) => ({ ref: x.ref, token: x.token, sent: x.sent })).slice(0, KEEP);
   const record = (raw, entry) => [entry, ...sentList(raw).filter((x) => x.ref !== entry.ref)].slice(0, KEEP);
   // The GitHub issue's address with the sent report's reference in its body.
