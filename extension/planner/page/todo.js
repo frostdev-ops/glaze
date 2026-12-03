@@ -856,9 +856,10 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
   // The command palette's entries while the list is on the page.
   const cmds = () => (box && who && sure ? [{ label: t('Add task'), hint: 'Glaze', group: 'Glaze', run: add }] : []);
 
+  const count = (rows) => Array.isArray(rows) ? rows.length : 0;
   globalThis.GZ_DIAG?.state('todo', () => ({ site: ultra ? 'ultra' : 'canvas', mounted: !!box, dock: !!mounted, dead, asleep, student: !!who, sure, fetching: !!fetching,
-    cache: cache && { age: Date.now() - cache.at, items: cache.items?.length ?? 0, grading: cache.grading?.length ?? 0, ...(cache.complete === false && { complete: false }), ...(cache.partial && { partial: true }) },
-    tasks: data.tasks?.length ?? 0, lastFail }));
+    cache: cache && { age: Number.isFinite(cache.at) ? Date.now() - cache.at : null, items: count(cache.items), grading: count(cache.grading), ...(cache.complete === false && { complete: false }), ...(cache.partial && { partial: true }) },
+    tasks: count(data.tasks), lastFail }));
   return { sync, add, cmds, mount, unmount, suspend, resume };
 })();
 

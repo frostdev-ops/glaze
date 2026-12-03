@@ -871,3 +871,13 @@ test('a failed first load hands the list back without reporting the upstream mes
   assert.equal(s.lastFail.why, 'failed');
   assert.deepEqual(f.diag.logs, [['warn', "Better To Do: gave the site's own list back (failed)"]]);
 });
+
+for (const n of [1, 2000]) test(`malformed planner counts cannot add private content to the snapshot (${n} titles)`, async () => {
+  const badRows = { length: 'Private assignment title'.repeat(n) };
+  const f = feature({ stored: { todoCache: { key: KEY('3'), at: Date.now(), items: [], grading: badRows } } });
+  f.c.GZ_TODO_UI.mount(new E(), {});
+  await settled();
+  const state = f.diag.states.todo();
+  assert.ok(Buffer.byteLength(JSON.stringify(state)) < 32768);
+  assert.equal(state.cache.grading, 0);
+});
