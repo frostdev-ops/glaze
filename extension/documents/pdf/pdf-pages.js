@@ -110,7 +110,7 @@ var GZ_PDF_PAGES = globalThis.GZ_PDF_PAGES || (() => {
     const grid = h('div', { class: 'gq-pages-grid', role: 'listbox', 'aria-multiselectable': 'true', 'aria-label': t('Pages') });
     const el = h('div', { class: 'gq-pagepanel', role: 'region', 'aria-label': t('Pages') }, bar, grid, pick);
     const act = (a) => {
-      try { s = reduce(s, a); said.textContent = ''; } catch (e) { said.textContent = t(e.name === 'PdfTooManyPagesError' ? 'A PDF can have at most 500 pages.' : e.name === 'PdfTooLargeError' ? 'Choose a PDF smaller than 50 MB.' : e.message); }
+      try { s = reduce(s, a); said.textContent = ''; } catch (e) { globalThis.GZ_I18N?.notice(said.textContent = t(e.name === 'PdfTooManyPagesError' ? 'A PDF can have at most 500 pages.' : e.name === 'PdfTooLargeError' ? 'Choose a PDF smaller than 50 MB.' : e.message), e.name); }
       draw();
     };
     // The chosen pages one place earlier or later, together.
@@ -219,7 +219,7 @@ var GZ_PDF_PAGES = globalThis.GZ_PDF_PAGES || (() => {
         const next = reduce(s, { type: 'merge', at: (current().at(-1) ?? s.tiles.length - 1) + 1, pages: d.numPages, bytes, name: f.name });
         docs.push(d); s = next; accepted = true;
       } catch (e) {
-        if (!signal.aborted) said.textContent = t(e.name === 'PdfTooManyPagesError' ? 'A PDF can have at most 500 pages.' : e.name === 'PdfTooLargeError' ? 'Choose a PDF smaller than 50 MB.' : 'That file could not be read.');
+        if (!signal.aborted) globalThis.GZ_I18N?.notice(said.textContent = t(e.name === 'PdfTooManyPagesError' ? 'A PDF can have at most 500 pages.' : e.name === 'PdfTooLargeError' ? 'Choose a PDF smaller than 50 MB.' : 'That file could not be read.'), e.name);
       } finally {
         if (task && !accepted) release(task);
         merging = false;
@@ -229,7 +229,7 @@ var GZ_PDF_PAGES = globalThis.GZ_PDF_PAGES || (() => {
     doneB.addEventListener('click', async () => {
       if (doneB.disabled || busy || merging || signal.aborted) return;
       busy = true; el.inert = true; doneB.disabled = true; said.textContent = '';
-      try { await o.apply(s); close(true); } catch (e) { console.error(e); said.textContent = t(e.say || 'Not saved. Try again in a moment.'); busy = false; el.inert = false; draw(); }
+      try { await o.apply(s); close(true); } catch (e) { console.error(e); globalThis.GZ_I18N?.notice(said.textContent = t(e.say || 'Not saved. Try again in a moment.'), e.name); busy = false; el.inert = false; draw(); }
     }, { signal });
     el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !busy) { e.preventDefault(); e.stopPropagation(); close(); } }, { signal });
     const close = (applied = false) => {

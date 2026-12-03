@@ -351,14 +351,15 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
     // The one style read: the grid's font, for measuring text to fit a column.
     const css = getComputedStyle(gridEl), font = `${css.fontSize} ${css.fontFamily}`;
     let sayTimer = 0;
-    const say = (text) => { said.textContent = text || ''; clearTimeout(sayTimer); if (text) sayTimer = setTimeout(() => { said.textContent = ''; }, 6000); };
+    // fail: says something was refused or failed, and why (true when the code has no reason); logged for a diagnostic report.
+    const say = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice(text, fail !== true && fail); said.textContent = text || ''; clearTimeout(sayTimer); if (text) sayTimer = setTimeout(() => { said.textContent = ''; }, 6000); };
     // The one gate for changes. A workbook from memory is read-only (Save to Documents makes the copy to edit): every path to
     // the workbook asks here first (apply, undo and redo, a cell's commit, Replace), and so do the editor, a tab's rename, a
     // paste and a number format before they open or build cells.
     const writable = () => {
       if (!o.memory) return true;
       const text = t('Save to Documents to edit.');
-      if (said.textContent !== text) say(text);
+      if (said.textContent !== text) say(text, 'read-only');
       return false;
     };
 
@@ -678,7 +679,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
       return res;
     };
     const WHY = { locked: 'Rows and columns can’t be added or removed on this sheet.', 'cap-cells': 'A workbook holds 250,000 cells.', 'cap-sheets': 'A workbook holds 100 sheets.', 'last-sheet': 'A workbook keeps one sheet.', 'array-part': 'You can’t change part of an array.', name: 'Use a different sheet name.', bounds: 'That would move cells off the sheet.' };
-    const refused = (e) => { if (!WHY[e?.code]) console.error(e); say(t(WHY[e?.code] || 'Not saved. Try again in a moment.')); };
+    const refused = (e) => { if (!WHY[e?.code]) console.error(e); say(t(WHY[e?.code] || 'Not saved. Try again in a moment.'), e?.code || true); };
     // big: keep a version of the workbook as it was before (sort, a sheet deleted, a large paste).
     const apply = (op, { big = false, after = null } = {}) => {
       if (!writable()) return null;
@@ -759,7 +760,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
             if (d) for (const n of d) dirty.add(n); else dirtyAll = true;
             nextPatch = { ...patch, ...nextPatch };
             if (version && version.reason !== 'auto' && version.reason !== 'conflict') nextVersion ||= Promise.resolve(version);
-            say(t('Not saved. Try again in a moment.'));
+            say(t('Not saved. Try again in a moment.'), 'save');
             timer = setTimeout(() => { timer = 0; flush(); }, 5000);
             break;
           }
@@ -858,7 +859,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
       if (text === x.orig || !writable()) { stopEdit(); told(); drawNow(false); return true; }
       let res;
       try { res = eng.edit(x.sheet, x.r, x.c, text); } catch (e) { refused(e); return false; }
-      if (res.error) { say(t('There’s a problem with this formula.')); x.surface.focus(); return false; }
+      if (res.error) { say(t('There’s a problem with this formula.'), 'formula'); x.surface.focus(); return false; }
       X()?.track(wb, { op: 'set', sheet: x.sheet, r: x.r, c: x.c });
       pushUndo({ op: res.inverse, sheet: x.sheet, sel, bytes: weigh(res.inverse) });
       redos.length = 0;
@@ -993,7 +994,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
     };
     nameIn.addEventListener('focus', () => nameIn.select());
     nameIn.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); if (!goTo(nameIn.value)) say(t('Reference isn’t valid.')); nameIn.value = M.cellName(...sel.active); gridEl.focus({ preventScroll: true }); }
+      if (e.key === 'Enter') { e.preventDefault(); if (!goTo(nameIn.value)) say(t('Reference isn’t valid.'), 'reference'); nameIn.value = M.cellName(...sel.active); gridEl.focus({ preventScroll: true }); }
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); nameIn.value = M.cellName(...sel.active); gridEl.focus({ preventScroll: true }); }
     });
 
@@ -1201,7 +1202,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
     zaB.addEventListener('click', () => { sort(true); gridEl.focus(); });
     const setFormat = (code) => {
       if (!writable()) return false;
-      try { NF.compile(NF.code(code)); } catch { say(t('That format can’t be used.')); return false; }
+      try { NF.compile(NF.code(code)); } catch { say(t('That format can’t be used.'), 'format'); return false; }
       const cells = [], seen = new Set();
       const style = (x) => M.internStyle(wb, { ...(wb.styles[x?.s ?? 0] || {}), fmt: code });
       for (const g of sel.ranges) {
@@ -1278,12 +1279,12 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
       const last = sel.ranges[sel.ranges.length - 1], u = used(S());
       const g = last.r0 === last.r1 && last.c0 === last.c1 ? region(last.r0, last.c0) : range(last.r0, last.c0, Math.min(last.r1, Math.max(u.r - 1, last.r0)), Math.min(last.c1, Math.max(u.c - 1, last.c0)));
       const op = charts?.insert(kind, g);
-      if (!op) { say(t('Select the numbers to chart.')); return; }
+      if (!op) { say(t('Select the numbers to chart.'), 'chart'); return; }
       apply(op, { after: () => { const b = charts.list().find((c) => c.id === op.chosen)?.box; if (b) reveal(R.at(b.y), C.at(b.x + Math.min(b.w, vw - HW - FW - 8))); } });
     };
     if (chartB) toggle(chartB, () => KINDS.map(([kind, label]) => ({ act: `chart-${kind}`, label: t(label), run: () => insertChart(kind) })), t('Chart'));
     const fileNow = async () => o.fileOf(wb, rec?.title || host?.title?.() || '');
-    toggle(moreB, () => [{ act: 'export', label: t(o.exportLabel(wb)), run: () => { flush(); fileNow().then(o.download, (e) => { console.error(e); say(t('Not saved. Try again in a moment.')); }); } }], t('More'));
+    toggle(moreB, () => [{ act: 'export', label: t(o.exportLabel(wb)), run: () => { flush(); fileNow().then(o.download, (e) => { console.error(e); say(t('Not saved. Try again in a moment.'), 'export'); }); } }], t('More'));
     const when = new Intl.DateTimeFormat(o.locale || undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
     versB?.addEventListener('click', async () => {
       if (menu?.opener === versB) { closeMenu(true); return; }
@@ -1296,7 +1297,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
       if (!writable()) return;
       const v = await papers.version(key, id).catch(() => null), next = v?.gz ? await SD.unpack(v.gz).catch(() => null) : null;
       if (gone) return;
-      if (!next) { say(t('That file could not be read.')); return; }
+      if (!next) { say(t('That file could not be read.'), 'read'); return; }
       commit();
       nextVersion = SD.pack(wb).then((gz) => ({ reason: 'restore', gz, cells: SD.measure(wb).cells }));
       wb = next;
@@ -1370,7 +1371,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
       const finish = (keep) => {
         if (done) return; done = true;
         const v = input.value.trim();
-        if (keep && v && v !== sh.name) { if (M.validName(wb, v, sh.id)) say(t('Use a different sheet name.')); else apply({ op: 'rename', sheet: sh.id, name: v }); }
+        if (keep && v && v !== sh.name) { if (M.validName(wb, v, sh.id)) say(t('Use a different sheet name.'), 'name'); else apply({ op: 'rename', sheet: sh.id, name: v }); }
         tabsDraw();
         gridEl.focus({ preventScroll: true });
       };
@@ -1429,7 +1430,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
       if (next === was) { step(1); return; }
       let res;
       try { res = eng.edit(S().id, r, c, next); } catch (e) { refused(e); return; }
-      if (res.error) { say(t('There’s a problem with this formula.')); return; }
+      if (res.error) { say(t('There’s a problem with this formula.'), 'formula'); return; }
       pushUndo({ op: res.inverse, sheet: S().id, sel, bytes: weigh(res.inverse) }); redos.length = 0;
       mark(res, { op: 'set' }); changed(res, { op: 'set' });
       search();
@@ -1507,7 +1508,7 @@ var GZ_SHEET_GRID = globalThis.GZ_SHEET_GRID || (() => {
         rows = table.length;
       }
       if (!cells.length) return;
-      if (r0 + rows > M.MAX_ROWS || c0 + cols > M.MAX_COLS) { say(t('That would move cells off the sheet.')); return; }
+      if (r0 + rows > M.MAX_ROWS || c0 + cols > M.MAX_COLS) { say(t('That would move cells off the sheet.'), 'bounds'); return; }
       reach(r0 + rows, c0 + cols);
       const ops = [{ op: 'cells', sheet: S().id, cells }];
       if (clip?.cut && sig(text) === clip.sig) {

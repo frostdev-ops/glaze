@@ -559,7 +559,7 @@ var GZ_WRITER_AI = globalThis.GZ_WRITER_AI || (() => {
     const job = run('writing', 'writer.feedback', { text, mode: paper ? 'paper' : 'compose', kind: F.kind(), context, unreadFiles, ...(paper ? { paper: layoutSnapshot, grade: true } : {}) });
     fb.job = job.id; const end = await job;
     if (gen !== generation || turn !== feedbackTurn || fb.job !== job.id) { tr.done(); return; }
-    if (end.type !== 'end' || !Array.isArray(end.output?.criteria)) { tr.done(); Object.assign(fb, { state: 'error', done: null, error: end.error || 'invalid-response', detail: D?.diagnostic(end) || {} }); paint(); return; }
+    if (end.type !== 'end' || !Array.isArray(end.output?.criteria)) { tr.done(); Object.assign(fb, { state: 'error', done: null, error: end.error || 'invalid-response', detail: D?.diagnostic(end) || {} }); if (fb.error !== 'cancelled') globalThis.GZ_I18N?.notice(t("AI couldn't give feedback."), fb.error); paint(); return; }
     Object.assign(fb, { state: 'done', criteria: end.output.criteria, place: placer(doc, tr.m), grade: end.output.grade || null, reason: end.output.reason || null, layoutKey, stale: v.state.doc !== doc || layoutKey !== JSON.stringify(paper ? layout() : null) });
     paint();
   };

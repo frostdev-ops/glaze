@@ -618,8 +618,9 @@ var GZ_DRIVE = globalThis.GZ_DRIVE || (() => {
           say('');
           if (got.length) await bring(got);
           const left = [why && t(why), all.length > files.length && t('Choose up to 20 files at a time.')].filter(Boolean).join(' ');
+          if (why) globalThis.GZ_I18N?.notice(t(why), 'drive');
           if (left) say(left);
-        } catch (e) { const w = says(fail(e)); if (w) say(t(w)); } finally { busy = false; }
+        } catch (e) { const f = fail(e), w = says(f); if (w) say(t(w), f); } finally { busy = false; }
       };
       // A paper goes as a Word file or a Google Doc, the one it went as last time offered first; another kind as its file.
       const choose = (first) => new Promise((ok) => {
@@ -648,7 +649,7 @@ var GZ_DRIVE = globalThis.GZ_DRIVE || (() => {
           if (!f) { say(t('That file could not be read.')); return; }
           await client().save({ key: doc.key, name: f.name, mime: f.mime, bytes: f.bytes, as });
           say(t('Saved to Google Drive.'));
-        } catch (e) { say(t(says(fail(e)) || 'Not saved. Try again in a moment.')); } finally { busy = false; }
+        } catch (e) { const f = fail(e); say(t(says(f) || 'Not saved. Try again in a moment.'), f); } finally { busy = false; }
       };
       const show = () => {
         for (const x of items || []) x?.remove();

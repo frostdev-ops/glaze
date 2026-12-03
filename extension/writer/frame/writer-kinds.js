@@ -62,7 +62,7 @@ var GZ_WRITER_KINDS = globalThis.GZ_WRITER_KINDS || (() => {
     const surface = {
       // A spreadsheet's file always waits for the .xlsx writer (sheet-kind.js fileOf): .xlsm when its record says so.
       kind: () => id, key: () => key, ext: () => (id === 'sheet' ? (ext === '.xlsm' ? '.xlsm' : '.xlsx') : ext), context: () => paper.context(), paper: () => paper.paper(), compact: () => false, blank: () => false, importing: () => busy,
-      pages: () => v?.pages?.() || null, notify: (m) => v?.say?.(t(m)), focus: paper.focus, focused: paper.focused, resume: () => {}, look: () => null,
+      pages: () => v?.pages?.() || null, notify: (m) => { globalThis.GZ_I18N?.notice(t(m)); return v?.say?.(t(m)); }, focus: paper.focus, focused: paper.focused, resume: () => {}, look: () => null,
       version: async (reason = 'submit', { attached = null } = {}) => {
         if (!await surface.save()) return null;
         if (typeof k.version === 'function') return k.version(key, reason, { attached }).catch((e) => { console.error(e); return null; });
