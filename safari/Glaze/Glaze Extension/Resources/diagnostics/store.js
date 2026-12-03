@@ -115,7 +115,7 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
       const extensionPage = { '/options.html': 'settings', '/popup.html': 'popup', '/settings/welcome.html': 'welcome', '/writer.html': 'writer',
         '/papers.html': 'papers', '/reader.html': 'reader', '/sharing/quick.html': 'quick', '/ai/local/host.html': 'offscreen', '/preview.html': 'preview' }[url.pathname];
       const context = name => school ? /^page:(ultra|canvas|moodle|other)$/.test(name) :
-        !!extensionPage && name === extensionPage && sender.url.startsWith(C.runtime.getURL(''));
+        !!extensionPage && name === extensionPage && sender.url.toLowerCase().startsWith(C.runtime.getURL('').toLowerCase());
       const allowed = context(ctx) && Array.isArray(entries) && entries.length > 0 && entries.length <= 100 && entries.every(e =>
         e && Number.isFinite(e.t) && context(e.c) && ['error', 'warn', 'info'].includes(e.l) && typeof e.m === 'string' && e.m.length <= 2000 &&
         (e.s === undefined || typeof e.s === 'string' && e.s.length <= 4000) && (e.n === undefined || Number.isSafeInteger(e.n) && e.n > 0) &&

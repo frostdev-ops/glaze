@@ -589,3 +589,13 @@ test('document-start errors on built-in school hosts have an LMS before its scri
     assert.equal(p.D.entries()[0].c, context);
   }
 });
+
+test('Safari extension pages persist when the sender URL normalizes the extension host case', async () => {
+  const base = 'safari-web-extension://ABCD-1234/';
+  const worker = load({ href: null, store: true, base });
+  const page = load({ href: base.toLowerCase() + 'options.html', base });
+  connectPage(page, worker);
+  page.D.log('warn', 'settings loaded');
+  assert.equal(await page.D.flush(), true);
+  assert.equal(worker.local[pageKeys(worker.local)[0]].ctx, 'settings');
+});
