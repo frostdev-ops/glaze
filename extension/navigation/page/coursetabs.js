@@ -2167,6 +2167,14 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   const watchDoc = (d) => {
     if (!d || watched.has(d)) return;
     watched.add(d);
+    // Input in a child document does not bubble to this one. Cover editors already loaded and
+    // their replacement documents before the first key, including focus moving between siblings.
+    const watchFrame = (el) => {
+      if (el?.localName !== 'iframe') return;
+      try { watchDoc(el.contentDocument); } catch { /* cross-origin tool */ }
+    };
+    d.addEventListener('load', (e) => watchFrame(e.target), true);
+    for (const el of d.querySelectorAll?.('iframe') || []) watchFrame(el);
     d.addEventListener('beforeinput', (e) => { const f = e.isTrusted && fieldOf(e); if (f && !typed.has(f)) typed.set(f, textOf(f)); }, true);
     // No beforeinput first (an older engine): what the page wrote in it.
     d.addEventListener('input', (e) => { const f = e.isTrusted && fieldOf(e); if (f && !typed.has(f)) typed.set(f, f.isContentEditable ? '' : f.defaultValue ?? ''); }, true);

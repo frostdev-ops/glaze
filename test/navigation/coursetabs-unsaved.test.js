@@ -300,3 +300,17 @@ test('replacing an editor document releases its fields and tools even while thei
   doc.defaultView = null;
   assert.deepEqual(ask(), []);
 });
+
+test('an embedded editor tracks the first key after load, before any deferred focus check', () => {
+  const { p, ask, field } = inFrame();
+  const events = new Map();
+  const doc = { addEventListener: (t, listener) => events.set(t, listener) };
+  const holder = frameEl(p, 'about:blank', { contentDocument: doc });
+  doc.defaultView = { frameElement: holder, addEventListener() {} };
+  p.fire({ type: 'load', target: holder });
+  const area = field('textarea', { ownerDocument: doc });
+  events.get('beforeinput')?.({ isTrusted: true, target: area });
+  area.value = 'First edit';
+  events.get('input')?.({ isTrusted: true, target: area });
+  assert.deepEqual(ask(), [{ kind: 'textarea', n: 1 }]);
+});
