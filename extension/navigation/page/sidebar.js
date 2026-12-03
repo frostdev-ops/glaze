@@ -171,7 +171,11 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
   const styleOf = () => { const c = cfg().style ?? 'float'; return c === 'auto' ? (ctx.settings().navbar?.style === 'embed' ? 'embed' : 'float') : c === 'embed' ? 'embed' : 'float'; };
   const KIND = { dashboard: 'dashboard', courses: 'dashboard', 'course-home': 'course', outline: 'course', discussion: 'discussion', assignment: 'assignment', assessment: 'assignment', grades: 'grades', calendar: 'calendar', syllabus: 'calendar', quiz: 'quiz' };
   const offOn = (fam) => (cfg().off || []).includes(KIND[fam] || 'other');
-  const enabled = () => ctx.settings().enhance.sidebar !== false && cfg()[LMS] !== false && !offOn(A.family());
+  let lastEnabled = null;
+  const enabled = () => {
+    lastEnabled = ctx.settings().enhance.sidebar !== false && cfg()[LMS] !== false && !offOn(A.family());
+    return lastEnabled;
+  };
   const name = () => cfg().title || t('Sidebar');
   // Native To Do lists Better To Do can take the place of (core/page/apps.css hides them while data-gz-sidebar-todo is set).
   const NATIVE_TODO = '.Sidebar__TodoListContainer, .todo-list-header, ul.to-do-list, bb-todo';
@@ -1575,7 +1579,7 @@ var GZ_SIDEBAR_UI = globalThis.GZ_SIDEBAR_UI || (() => {
   const scope = () => (rec && S ? S.shown(rec, cfg()).todoScope : 'follow');
   // Mod widget IDs are chosen by their authors. Only bundled widget kinds belong in a report.
   const diagnosticWidget = (id) => id === 'ask' || globalThis.GZ_WIDGETS?.TILES.includes(id) ? id : 'custom';
-  globalThis.GZ_DIAG?.state?.('sidebar', () => ({ on, enabled: enabled(), active, failed, ...(failed && { why: failedWhy }), asleep, mode, drawer, forced, family,
+  globalThis.GZ_DIAG?.state?.('sidebar', () => ({ on, enabled: lastEnabled, active, failed, ...(failed && { why: failedWhy }), asleep, mode, drawer, forced, family,
     course: !!course, account: !key ? 'none' : S?.parse(key)?.uid && S.parse(key).uid === confirmedAccount ? 'confirmed' : 'unconfirmed', host: host ? (host.own ? 'glaze' : 'native') : null,
     drawn: drawnCount, flying, lost: !!lost, absorbed: absorbed.length, record: rec ? { mig: !!rec.mig, open: rec.open !== false, width: Number.isFinite(rec.width) ? rec.width : null,
       dock: (Array.isArray(rec.dock) ? rec.dock : []).slice(0, 40).map((x) => ({ id: diagnosticWidget(x?.id), ...(x?.gone && { gone: true }), ...(x?.fold && { fold: true }) })) } : null }));
