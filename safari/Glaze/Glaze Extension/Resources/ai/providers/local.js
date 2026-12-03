@@ -420,10 +420,20 @@ var GZ_AI_LOCAL = globalThis.GZ_AI_LOCAL || (() => {
     return { models: [{ id: MODEL, name: NAME, json: true, tools: false, vision, context: windowOf(m, cfg, await fitFor(m, cfg)), ...(m && { weights: m.id, reasoning: !m.stock }),
       ...(vision && { pictures: { context: windowOf(pics.model) } }) }], source: 'live', at: Date.now() };
   };
+  // Pair cached rates with the first ten listed models locally. A catalog or storage key never becomes a report field.
+  globalThis.GZ_DIAG?.state('rime', () => ({
+    link: env?.link?.state?.() ?? null, broken, preparing: { text: !!preparing.text, pictures: !!preparing.pictures },
+    models: listed.slice(0, 10).map((m) => {
+      const rate = typeof m.id === 'string' && m.id.length <= 64 ? rates?.get(m.id) : undefined;
+      return {
+        tier: Number.isSafeInteger(m.tier) && m.tier >= 1 && m.tier <= 9 ? m.tier : null,
+        state: ['ready', 'partial', 'missing', 'corrupt'].includes(m.state) ? m.state : 'other',
+        ...(m.role != null && { role: ['pictures', 'projector'].includes(m.role) ? m.role : 'other' }),
+        ...(Number.isFinite(rate) && { rate: Math.round(rate) }),
+      };
+    }),
+  }));
   // A connection changed: the host lets the model go (it loads again at the next run). Starts no host.
-  globalThis.GZ_DIAG?.state('rime', () => ({ link: env?.link?.state?.() ?? null, broken, preparing: { text: !!preparing.text, pictures: !!preparing.pictures },
-    models: listed.slice(0, 10).map((m) => ({ id: String(m.id).slice(0, 60), tier: m.tier ?? null, state: String(m.state).slice(0, 20), ...(m.role && { role: String(m.role).slice(0, 20) }) })),
-    rates: rates instanceof Map ? Object.fromEntries([...rates].slice(0, 10).map(([k, v]) => [String(k).slice(0, 60), Math.round(v)])) : null }));
   const release = () => { broken = null; const l = own().link; if (l.up) l.call('release').catch(() => {}); };
   // Delete: every downloaded model goes (a download in progress ends), or with part 'pictures' the picture download only,
   // in the host when it is up, else here.
