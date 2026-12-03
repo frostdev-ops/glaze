@@ -137,3 +137,12 @@ test('fit: ≤ 1 MiB as UTF-8; the oldest logs go first, then the outline\'s dee
   const small = { schema: 1, summary: 's', sections: { logs: [{ t: 1, l: 'info', c: 'x', m: 'y' }] } };
   assert.deepEqual(REPORT.fit(small), small, 'what fits stays as it is');
 });
+
+test('fit counts the trimming receipt in the serialized size', () => {
+  const entry = { m: 'x'.repeat(100) };
+  const r = { schema: 1, sections: { logs: [entry, entry, entry] } };
+  const limit = REPORT.bytes({ schema: 1, sections: { logs: [entry, entry] } });
+  const fitted = REPORT.fit(r, limit);
+  assert.ok(REPORT.bytes(fitted) <= limit);
+  assert.equal(fitted.sections.trimmed.logs, 2);
+});

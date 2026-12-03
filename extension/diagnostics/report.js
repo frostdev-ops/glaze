@@ -345,13 +345,19 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const s = r.sections || (r.sections = {});
     let size = bytes(r);
     if (size <= limit) return r;
-    const trimmed = {};
+    const trimmed = s.trimmed = {};
     if (Array.isArray(s.logs) && s.logs.length) {
-      let over = size - limit, drop = 0;
+      trimmed.logs = 0;
+      let over = bytes(r) - limit, drop = 0;
       while (over > 0 && drop < s.logs.length) over -= bytes(s.logs[drop++]) + 1;
       s.logs = s.logs.slice(drop);
       trimmed.logs = drop;
       size = bytes(r);
+      while (size > limit && s.logs.length) {
+        s.logs.shift();
+        trimmed.logs++;
+        size = bytes(r);
+      }
     }
     if (size > limit && s.page?.outline) {
       for (let d = deepest(s.page.outline) - 1; d >= 0 && size > limit; d--) {
@@ -363,13 +369,13 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     }
     // Last, whole sections, the largest first, never the header.
     while (size > limit) {
-      const [name] = Object.entries(s).filter(([k]) => k !== 'trimmed').sort((a, b) => bytes(b[1]) - bytes(a[1]))[0] || [];
+      const [name] = Object.entries(s).filter(([k]) => k !== 'trimmed' && !trimmed.sections?.includes(k)).sort((a, b) => bytes(b[1]) - bytes(a[1]))[0] || [];
       if (!name) break;
       s[name] = { trimmed: true };
       (trimmed.sections ||= []).push(name);
       size = bytes(r);
     }
-    s.trimmed = trimmed;
+    if (size > limit) throw new RangeError('Report exceeds size limit');
     return r;
   };
 
