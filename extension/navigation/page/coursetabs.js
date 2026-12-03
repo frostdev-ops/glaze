@@ -2132,8 +2132,13 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   };
   // In this page still: connected, in documents whose frames are connected, up to this one.
   const alive = (n) => {
-    for (let d = n.ownerDocument, i = 0; d && d !== document; d = d.defaultView?.frameElement?.ownerDocument, i++) if (i > 4 || !d.defaultView?.frameElement?.isConnected) return false;
-    return !!n.isConnected;
+    if (!n.isConnected) return false;
+    for (let d = n.ownerDocument; d !== document;) {
+      const frame = d?.defaultView?.frameElement;
+      if (!frame?.isConnected || frame.contentDocument !== d) return false;
+      d = frame.ownerDocument;
+    }
+    return true;
   };
   // Where the focus is, or went when a document here lost it (blur): into an embedded document (watched too), Writer, or
   // a tool. Focus going from one embed straight into another blurs no document here: asked too, the focus as it is now
@@ -2178,7 +2183,7 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
       n.set(k, (n.get(k) || 0) + 1);
     }
     for (const a of into) {
-      if (!a.isConnected) { into.delete(a); continue; }
+      if (!alive(a)) { into.delete(a); continue; }
       n.set('embed', (n.get('embed') || 0) + 1);
     }
     for (const [kind, c] of n) out.push({ kind, n: c });

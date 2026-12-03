@@ -88,7 +88,7 @@ test('a sent form\'s text is no unsaved work until typed in again', () => {
 
 const frameEl = (p, src, more = {}) => {
   const on = {};
-  return { localName: 'iframe', src, isConnected: true, contentDocument: null, matches: () => false, closest: () => null,
+  return { localName: 'iframe', src, ownerDocument: p.doc, isConnected: true, contentDocument: null, matches: () => false, closest: () => null,
     addEventListener: (t, f) => { on[t] = f; }, load: () => on.load?.(), ...more };
 };
 
@@ -278,5 +278,25 @@ test('palette queries and multiline search controls cannot hold a course open', 
   key(field('input', { closest: (s) => s === '#gz-cmd' ? {} : null }), 'Go to a course');
   key(field('textarea', { getAttribute: (a) => a === 'role' ? 'searchbox' : null }), 'library');
   key(field('div', { isContentEditable: true, textContent: '', closest: (s) => s.includes('[role="search"]') ? {} : null }), 'papers');
+  assert.deepEqual(ask(), []);
+});
+
+test('replacing an editor document releases its fields and tools even while their nodes are connected', () => {
+  const { p, ask, field } = inFrame();
+  const handlers = new Map();
+  const doc = { addEventListener: (t, f) => handlers.set(t, f) };
+  const holder = frameEl(p, 'about:blank', { contentDocument: doc });
+  const tool = frameEl(p, 'https://tool.school.test/', { ownerDocument: doc });
+  doc.defaultView = { frameElement: holder, addEventListener() {} };
+  p.doc.activeElement = holder;
+  doc.activeElement = tool;
+  p.fire({ type: 'blur' }); p.clock.tick(1);
+  const f = field('textarea', { ownerDocument: doc });
+  handlers.get('beforeinput')({ target: f, isTrusted: true });
+  f.value = 'Draft';
+  handlers.get('input')({ target: f, isTrusted: true });
+  assert.equal(ask().length, 2);
+  holder.contentDocument = { addEventListener() {} };
+  doc.defaultView = null;
   assert.deepEqual(ask(), []);
 });
