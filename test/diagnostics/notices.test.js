@@ -24,7 +24,7 @@ test('a translated notice is logged in English', () => {
 });
 
 test('text that never went through t() is logged only as its length', () => {
-  assert.deepEqual(logged(() => I.notice('Jane Doe could not open Lab 3')), [['warn', 'notice: [text, 28 chars]']]);
+  assert.deepEqual(logged(() => I.notice('Jane Doe could not open Lab 3')), [['warn', 'notice: [text, 29 chars]']]);
 });
 
 test('nothing is logged for an empty message, and nothing breaks without capture', () => {
