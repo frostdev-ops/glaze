@@ -12,7 +12,7 @@ const css = read('content/canvas.css').replace(/\/\*[\s\S]*?\*\//g, '');
 
 test('Canvas has one all-frame document_start entry, ordered dependencies, site adapter, shared startup', () => {
   assert.equal(canvas.length, 1); assert.equal(canvas[0].run_at, 'document_start'); assert.equal(canvas[0].all_frames, true);
-  assert.deepEqual(canvas[0].js, ['core/color.js', 'core/i18n.js', 'core/page.js', 'planner/grades.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'content/content-canvas.js', 'content/content.js']);
+  assert.deepEqual(canvas[0].js, ['diagnostics/capture.js', 'core/color.js', 'core/i18n.js', 'core/page.js', 'planner/grades.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'content/content-canvas.js', 'content/content.js']);
   assert.ok(canvas[0].exclude_matches.includes('https://canvadocs.instructure.com/*'));
 });
 
