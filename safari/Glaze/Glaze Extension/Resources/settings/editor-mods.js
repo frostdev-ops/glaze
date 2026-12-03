@@ -170,7 +170,7 @@ var GZ_MODSEDIT = globalThis.GZ_MODSEDIT || (() => {
       return e;
     };
     const say = (el, text, err = false) => { if (err) globalThis.GZ_I18N?.notice?.(text); el.classList.toggle('err', err); el.textContent = ''; requestAnimationFrame(() => { el.textContent = text; }); };
-    const why = (e) => t(e?.why || "That mod file is damaged, or isn't a Glaze mod.", e?.vars || {});
+    const why = (e) => e?.refusal ? refusal(e.refusal, t) : t(e?.why || "That mod file is damaged, or isn't a Glaze mod.", e?.vars || {});
     const download = (bytes, name, type = 'application/octet-stream') => {
       const url = URL.createObjectURL(new Blob([bytes], { type }));
       h('a', { href: url, download: name }).click();
@@ -473,7 +473,7 @@ var GZ_MODSEDIT = globalThis.GZ_MODSEDIT || (() => {
     };
     const makeKey = async () => {
       const r = await send({ op: 'author' });
-      if (!r.ok) throw Object.assign(new Error('author'), { why: refusal(r, t) });
+      if (!r.ok) throw Object.assign(new Error('author'), { refusal: r });
       if (r.created) say(keySaid, t('Made your author key. Back it up now: without it you can’t update your mods.'));
       return r.key;
     };

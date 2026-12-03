@@ -10,11 +10,11 @@ const fs = require('node:fs');
 // The mounted tab, with storage reads that tests can hold across a change event.
 let ask = () => true; // what window.confirm answers; the question it was asked is in `asked`
 const asked = [];
-const mounted = (mods, data = {}, read = async (k, v) => v, respond = async () => ({ ok: true })) => {
-  const ids = new Map(), sent = [];
+const mounted = (mods, data = {}, read = async (k, v) => v, respond = async () => ({ ok: true }), locale) => {
+  const ids = new Map(), sent = [], logs = [];
   let changed;
   const element = () => ({ children: [], attrs: {}, dataset: {}, checked: false, disabled: false, textContent: '', className: '',
-    onchange: null, onclick: null, classList: { toggle() {} }, addEventListener() {},
+    onchange: null, onclick: null, classList: { toggle() {} }, listeners: {}, addEventListener(type, fn) { this.listeners[type] = fn; },
     append(...kids) { this.children.push(...kids); }, replaceChildren(...kids) { this.children = kids; },
     setAttribute(k, v) { this.attrs[k] = v; if (k === 'data-f') this.dataset.f = v; },
     contains(e) { return this === e || this.children.some((c) => c?.contains?.(e)); }, focus() { document.activeElement = this; } });
@@ -26,10 +26,15 @@ const mounted = (mods, data = {}, read = async (k, v) => v, respond = async () =
   const chrome = { storage: { local, onChanged: { addListener(f) { changed = f; } } }, runtime: { getManifest: () => ({ sandbox: {} }),
     sendMessage: async (m) => { sent.push(m); return m.op === 'list' ? { ok: true, mods: structuredClone(mods) } : respond(m); } } };
   const ctx = vm.createContext({ chrome, document, GZ_MODBUNDLE: M, GZ_XPARTS: require('../../extension/looks/lookparts.js'), GZ_MODAPI: require('../../extension/mods/modapi.js'), requestAnimationFrame: (f) => f(), confirm: (q) => { asked.push(q); return ask(q); } });
+  if (locale) {
+    vm.runInContext(fs.readFileSync(require.resolve(`../../extension/i18n/${locale}.js`), 'utf8'), ctx);
+    vm.runInContext(fs.readFileSync(require.resolve('../../extension/core/i18n.js'), 'utf8'), ctx);
+    ctx.GZ_DIAG = { log: (level, message) => logs.push([level, message]) };
+  }
   vm.runInContext(fs.readFileSync(require.resolve('../../extension/settings/editor-mods.js'), 'utf8'), ctx);
-  ctx.GZ_MODSEDIT.mount({ t, and, when: String });
+  ctx.GZ_MODSEDIT.mount({ t: locale ? (key, vars) => ctx.GZ_I18N.t(key, vars, locale) : t, and, when: String });
   const find = (f, e = document.getElementById('mods-list')) => e?.dataset?.f === f ? e : e?.children?.map((c) => find(f, c)).find(Boolean);
-  return { document, sent, data, find, changed: (...args) => changed(...args) };
+  return { document, sent, data, find, logs, changed: (...args) => changed(...args) };
 };
 const settle = () => new Promise((r) => setImmediate(r));
 const record = (id, more = {}) => { const manifest = view({ hooks: 'h.js', ...more }); return { id, enabled: true, manifest, prompt: M.prompt(manifest) }; };
@@ -37,6 +42,14 @@ const record = (id, more = {}) => { const manifest = view({ hooks: 'h.js', ...mo
 const t = (k, vars = {}) => k.replace(/\{(\w+)\}/g, (s, n) => (n in vars ? String(vars[n]) : s));
 const and = (a) => a.join(' and ');
 const view = (more = {}) => ({ glaze: 1, name: 'Grade Ring', version: '1.0.0', author: { name: 'Kai', key: 'k'.repeat(43) }, ...more });
+
+test('a failed author-key write shows German in the editor and logs the English refusal', async () => {
+  const p = mounted([], {}, undefined, async () => ({ ok: false, error: 'write' }), 'de');
+  await settle();
+  await p.document.getElementById('mod-key-make').listeners.click();
+  assert.equal(p.document.getElementById('mod-key-said').textContent, 'Glaze konnte das nicht speichern. Versuche es noch einmal.');
+  assert.deepEqual(p.logs, [['warn', 'notice: Glaze couldn’t save that. Try again.']]);
+});
 
 test('prompt lines: Glaze words first, the author\'s reason kept apart, new permissions marked', () => {
   const v = view({ permissions: [{ id: 'grades', why: 'Draws a ring.' }, { id: 'network:api.weather.gov', why: 'Rain.' }] });
