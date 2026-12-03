@@ -626,6 +626,17 @@ test('GZ_DIAG.state registers snapshots read only by states(), each guarded, JSO
   assert.equal(plain(p.D.states()).tabs, 2, 'registering again replaces');
 });
 
+test('snapshot size must stay strictly below 32 KiB of UTF-8 JSON', () => {
+  const p = load();
+  const limit = 32 * 1024;
+  const atLimit = 'é'.repeat((limit - 2) / 2); // JSON quotes take two bytes.
+  p.D.state('small', () => atLimit.slice(1) + 'x');
+  p.D.state('full', () => atLimit);
+  const state = plain(p.D.states());
+  assert.equal(Buffer.byteLength(JSON.stringify(state.small)), limit - 1);
+  assert.deepEqual(state.full, { error: 'too large', bytes: limit });
+});
+
 test('info entries stay in memory: no write of their own, written with a later warning or on flush', async () => {
   const p = load();
   p.D.log('info', 'frame dirty');

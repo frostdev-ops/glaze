@@ -87,14 +87,14 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
       return true;
     });
   }
-  // A feature's state, read only when a report is built: name → fn, each answer JSON, at most 32 KB.
+  // A feature's state, read only when a report is built: name → fn, each answer JSON, under 32 KiB.
   const states = new Map();
   const read = () => {
     const out = {};
     for (const [k, f] of states) {
       try {
         const j = JSON.stringify(f()), b = j ? new TextEncoder().encode(j).length : 0;
-        out[k] = b > 32768 ? { error: 'too large', bytes: b } : j ? JSON.parse(j) : null;
+        out[k] = b >= 32768 ? { error: 'too large', bytes: b } : j ? JSON.parse(j) : null;
       } catch { out[k] = { error: 'unavailable' }; }
     }
     return out;

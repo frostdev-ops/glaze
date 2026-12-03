@@ -62,9 +62,9 @@ Glaze keeps its own errors and warnings on the device (`diagnostics/capture.js`)
 Errors alone don't explain most problems: a refusal a student sees is no error, and its cause is state. So:
 
 - A feature registers what it knows with `GZ_DIAG.state(name, () => snapshot)`. Nothing runs until a report is built;
-  then each snapshot (JSON, at most 32 KB; a throw becomes `{ error }`) goes into `sections.page.state` (the school
+  then each snapshot (UTF-8 JSON under 32 KiB) goes into `sections.page.state` (the school
   page's top frame), `sections.page.frameStates` (its framed pages) or `sections.background.state` (the worker).
-  Snapshots hold ids, counts, flags and reasons, never page text, field values or names.
+  Snapshots hold counts, flags and known codes. Oversized results report their byte count. A collector that throws reports `unavailable`.
 - Every message Glaze shows about something it couldn't do is logged too:
   `GZ_DIAG.log('warn', 'notice: <the English text>')`, with the rule that refused in the message.
 - `info` entries (routine changes worth knowing later) stay in memory: they're written with the next warning or error,
