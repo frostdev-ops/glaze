@@ -60,9 +60,9 @@ test('build: every open school tab and extension page flushes before the logs ar
   };
   const { chrome, log } = fakeChrome({ local, tabs: [settingsTab, a, plain] });
   const order = [];
-  chrome.tabs.sendMessage = async (id, m) => { order.push(`tab ${id}`); log.tabMessages.push({ id, m }); local['diag:p:bbbbbbbbbbbb'] = { v: 1, ctx: 'page:canvas', entries: [{ t: 25, l: 'info', c: 'page:canvas', m: 'flushed' }] }; return { ok: true }; };
+  chrome.tabs.sendMessage = async (id, m, target) => { order.push(`tab ${id}`); log.tabMessages.push({ id, m, target }); local['diag:p:bbbbbbbbbbbb'] = { v: 1, ctx: 'page:canvas', entries: [{ t: 25, l: 'info', c: 'page:canvas', m: 'flushed' }] }; return { ok: true }; };
   const r = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
-  assert.deepEqual(log.tabMessages, [{ id: 5, m: { type: 'glaze:diag-flush' } }], 'school tabs only');
+  assert.deepEqual(log.tabMessages.map(({ id, m, target }) => [id, m.type, target]), [[5, 'glaze:diag-flush', undefined], [5, 'glaze:diag-flush', { frameId: 0 }]], 'school tabs only');
   assert.deepEqual(log.runtimeMessages, [{ type: 'glaze:diag-flush' }], 'and the extension pages');
   assert.deepEqual(r.report.sections.logs, [
     { t: 5, l: 'warn', c: 'background', m: 'early' }, { t: 20, l: 'error', c: 'settings', m: 'no c here', s: 'at x' },
@@ -191,4 +191,18 @@ test('state: the page\'s features (top frame, then framed pages that have any) a
     assert.deepEqual(r.report.sections.page.frameStates, [{ frame: 4, state: { writer: { open: 1 } } }]);
     assert.deepEqual(r.report.sections.background.state, { drive: { syncing: false } });
   } finally { delete globalThis.GZ_DIAG; }
+});
+
+test('an immediate report includes the owner notice when a child answers the broadcast first', async () => {
+  const tab = { id: 5, windowId: 1, url: SCHOOL + '/courses/1' }, local = {};
+  const { chrome } = fakeChrome({ local, tabs: [tab] });
+  chrome.tabs.sendMessage = async (_, message, target) => {
+    if (message.type === 'glaze:diag-flush' && target?.frameId === 0) {
+      await new Promise(setImmediate);
+      local['diag:p:aaaaaaaaaaaa'] = { entries: [{ t: 25, c: 'page:canvas', l: 'warn', m: 'notice: course tabs full' }] };
+    }
+    return { ok: true };
+  };
+  const r = await REPORT.answer({ op: 'build', summary: 'Course refused' }, own, { chrome, siteOf });
+  assert.ok(r.report.sections.logs.some((e) => e.m === 'notice: course tabs full'));
 });

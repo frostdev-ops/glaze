@@ -33,7 +33,7 @@ const run = (over = {}) => {
   const timers = [], made = [], did = [];
   let now = 1000;
   const c = vm.createContext({
-    ctx: { site: 'ultra', courseId: () => '_1_1' }, on: true, preview: false, signedOut: false, framed: '', who: '_42_1', loaded: true,
+    ctx: { site: 'ultra', courseId: () => '_1_1' }, live: (f) => f, on: true, preview: false, signedOut: false, framed: '', who: '_42_1', loaded: true,
     prefs: { ahead: true, renew: 10 }, P: () => c.prefs, L, t: (s) => s, tabs: [{ cid: '_1_1', name: 'One' }, { cid: '_2_1', name: 'Two' }, { cid: '_3_1', name: 'Three' }],
     frames: new Map(), spare: new Map(), waiting: '', wait() {}, PAGE: 'page', LIVE: 4, showing: '', pic: null, drag: null, location: { origin }, Date, Element: class {},
     performance: { now: () => now }, setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimeout() {},
@@ -82,7 +82,7 @@ test('picked with no live frame, a course takes the standby as its frame: named 
   assert.equal(win.name, 'gz-ctab:_2_1', 'a later load of this frame boots as the course\'s');
   assert.equal(el.title, 'Two');
   assert.equal(el.hasAttribute('data-ready'), false);
-  assert.deepEqual([f.url, f.ready, f.dirty, f.uid, f.accountDoc], ['/ultra/courses/_2_1/outline', false, false, '_42_1', s.accountDoc], 'its account and document carried over');
+  assert.deepEqual([f.url, f.ready, !!f.dirty, f.uid, f.accountDoc], ['/ultra/courses/_2_1/outline', false, false, '_42_1', s.accountDoc], 'its account and document carried over');
   assert.deepEqual(el.posted, [[{ gzCtab: 'adopt', cid: '_2_1', url: '/ultra/courses/_2_1/outline' }, origin]]);
   assert.deepEqual(p.did.filter(([k]) => k === 'guard' || k === 'watch'), [['guard', '_2_1'], ['watch', '_2_1']], 'guarded and watched as any frame');
   assert.equal(el.removed, 0);
@@ -366,7 +366,7 @@ test('disabling course tabs releases the standby document and cancels pending pr
     nudge() {}, html: { removeAttribute() {} }, keepClear() {}, measureRow() {}, listen() {}, capTimer: 0, sayTimer: 0,
     saveNow() {}, strip: null, aside: null, sizes: null, sized: [], lastBar: null, unpicture() {}, clearSlow() {},
     sessionStorage: { removeItem() {} }, snaps: new Map(), ctx: { site: 'ultra', courseId: () => '_1_1', scene() {} },
-    host: { remove() {} }, gone: false,
+    host: { remove() {} }, gone: false, trackWork() {},
   });
   p.api.standbyLater(); p.step(); // waiting for idle
   const { s, el } = standbyOf({ timer: 78 });

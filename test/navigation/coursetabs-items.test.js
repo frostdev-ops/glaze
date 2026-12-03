@@ -32,7 +32,7 @@ const run = (over = {}) => {
   const timers = [], did = [];
   let now = 1000, key = 1;
   const c = vm.createContext({
-    ctx: { site: 'ultra', courseId: () => '', scene() {} }, on: true, preview: false, signedOut: false, framed: '', who: '_42_1', loaded: true,
+    ctx: { site: 'ultra', courseId: () => '', scene() {} }, live: (f) => f, on: true, preview: false, signedOut: false, framed: '', who: '_42_1', loaded: true,
     prefs: { ahead: true, keep: true }, P: () => c.prefs, L, t: (s) => s, tabs: [{ cid: '_2_1', name: 'Two' }, { cid: '_3_1', name: 'Three' }],
     frames: new Map(), spare: new Map(), waiting: '', showTurn: 0, PAGE: 'page', LIVE: 4, KEEP: 3, KEPT: 8, showing: '', pic: null, drag: null, standby: undefined,
     location: { origin, pathname: '/ultra/course', search: '' }, Date, URL, URLSearchParams, structuredClone, Element: class {},
@@ -44,7 +44,7 @@ const run = (over = {}) => {
     entry: () => `k${key}`, history: { pushState: () => { key++; did.push(['push']); }, back: () => did.push(['back']) },
     wait: (cid) => { c.waiting = cid; }, show: (cid) => { did.push(['show', cid]); c.showing = cid; },
     open: (cid, url) => { const f = frame(url, { ready: false }); c.frames.set(cid, f); did.push(['open', cid, url]); return f; },
-    toTop: (op, m) => did.push(['toTop', op, structuredClone(m)]), send: () => Promise.resolve(null), revoke() {}, say() {},
+    toTop: (op, m) => did.push(['toTop', op, structuredClone(m)]), send: () => Promise.resolve(null), revoke() {}, say() {}, refused() {},
     ...over,
   });
   const api = vm.runInContext(part('  const frameEl = ', '  // The stand-in over a frame') + `
@@ -378,16 +378,22 @@ test('a fresh outline carries keyboard focus out of the retired frame', () => {
   assert.equal(focused, true, 'keyboard focus follows the visible outline');
 });
 
-test('Back preserves an item with an embedded editor whose input cannot bubble to its document', () => {
+test('Back preserves an item whose frame holds work (an embed the student went into), and renews one whose embeds were never used', () => {
   const { p, it } = opened();
   it.doc.querySelectorAll = (q) => q === 'iframe' ? [{}] : [];
+  it.dirty = true; // its Glaze answers that it holds work (frameWork)
   p.setKey(1);
   p.api.onItemPop({ stopImmediatePropagation() {} });
-  assert.equal(it.posted.some((m) => m.gzCtab === 'route'), false, 'never route away from unobservable embedded work');
-  assert.equal(it.dirty, true, 'the normal eviction guards protect that work too');
+  assert.equal(it.posted.some((m) => m.gzCtab === 'route'), false, 'never route away from work in an embed');
   p.setKey(2);
   p.api.onItemPop({ stopImmediatePropagation() {} });
   assert.equal(p.c.frames.get('_2_1'), it);
+  const q = opened();
+  q.it.doc.querySelectorAll = (s) => s === 'iframe' ? [{}] : [];
+  q.p.setKey(1);
+  q.p.api.onItemPop({ stopImmediatePropagation() {} });
+  assert.equal(q.it.dirty, false, 'an embed alone, never gone into, is no unsaved work');
+  assert.equal(q.it.posted.some((m) => m.gzCtab === 'route'), true, 'the free item frame renews the outline');
 });
 
 test('edited item frames cannot grow past the per-course or overall retention bounds', () => {

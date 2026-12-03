@@ -43,7 +43,6 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   const orphans = new Map(); // destination → what Writer held, unsynced, of a box whose editor the site took away (10 s)
   const orphanKey = (b, s) => JSON.stringify([s.path, b.identity, ...(b.mode === 'plain' ? [s.name, s.subject, [...(s.to || [])].sort()] : [])]);
   const failed = new WeakMap(); // editor → when its frame last failed to open; tried again a minute later
-  let gaveBack = 0;
   const SENDS = new Set(['post', 'reply', 'message', 'journal']);
   // A paper (an assignment's attempt) in its full view (Settings → Writer → Full writer) is a page of its own: as tall as the
   // window allows, whatever its text; it stays in Writer's storage and never goes into Ultra's editor (the submit step
@@ -262,7 +261,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   };
   const open = (box) => {
     let src;
-    try { src = chrome.runtime.getURL('writer.html'); } catch { recover(box, false, 'extension'); return; }
+    try { src = chrome.runtime.getURL('writer.html'); } catch { recover(box); return; }
     const f = Object.assign(document.createElement('iframe'), { className: 'gz-writer', title: X.t('Glaze Writer') });
     f.setAttribute('data-gz-writer-frame', box.kind);
     // Out of sight until it says it's ready, then in the box's place at the box's height: the frame's 3px each side
@@ -288,7 +287,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       const pass = crypto.randomUUID();
       const ok = await Promise.resolve().then(() => chrome.runtime.sendMessage({ type: 'glaze:writer', op: 'job', pass })).then((r) => r?.ok === true, () => false);
       if (boxes.get(box.editor) !== box || box.frame !== f || box.port !== ch.port1) return;
-      if (!ok || !sameBox(box) || !on()) { recover(box, false, !ok ? 'refused' : !on() ? 'off' : 'moved'); return; }
+      if (!ok || !sameBox(box) || !on()) { recover(box); return; }
       if (!f.isConnected) { reopen(box); return; }
       try { f.contentWindow.postMessage({ type: 'glaze:writer', pass }, origin, [ch.port2]); transferred = true; }
       catch { reopen(box); }
@@ -347,19 +346,15 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     box.recovered = true;
     box.reopens = (box.reopens || 0) + 1;
     if (box.reopens <= FRAME_RETRIES && sameBox(box) && on()) { open(box); return; }
-    recover(box, false, 'frame');
+    recover(box);
   };
-  const recover = (box, preserveNative = false, why = '') => {
+  const recover = (box, preserveNative = false) => {
     if (boxes.get(box.editor) !== box) return;
     failed.set(box.editor, Date.now());
     remember(box);
     retire(box);
     // A paper lives in Writer's storage, out of reach now: Ultra's editor comes back as it was, and a reload brings Writer.
-    const dropNow = box.mode === 'paper' || !box.snapshot || !sameBox(box);
-    const native = dropNow || preserveNative;
-    if (native) gaveBack++;
-    globalThis.GZ_DIAG?.log('warn', `Writer: a ${box.mode} ${box.kind} box ${native ? "went back to the site's editor" : 'opened the recovery editor'} (${why}, reopened ${box.reopens || 0})`);
-    if (dropNow) { drop(box); return; }
+    if (box.mode === 'paper' || !box.snapshot || !sameBox(box)) { drop(box); return; }
     // Even an invalidated extension keeps the student's plain text available to copy or hand back. Never insert it as HTML.
     const wrap = document.createElement('div'), field = document.createElement('textarea'), back = document.createElement('button');
     field.setAttribute('data-gz-writer-recovery', '');
@@ -445,7 +440,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       // On Canvas the box can stop being editable with its text unchanged (the Inbox's field disabled while it translates).
       const paper = { paper: box.mode === 'paper' };
       if (native.html === box.nativeHTML && (!A().HOLD || A().canEdit(ed, paper))) return;
-      if (!A().canEdit(ed, paper)) { if (A().HOLD && box.unsynced) recover(box, false, 'locked'); else drop(box); return; }
+      if (!A().canEdit(ed, paper)) { if (A().HOLD && box.unsynced) recover(box); else drop(box); return; }
       if (box.unsynced) return;
       const now = squash(native.text);
       if (now === box.text) return;
@@ -867,7 +862,6 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (box.focused) focusMode(box, false);
     remember(box);
     boxes.delete(box.editor);
-    globalThis.GZ_WRITER_SUBMIT?.disarm?.(box);
     globalThis.GZ_WRITER_CONTEXT_DISCUSSION?.unwatch(box);
     globalThis.GZ_WRITER_QUOTE?.disarm(box);
     for (const b of box.openers?.values() || []) b.remove();
@@ -891,14 +885,14 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
   // Back to Blackboard's editor, which this editor then stays.
   const giveBack = (box, focus) => {
     if (!sync(box, box.latest)) return;
-    gaveBack++;
     drop(box);
     declined.add(box.editor);
     if (focus) (A().focus || ((ed) => ed.focus()))(box.editor);
     globalThis.GZ_DRAFT_UI?.write({ type: 'input', target: box.editor }); // drafts keep what it holds from now
   };
   const dropAll = () => { for (const box of [...boxes.values()]) { if (box.unsynced && sameBox(box) && box.frame?.isConnected && !sync(box, box.latest)) { remember(box); continue; } drop(box); } };
-  addEventListener('beforeunload', (e) => { if ([...boxes.values()].some((box) => box.unsynced && box.snapshot?.text)) { e.preventDefault(); e.returnValue = ''; } });
+  const unmirrored = () => [...boxes.values()].filter((box) => box.unsynced && box.snapshot?.text).length;
+  addEventListener('beforeunload', (e) => { if (unmirrored()) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('pagehide', () => { for (const box of boxes.values()) remember(box); });
   chrome.storage.onChanged.addListener((c, area) => {
     if (area === 'sync' && (c.enabled?.newValue === false || c.enhance?.newValue?.writer === false)) dropAll();
@@ -929,12 +923,12 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     const page = location.origin + location.pathname + (location.search || '');
     const key = `${page}|${kind}`;
     if (told?.key !== key) {
-      const report = told = { key, kind: kind || 'unknown' };
+      const report = told = { key };
       // Send from the route just sampled, before yielding. Only this report's acknowledgement can wake a frame;
       // a refusal or a disconnected worker leaves the next observer pass free to try again.
       (async () => {
         try {
-          const r = await chrome.runtime.sendMessage({ type: 'glaze:attempt-kind', kind: report.kind, page });
+          const r = await chrome.runtime.sendMessage({ type: 'glaze:attempt-kind', kind: kind || 'unknown', page });
           if (told !== report) return;
           if (!r?.ok) { told = null; return; }
           for (const b of boxes.values()) b.port?.postMessage({ type: 'ai' });
@@ -950,7 +944,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
       if (!sameBox(box)) { if (A()?.HOLD && box.unsynced && box.mode !== 'paper' && box.path === location.pathname) orphans.set(orphanKey(box, box.snapshot || box.destination), { kind: box.kind, html: box.latest, snapshot: box.snapshot, at: Date.now() }); drop(box); }
       // Canvas asks whether to restore its autosave: the box is Canvas's, holding what Writer gave it (never shown, nothing).
       else if (A()?.restoring?.(box.editor)) {
-        if (box.unsynced) recover(box, true, 'restored');
+        if (box.unsynced) recover(box, true);
         else {
           adopt(box); // Canvas may already have restored it before this observer pass.
           if (box.owns || box.snapshot) giveBack(box, false); else { drop(box); declined.add(box.editor); }
@@ -970,18 +964,7 @@ var GZ_WRITER = globalThis.GZ_WRITER || (() => {
     if (A().attemptAt(at.path) && !at.attempt) return;
     for (const b of A().boxes(document, at, (ed) => boxes.has(ed) || declined.has(ed) || Date.now() - (failed.get(ed) || 0) < 60000)) mount(b);
   };
-  globalThis.GZ_DIAG?.state?.('writer', () => {
-    const sample = [];
-    for (const b of boxes.values()) {
-      sample.push({ kind: b.kind, mode: b.mode, frame: b.frame?.tagName === 'IFRAME' && b.frame.isConnected, ready: !!b.ready,
-        reopens: b.reopens || 0, recovered: !!b.recovered, unsynced: !!b.unsynced, owns: !!b.owns, sending: !!b.sending, posting: !!b.postSend, flushing: !!b.flushing, held: !!b.held,
-        full: !!b.full, room: !!b.room, paper: !!b.context?.paper, ask: !!b.askBinding });
-      if (sample.length === 20) break;
-    }
-    return { on: on(), site: X.site, adapter: !!A(), attempt: told?.kind ?? null,
-      tests: tests.size, orphans: orphans.size, gaveBack, boxes: sample };
-  });
-  return { pass, drop: dropAll, pinCurrent, current };
+  return { pass, drop: dropAll, pinCurrent, current, unmirrored };
 })();
 
 GZ_WRITER;
