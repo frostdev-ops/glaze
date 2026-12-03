@@ -169,3 +169,14 @@ test('school routes remove short page slugs, usernames and file names of every t
   assert.equal(R.route('/courses/10/pages/field-journal'), '/courses/:id/pages/:name');
   assert.doesNotMatch(R.route('/users/pat/files/MyPaper.md'), /pat|MyPaper/);
 });
+
+
+test('free-form feature values cannot travel under diagnostic status or model fields', async () => {
+  const privateText = 'PrivateNotebook';
+  const { chrome } = fakeChrome({ local: { ai: { model: { use: 'my-lab', model: privateText }, models: { [privateText]: {} }, features: { [privateText]: true } },
+    aiModelUpdates: { result: { reason: privateText } }, aiCalls: [{ task: privateText, status: { label: privateText } }],
+    driveSync: { problem: privateText }, gcal: { error: privateText }, mods: ['abcdefghijklmnop'],
+    'mod:abcdefghijklmnop': { source: privateText, manifest: { permissions: [privateText] } } } });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, {}, { chrome });
+  assert.ok(!JSON.stringify(report.sections.features).includes(privateText));
+});

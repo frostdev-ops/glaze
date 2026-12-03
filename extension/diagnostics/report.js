@@ -14,8 +14,17 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   const safe = async (f, fallback = null) => { try { return await f(); } catch { return fallback; } };
   const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((r) => setTimeout(r, ms, null))]);
   const bytes = (v) => new TextEncoder().encode(JSON.stringify(v)).length;
-  const MODEL = /^[\w.:/@+-]{1,80}$/;
-  const model = (v) => (MODEL.test(str(v)) ? v : v ? '[text]' : '');
+  const MODEL = /^(?:gpt-[0-9]+(?:\.[0-9]+)?(?:-(?:luna|terra|mini|nano|pro|chat|latest))*|o[134](?:-mini|-pro)?|on-device|lfm3-vl-2b-q4_k_m|mmproj-lfm3-vl-2b-f16|openai\/gpt-oss-(?:20|120)b)$/;
+  const model = (v) => MODEL.test(str(v)) ? v : v ? 'custom' : '';
+  const choice = (words) => { const allowed = new Set(words.split(' ')); return (v) => allowed.has(v) ? v : v == null ? undefined : 'other'; };
+  const fields = (v, spec) => Object.fromEntries(Object.entries(spec).filter(([k]) => v?.[k] !== undefined).map(([k, read]) => [k, read(v[k])]));
+  const bool = (v) => typeof v === 'boolean' ? v : undefined;
+  const tierOf = (v) => v === 'auto' ? v : num(v);
+  const featureNames = ['syllabus', 'completion', 'writing', 'ask'];
+  const status = choice('ok auth quota denied timeout failed invalid cancelled pending error ready running completed account busy setup connect host network stale offline current installed updated refused paused permission disconnected connected connecting exited old-helper not-installed off replay hash signature changed provider-unavailable request-rejected invalid-response connection-lost');
+  const task = choice('wording chat.compact syllabus.read writer.image writer.outline writer.cite writer.sources writer.decide writer.complete writer.requirements writer.review writer.feedback study.help agent.tools');
+  const permission = choice('courses todo grades nav.read documents documents.read nav.items nav.layout agents network');
+
 
   // ---- glaze: version, browser, engine, system, how it was installed, language, time zone.
   const browserOf = (ua) => {
@@ -169,7 +178,6 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   // ---- features, and the known secrets and texts the redaction looks for.
   const PRESETS = ['openai', 'anthropic', 'gemini', 'openrouter', 'xai', 'mistral', 'groq', 'deepseek', 'device', 'apple', 'local'];
   const connId = (id) => (PRESETS.includes(id) ? id : 'custom');
-  const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o?.[k] !== undefined).map((k) => [k, o[k]]));
   const hasCode = (m) => !!m?.hooks || ['tiles', 'rail', 'nav', 'background'].some((k) => [].concat(m?.ui?.[k] || []).some((x) => x?.file));
   const features = async (c, known) => {
     const local = c.storage.local;
@@ -194,21 +202,21 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     }
     const sent = await get('diag:sent');
     for (const entry of Array.isArray(sent) ? sent : []) secret(entry?.token);
-    const use = (m) => (isObj(m) ? { use: connId(str(m.use)), model: model(m.model), ...(m.effort !== undefined && { effort: R.value(m.effort) }) } : undefined);
+    const use = (m) => (isObj(m) ? { use: connId(str(m.use)), model: model(m.model), ...(m.effort !== undefined && { effort: choice('none minimal low medium high')(m.effort) }) } : undefined);
     const calls = await get('aiCalls');
     out.ai = {
-      on: ai?.on === true, mode: R.value(ai?.mode), features: isObj(ai?.features) ? R.value(ai.features) : {},
-      model: use(ai?.model), models: isObj(ai?.models) ? Object.fromEntries(Object.entries(ai.models).map(([k, m]) => [k, use(m)])) : {},
-      memory: ai?.memory === true, updates: ai?.updates !== false,
-      connections: conns.map(([id, v]) => ({ id: connId(id), provider: R.value(str(v?.provider)), key: !!(v?.key || v?.apiKey),
+      on: ai?.on === true, mode: ai?.mode === 'advanced' ? 'advanced' : 'simple', features: fields(ai?.features, Object.fromEntries(featureNames.map((k) => [k, bool]))),
+      model: use(ai?.model), models: isObj(ai?.models) ? Object.fromEntries(featureNames.filter((k) => isObj(ai.models[k])).map((k) => [k, use(ai.models[k])])) : {},
+      memory: ai?.memory !== false, updates: ai?.updates !== false,
+      connections: conns.map(([id, v]) => ({ id: connId(id), provider: connId(v?.provider), key: !!(v?.key || v?.apiKey),
         ...(v?.base && { endpoint: /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?=[:/]|$)/i.test(v.base) ? 'this computer' : 'remote' }),
-        ...(v?.model && { model: model(v.model) }), ...(v?.tier !== undefined && { tier: R.value(v.tier) }) })),
-      calls: (Array.isArray(calls) ? calls : []).slice(-10).map((r) => ({ ...pick(r, ['task', 'feature', 'state', 'category', 'status', 'startedAt', 'ms', 'steps']),
-        provider: connId(str(r?.provider)), model: model(r?.model) })).map((r) => R.value(r)),
+        ...(v?.model && { model: model(v.model) }), ...(v?.tier !== undefined && { tier: tierOf(v.tier) }) })),
+      calls: (Array.isArray(calls) ? calls : []).slice(-10).map((r) => ({ ...fields(r, { task, feature: choice(featureNames.join(' ')), state: status, category: status, status: num, startedAt: num, ms: num, steps: num }),
+        provider: connId(str(r?.provider)), model: model(r?.model) })),
     };
     // Rime: the update check, and what the model folder holds.
     const updates = await get('aiModelUpdates');
-    const rime = { updates: isObj(updates) ? pick(updates, ['checked', 'listed', 'result']) : null };
+    const rime = { updates: isObj(updates) ? fields(updates, { checked: num, listed: num, result: status }) : null };
     await safe(async () => {
       const top = await (await globalThis.navigator?.storage?.getDirectory?.())?.getDirectoryHandle('glaze-models');
       if (!top) return;
@@ -217,24 +225,25 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
         if (name === '~rime') rime.downloaded = true;
         if (h.kind !== 'directory' || models.length >= 10) continue;
         for await (const [tag, t] of h.entries()) {
+          if (models.length >= 10) break;
           if (t.kind !== 'directory') continue;
           const ready = await safe(() => t.getFileHandle('ready').then(() => true), false);
-          models.push({ id: model(name), tag: model(tag), ready });
+          models.push({ id: model(name), tag: /^[a-f0-9]{16}-\d{1,12}$/.test(tag) ? tag : 'other', ready });
         }
       }
       rime.models = models;
     });
     const tier = conns.find(([id]) => id === 'local')?.[1]?.tier;
-    if (tier !== undefined) rime.tier = R.value(tier);
+    if (tier !== undefined) rime.tier = tierOf(tier);
     out.rime = rime;
     // Google: connected or not, how, and each sync's state and last problem.
     const google = await get('google'), drive = await get('driveSync'), gcal = await get('gcal');
     secret(google?.sub, drive?.token);
     text(google?.email, drive?.account, gcal?.owner);
     out.google = {
-      connected: !!google, ...(google && { flow: R.value(google.flow) }),
-      drive: isObj(drive) ? R.value(pick(drive, ['on', 'off', 'last', 'problem', 'fails', 'busy'])) : null,
-      calendar: isObj(gcal) ? { connected: !!gcal.cal, ...R.value(pick(gcal, ['at', 'last', 'error'])) } : null,
+      connected: !!google, ...(google && { flow: choice('native chrome web')(google.flow) }),
+      drive: isObj(drive) ? fields(drive, { on: bool, off: bool, last: num, problem: status, fails: num, busy: (v) => bool(v) ?? num(v) }) : null,
+      calendar: isObj(gcal) ? { connected: !!gcal.cal, ...fields(gcal, { at: num, last: num, error: status }) } : null,
     };
     // Share sessions: how many, and the relay's host; their keys and delete tokens only as strings to look for.
     const sessions = await safe(() => idb('glaze-sharing', 'sessions', 'all'), []);
@@ -250,12 +259,12 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const ids = await get('mods');
     const mods = [];
     for (const id of (Array.isArray(ids) ? ids : []).slice(0, 50)) {
-      if (!/^[a-z2-7]{16}$/.test(id)) continue;
+      if (typeof id !== 'string' || !/^[a-z2-7]{16}$/.test(id)) continue;
       const rec = await get(`mod:${id}`);
       if (!isObj(rec)) continue;
       const perms = (Array.isArray(rec.manifest?.permissions) ? rec.manifest.permissions : []).map((p) => str(p?.id || p)).filter(Boolean);
-      mods.push({ id, version: model(rec.version || rec.manifest?.version), enabled: rec.enabled !== false, kind: hasCode(rec.manifest) ? 'code' : 'declarative',
-        source: R.value(rec.source), permissions: perms.map((p) => model(p)), granted: Object.keys(isObj(rec.grants) ? rec.grants : {}).filter((g) => rec.grants[g] === true).map((g) => model(g)),
+      mods.push({ id, version: str(rec.version || rec.manifest?.version).match(/^\d{1,10}\.\d{1,10}\.\d{1,10}(?=$|[-+])/)?.[0] || 'other', enabled: rec.enabled !== false, kind: hasCode(rec.manifest) ? 'code' : 'declarative',
+        source: choice('file code link gallery dev builder')(rec.source), permissions: perms.map(permission), granted: Object.keys(isObj(rec.grants) ? rec.grants : {}).filter((g) => rec.grants[g] === true).map(permission),
         ...(rec.dev && { dev: true }), ...(rec.blocked && { blocked: true }) });
     }
     const author = await get('modAuthor');
@@ -268,7 +277,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const link = (await safe(() => c.storage.session.get('mcpLink'), {}))?.mcpLink;
     const salt = (await safe(() => c.storage.session.get('mcpDocSalt'), {}))?.mcpDocSalt;
     secret(typeof salt === 'string' ? salt : '');
-    out.agents = { on: mcp?.on === true && (consent === true || consent?.on === true || consent?.value === true), link: str(link?.state) ? R.value(link.state) : null,
+    out.agents = { on: mcp?.on === true && consent === true, link: str(link?.state) ? status(link.state) : null,
       apps: (Array.isArray(apps) ? apps : []).filter((a) => isObj(a) && !(isObj(a.declined) && a.declined.pair !== undefined)).length };
     // Writer and the planner: how many of each, never what they say (their titles only as text to look for).
     const papers = await get('writerPapers');
