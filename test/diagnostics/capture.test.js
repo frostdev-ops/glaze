@@ -604,3 +604,44 @@ test('Safari extension pages persist when the sender URL normalizes the extensio
   assert.equal(await page.D.flush(), true);
   assert.equal(worker.local[pageKeys(worker.local)[0]].ctx, 'settings');
 });
+
+// contract §4: a feature's state, read only for a report; info entries kept in memory until something else is written.
+test('GZ_DIAG.state registers snapshots read only by states(), each guarded, JSON-safe and at most 32 KB', () => {
+  const p = load();
+  let calls = 0;
+  p.D.state('tabs', () => { calls++; return { frames: [{ cid: '_1_1', dirty: true, why: 'input:textarea' }], at: new Date(0), fn() {} }; });
+  p.D.state('broken', () => { throw new TypeError('nope'); });
+  p.D.state('huge', () => ({ s: 'x'.repeat(40000) }));
+  p.D.state('', () => 1);
+  p.D.state('nofn', 'x');
+  assert.equal(calls, 0, 'nothing runs until a report asks');
+  const s = plain(p.D.states());
+  assert.equal(calls, 1);
+  assert.deepEqual(Object.keys(s).sort(), ['broken', 'huge', 'tabs']);
+  assert.deepEqual(s.tabs, { frames: [{ cid: '_1_1', dirty: true, why: 'input:textarea' }], at: '1970-01-01T00:00:00.000Z' });
+  assert.deepEqual(s.broken, { error: 'TypeError: nope' });
+  assert.equal(s.huge.error, 'too large');
+  assert.ok(s.huge.bytes > 32768);
+  p.D.state('tabs', () => 2);
+  assert.equal(plain(p.D.states()).tabs, 2, 'registering again replaces');
+});
+
+test('info entries stay in memory: no write of their own, written with a later warning or on flush', async () => {
+  const p = load();
+  p.D.log('info', 'frame dirty');
+  await p.advance(60000);
+  await p.hide();
+  await p.fire('pagehide', {});
+  assert.deepEqual(p.writes, [], 'info alone writes nothing');
+  assert.equal(p.timers.length, 0, 'and starts no timer');
+  assert.deepEqual(p.D.entries().map((e) => e.m), ['frame dirty']);
+  p.D.log('warn', 'notice: refused');
+  await p.advance(1000);
+  assert.equal(p.writes.length, 1);
+  assert.deepEqual(p.local[pageKeys(p.local)[0]].entries.map((e) => [e.l, e.m]), [['info', 'frame dirty'], ['warn', 'notice: refused']]);
+  const q = load();
+  q.D.log('info', 'only info');
+  assert.deepEqual(plain(await q.send({ type: 'glaze:diag-flush' })), { ok: true });
+  assert.equal(q.writes.length, 1, 'a flush writes info too');
+  assert.equal(q.local[pageKeys(q.local)[0]].entries[0].m, 'only info');
+});
