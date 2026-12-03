@@ -275,7 +275,7 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
         if (closed) return;
         const id = Number.isSafeInteger(m?.id) ? m.id : null;
         if (ok !== true && m?.op !== 'cancel') {
-          if (m?.op === 'status' && id !== null && ok !== 'timeout') return post({ id, type: 'status', on: (await status(m, env)).on, allowed: false, why: ok });
+          if (m?.op === 'status' && id !== null && ok !== 'timeout') return post({ id, type: 'status', ...recordStatus(m, { on: (await statusNow(m, env)).on, allowed: false, why: ok }) });
           if (m?.op === 'run' && id !== null && typeof m.feature === 'string' && FEATURE.test(m.feature) && typeof m.task === 'string' && T().ID.test(m.task)) {
             const def = await Promise.resolve().then(() => env.task(m.task)).catch(() => null);
             unrun(m, def, { id: F().reference(), task: m.task, feature: m.feature, startedAt: (env.now || Date.now)(), state: ok, ms: 0 }).catch(() => {});
@@ -482,8 +482,8 @@ var GZ_AI_BROKER = globalThis.GZ_AI_BROKER || (() => {
   // feature's last status answer.
   let ports = 0;
   const said = new Map();
-  const status = async (m, env) => {
-    const r = await statusNow(m, env);
+  const status = async (m, env) => recordStatus(m, await statusNow(m, env));
+  const recordStatus = (m, r) => {
     if (A().FEATURES.includes(m.feature)) said.set(m.feature, { at: Date.now(), on: !!r.on, allowed: !!r.allowed, ...(r.ready !== undefined && { ready: !!r.ready }), ...(r.why && { why: r.why }), ...(r.reason && { reason: String(r.reason).slice(0, 40) }), ...(r.provider && { provider: r.provider }) });
     return r;
   };

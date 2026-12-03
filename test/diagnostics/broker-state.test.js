@@ -34,3 +34,12 @@ test('only shipped feature names appear in status and pending runs', async (t) =
   assert.deepEqual({ status: Object.keys(status), runs: pending.runs }, { status: ['writing'], runs: {} });
   assert.ok(Buffer.byteLength(JSON.stringify(snapshot())) < 32768);
 });
+
+test('a sender refusal replaces the last status with the answer delivered to the feature', async (t) => {
+  const ask = open(t, { allowed: async () => 'attempt' });
+  const answer = await ask({ op: 'status', id: 1, feature: 'writing' });
+  assert.deepEqual(answer, { id: 1, type: 'status', on: true, allowed: false, why: 'attempt' });
+  const { at, ...recorded } = snapshot().status.writing;
+  assert.ok(Number.isFinite(at));
+  assert.deepEqual(recorded, { on: true, allowed: false, why: 'attempt' });
+});
