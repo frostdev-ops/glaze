@@ -183,8 +183,10 @@ var GZ_AIEDIT = globalThis.GZ_AIEDIT || (() => {
       render();
       if (open) $('ai-drawer').querySelector?.('input, button.primary')?.focus();
     };
+    // err: true, or why it failed; either way the message is logged for a diagnostic report.
     const say = (text, err = false) => {
-      said = { text, err };
+      if (err) globalThis.GZ_I18N?.notice?.(text, typeof err === 'string' && err);
+      said = { text, err: !!err };
       render();
       if (!document.activeElement || document.activeElement === document.body) $('ai-drawer').querySelector?.('input, button.primary')?.focus?.();
     };
@@ -388,7 +390,7 @@ var GZ_AIEDIT = globalThis.GZ_AIEDIT || (() => {
       tested[id] = r.ok ? r : { state: 'unavailable', reason: r.error };
       delete catalogs[id];
       if (tested[id].state === 'ready') { said = null; await models(id); render(); return; }
-      say(refusedText(tested[id]), true);
+      say(refusedText(tested[id]), [tested[id].reason || tested[id].error, tested[id].status].filter(Boolean).join(' ') || true);
       render();
     };
     const saveEndpoint = (e, id, f, test, from) => {

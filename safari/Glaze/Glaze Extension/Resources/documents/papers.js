@@ -233,10 +233,11 @@
     const count = h('p', { id: 'gd-count', class: 'gd-sr', 'aria-live': 'polite' });
     // The heading and the New band share one panel of glass; the toolbar is another, the cards each their own.
     main.append(h('div', { class: 'gd-top' }, $('heading'), band), bar, docs, count);
-    const say = (text) => motion().say(said, text || '');
+    // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
+    const say = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail); return motion().say(said, text || ''); };
     // A save the worker refuses past the cap on documents (writer/writer-papers.js) says so, not "try again": FULL_N fills its number.
     const FULL = 'Documents is full ({n}). Delete or export some to save a new one.', FULL_N = { n: PA.CAP.rows };
-    const notSaved = (e) => (e?.message === 'too many documents' ? t(FULL, FULL_N) : t('Not saved. Try again in a moment.'));
+    const notSaved = (e) => { const cap = e?.message === 'too many documents', m = cap ? t(FULL, FULL_N) : t('Not saved. Try again in a moment.'); globalThis.GZ_I18N?.notice?.(m, cap && 'cap'); return m; };
 
     // ---- state
     // Text is bounded by characters, thumbnails by count (including those held in a detached card). Search retains each
@@ -535,7 +536,7 @@
       if (act === 'rename') rename(k);
       else if (act === 'copy') copy(k).catch((e) => { console.error(e); say(notSaved(e)); });
       // A paper Word can't take (a picture kept in a form Word has no place for) is said on the page, not logged.
-      else if (act === 'export') { const id = DK.kindOf(cards.get(k)?.row); DK.get(id).exportFile(k).catch(() => { say(t(id === 'paper' ? 'The .docx could not be made.' : id === 'sheet' ? 'Not saved. Try again in a moment.' : 'That file could not be read.')); }); }
+      else if (act === 'export') { const id = DK.kindOf(cards.get(k)?.row); DK.get(id).exportFile(k).catch(() => { say(t(id === 'paper' ? 'The .docx could not be made.' : id === 'sheet' ? 'Not saved. Try again in a moment.' : 'That file could not be read.'), 'export'); }); }
       else if (act === 'delete') del(k);
       else if (act === 'restore') out(k);
       else if (act === 'forever') forever(k);
@@ -730,7 +731,7 @@
       if (focused) j.ui.el.focus({ preventScroll: true });
       const r = await pending;
       if (r.failed && j.ui.el.contains(document.activeElement) && j.ui.el.isConnected) j.ui.again.focus();
-      if (r.failed || r.notice) say(t(r.failed || r.notice, FULL_N));
+      if (r.failed || r.notice) say(t(r.failed || r.notice, FULL_N), 'import');
     };
     const job = (f, id) => {
       const j = { id: ++jobs, file: f, kind: id, p: { stage: 'read', fraction: 0 }, failed: '', key: null, running: false };
@@ -757,6 +758,8 @@
       const mine = take.map(({ file: f, kind: id }) => job(f, id));
       if (mine.length) { incoming.unshift(...mine); render(); }
       for (const j of mine) { const r = await importJob(j); why ||= r.failed || r.notice || ''; }
+      if (why) globalThis.GZ_I18N?.notice?.(t(why, FULL_N), 'import');
+      if (limitText) globalThis.GZ_I18N?.notice?.(limitText, 'count');
       say([why && t(why, FULL_N), limitText].filter(Boolean).join(' '));
     };
     importB.addEventListener('click', () => file.click());
@@ -891,7 +894,7 @@
     // What has been in Trash past 30 days goes as the page opens, once the worker takes its writes.
     claimed().then(() => st.purge()).catch((e) => console.error(e));
     await Promise.all([refresh(), look.surfaces]);
-    if (error) say(error);
+    if (error) say(error, 'open');
     main.hidden = false;
     tell('ready');
     motion().shown('home');

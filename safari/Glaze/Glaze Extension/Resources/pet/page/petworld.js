@@ -175,6 +175,7 @@ var GZ_PET_WORLD = globalThis.GZ_PET_WORLD || (() => {
     const display = () => { actor.style.left = '0'; actor.style.top = '0'; actor.style.transform = `translate3d(${b.x}px,${b.y}px,0)`; };
     const play = (state, message = '') => {
       player?.play(state); lastMotion = ''; actor.dataset.reaction = state; cheer.textContent = message;
+      if (state === 'failed') globalThis.GZ_I18N?.notice?.(message);
       clearTimeout(reaction); reaction = setTimeout(() => { actor.dataset.reaction = ''; cheer.textContent = ''; }, 2200);
     };
     const relocate = (wander, at) => {

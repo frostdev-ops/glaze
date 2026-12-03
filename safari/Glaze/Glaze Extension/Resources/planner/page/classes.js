@@ -63,7 +63,7 @@ var GZ_CLASSES_UI = globalThis.GZ_CLASSES_UI || (() => {
   const zoneOf = (p) => p.tz || store.tz || tz;
   // A time's zone, named only when it isn't the one this page is in.
   const zoneTag = (p) => (zoneOf(p) && zoneOf(p) !== tz ? ` (${zoneOf(p)})` : '');
-  const say = (text, alert) => { const p = box?.querySelector('.gz-cl-say'); if (p) { p.textContent = text; p.setAttribute('role', alert ? 'alert' : 'status'); } };
+  const say = (text, alert) => { const p = box?.querySelector('.gz-cl-say'); if (p) { p.textContent = text; p.setAttribute('role', alert ? 'alert' : 'status'); } if (alert) globalThis.GZ_I18N?.notice?.(text); };
 
   // ---- the saved schedule --------------------------------------------------------------------------------------
   const describe = (p) => [ORDER.filter((d) => p.days.includes(d)).map((d) => dayName(d)).join(', '), `${hours(p.start, p.end)}${zoneTag(p)}`, p.loc,

@@ -214,6 +214,7 @@ var GZ_PET_UI = globalThis.GZ_PET_UI || (() => {
       // A live region announces whenever its text node is replaced, even with the same words.
       const said = r?.ok ? r.interaction?.accepted === false ? t(r.interaction.reason === 'daily' ? 'All bonding moments enjoyed today. More tomorrow.' : 'Your buddy is resting between pats. Try again in a minute.') : '' : r?.error === 'history' ? t('Pet history couldn’t be updated. Existing progress was kept.') : t('Couldn’t save your buddy. Try again.');
       if (status.textContent !== said) status.textContent = said;
+      if (!r?.ok) globalThis.GZ_I18N?.notice?.(said, r?.error);
       if (r?.data) { data = r.data; paint(); }
       if (r?.interaction?.accepted) player?.play('playing');
       if (waiting.length) update(waiting.shift());

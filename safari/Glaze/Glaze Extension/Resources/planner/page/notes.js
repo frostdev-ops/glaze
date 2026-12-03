@@ -51,7 +51,8 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
     full: 'Not enough room on this device for that.', type: 'Glaze keeps pictures as PNG, JPEG, GIF or WebP. Add other files as attachments.',
     gone: 'That was deleted in another tab.',
   };
-  const fail = (r) => t(ERR[r?.error] || "Couldn't save. Try again in a moment.");
+  // Shown by its caller; logged here for a diagnostic report.
+  const fail = (r) => { const m = t(ERR[r?.error] || "Couldn't save. Try again in a moment."); globalThis.GZ_I18N?.notice?.(m, r?.error); return m; };
 
   // ---- the Course notes button on a course's home -----------------------------------------------------------------
   // The button shows when the stored switches say Glaze and Notes are on (on a course's home, Glaze runs whenever it is on:
@@ -514,7 +515,7 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
     const r = await send({ op: 'load', id });
     if (g !== noteGen || !box) return;
     // A note that can't be read stays closed: never an empty note that a save could write over the real one.
-    if (!r?.ok) { el.body.textContent = t(r?.error === 'missing' ? "This note's text couldn't be found on this device." : "Couldn't open this note. Try again in a moment."); cur.saved = null; cur.ro = true; return; }
+    if (!r?.ok) { (el.body.textContent = t(r?.error === 'missing' ? "This note's text couldn't be found on this device." : "Couldn't open this note. Try again in a moment."), globalThis.GZ_I18N?.notice?.(el.body.textContent, r?.error)); cur.saved = null; cur.ro = true; return; }
     cur.rev = r.rev;
     // Build from the sanitizer's allowlisted tree, without interpreting another HTML string. Children go in batches: a
     // spread of tens of thousands (a paragraph of line breaks) overflows the stack.
@@ -851,7 +852,7 @@ var GZ_NOTES_UI = globalThis.GZ_NOTES_UI || (() => {
         status.textContent = items.length ? '' : [t('Nothing here you can open.'), partial && t("Some of this course's content couldn't be listed.")].filter(Boolean).join(' ');
         show();
       } catch {
-        if (!ctl.signal.aborted && course.value === cid && kind.value === k) status.textContent = t(ultra ? "Couldn't read that from Blackboard." : "Couldn't read that from Canvas.");
+        if (!ctl.signal.aborted && course.value === cid && kind.value === k) (status.textContent = t(ultra ? "Couldn't read that from Blackboard." : "Couldn't read that from Canvas."), globalThis.GZ_I18N?.notice?.(status.textContent, 'list'));
       }
     };
     course.addEventListener('change', (e) => { if (real(e)) load(); });

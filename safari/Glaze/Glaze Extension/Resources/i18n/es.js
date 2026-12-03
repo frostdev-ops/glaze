@@ -3186,7 +3186,6 @@
   "Removing a site forgets what Glaze read there; your notes and tasks stay.": "Quitar un sitio olvida lo que Glaze leyó allí; tus notas y tareas se quedan.",
   "What went wrong?": "¿Qué salió mal?",
   "Email for a reply": "Correo para una respuesta",
-  "Send posts the report you reviewed to frostdev.io, which keeps it 180 days at most; a GitHub issue starts with your Glaze version, browser, system and language, which GitHub receives.": "Enviar manda el informe que revisaste a frostdev.io, que lo guarda 180 días como máximo; una incidencia de GitHub empieza con tu versión de Glaze, navegador, sistema e idioma, que GitHub recibe.",
   "Review…": "Revisar…",
   "Open a GitHub issue": "Abrir una incidencia en GitHub",
   "Reference": "Referencia",

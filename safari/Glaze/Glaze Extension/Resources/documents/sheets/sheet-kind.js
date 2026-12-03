@@ -319,7 +319,7 @@
         const big = e instanceof RangeError && e.message === SAYS.size;
         if (!big) console.error(e);
         progress.fail(e);
-        v.say(tt(big ? SAYS.size : 'Not saved. Try again in a moment.'));
+        v.say(tt(big ? SAYS.size : 'Not saved. Try again in a moment.'), big ? 'size' : true);
         saveB.disabled = false;
       }
     });

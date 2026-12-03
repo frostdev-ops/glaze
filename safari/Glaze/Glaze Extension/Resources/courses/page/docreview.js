@@ -165,7 +165,7 @@ var GZ_DOCREVIEW = globalThis.GZ_DOCREVIEW || (() => {
         fullTarget = target; await target.requestFullscreen();
         if (active !== a || !settings().fullscreen || !visible()) { fullTarget = target; exitFull(); }
       }
-      catch { if (fullTarget === target) fullTarget = null; fullPrevious = null; const status = active === a && doc.getElementById('gz-review-status'); if (status) status.textContent = t('Full screen is unavailable here'); }
+      catch { if (fullTarget === target) fullTarget = null; fullPrevious = null; const status = active === a && doc.getElementById('gz-review-status'); if (status) (status.textContent = t('Full screen is unavailable here'), globalThis.GZ_I18N?.notice?.(status.textContent, 'fullscreen')); }
       finally { requesting = false; }
     };
     const mount = (a) => {

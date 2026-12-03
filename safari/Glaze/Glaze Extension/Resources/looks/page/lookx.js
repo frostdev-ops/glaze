@@ -327,7 +327,8 @@ var GZ_LOOKX = globalThis.GZ_LOOKX || (() => {
 
   // ---- sticker mode: the panel ------------------------------------------------------------------------------------
   let status = null, grid = null, onPage = null;
-  const say = (text) => { if (status) status.textContent = text; };
+  // fail: says something failed, and why (true when the code has no reason); logged for a diagnostic report.
+  const say = (text, fail) => { if (fail) globalThis.GZ_I18N?.notice?.(text, fail !== true && fail); if (status) status.textContent = text; };
   const showPack = async () => {
     if (!ctx.on()) return;
     const was = panel;
@@ -360,7 +361,7 @@ var GZ_LOOKX = globalThis.GZ_LOOKX || (() => {
   // write WebP). SVG and anything else the browser can't draw as a bitmap is refused.
   const addOwn = async (f) => {
     let bmp;
-    try { bmp = await createImageBitmap(f); } catch { return say(t("That file isn't a picture Glaze can read.")); }
+    try { bmp = await createImageBitmap(f); } catch { return say(t("That file isn't a picture Glaze can read."), 'decode'); }
     const [w, h] = GZ_LX.fit(bmp.width, bmp.height, 256);
     const c = make('canvas', { width: w, height: h });
     c.getContext('2d').drawImage(bmp, 0, 0, w, h);
@@ -369,13 +370,13 @@ var GZ_LOOKX = globalThis.GZ_LOOKX || (() => {
     if (!d.startsWith('data:image/webp')) d = c.toDataURL('image/png');
     const r = await send({ type: 'glaze:stickers', img: d, at: Date.now() });
     if (!editing) return;
-    if (!r?.ok) return say(t(r?.error === 'cap' ? 'That picture is too big to keep. Try a smaller one, or delete one of your pictures.' : 'Not saved. Try again in a moment.'));
+    if (!r?.ok) return say(t(r?.error === 'cap' ? 'That picture is too big to keep. Try a smaller one, or delete one of your pictures.' : 'Not saved. Try again in a moment.'), r?.error || true);
     own[r.id] = blobOf(d);
     await showPack();
     if (editing && layer) place(`own:${r.id}`);
   };
   const dropOwn = async (id) => {
-    if (!(await send({ type: 'glaze:stickers', drop: id }))?.ok) return say(t('Not saved. Try again in a moment.'));
+    if (!(await send({ type: 'glaze:stickers', drop: id }))?.ok) return say(t('Not saved. Try again in a moment.'), 'drop');
     if (own[id]) URL.revokeObjectURL(own[id]);
     delete own[id];
     if (!editing) return;

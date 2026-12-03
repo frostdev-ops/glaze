@@ -155,7 +155,7 @@ var GZ_CAL_UI = globalThis.GZ_CAL_UI || (() => {
         r.n && r.guessed && (ultra ? t('Blackboard gives no end date for this term, so this covers the next 16 weeks.') : t('Canvas gives no end date for this term, so this covers the next 16 weeks.')),
         !r.whole && ultra && t('Blackboard sent only part of your calendar, so some work may be missing.')].filter(Boolean).join(' ');
     } catch (err) {
-      line.textContent = err?.message === 'classes' ? t("Couldn't read your class schedule. Nothing was saved.") : t("Couldn't make the calendar. Try again in a moment.");
+      (line.textContent = err?.message === 'classes' ? t("Couldn't read your class schedule. Nothing was saved.") : t("Couldn't make the calendar. Try again in a moment."), globalThis.GZ_I18N?.notice?.(line.textContent, err?.message === 'classes' ? 'classes' : err?.name));
     } finally { busy = false; }
   };
 

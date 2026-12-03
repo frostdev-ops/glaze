@@ -4,7 +4,7 @@
 // to that language. A value is a string or, for a count, CLDR plural forms ({ one, other, … }) picked
 // by Intl.PluralRules on vars.n. {name} fills from vars (numbers through Intl.NumberFormat);
 // {name|lower} lowercases what fills it. Anything missing falls back to English.
-const GZ_I18N = (() => {
+var GZ_I18N = (() => {
   // English forms for keys that count. The key is the 'other' form.
   const EN = {
     '{n} items · {done} done': { one: '{n} item · {done} done', other: '{n} items · {done} done' },
@@ -84,15 +84,24 @@ const GZ_I18N = (() => {
   // 0-100 → "82.45%", "82,45 %".
   const pct = (x, tag) => pcts(locale(tag)).format(x / 100);
 
+  // Recent answers → their keys, so a notice is logged as its template, without the names and numbers filled in.
+  const said = new Map();
   const t = (key, vars = {}, tag) => {
     const [loc, cat] = pick(tag);
     let m = cat[key] ?? EN[key] ?? key;
     if (typeof m === 'object') m = m[plurals(key in cat ? loc : 'en').select(vars.n)] ?? m.other;
-    return m.replace(/\{(\w+)(\|lower)?\}/g, (s, k, low) => {
+    const out = m.replace(/\{(\w+)(\|lower)?\}/g, (s, k, low) => {
       if (!(k in vars)) return s;
       const v = typeof vars[k] === 'number' ? num(vars[k], tag) : String(vars[k]);
       return low ? v.toLocaleLowerCase(loc) : v;
     });
+    if (said.size > 63) said.delete(said.keys().next().value);
+    said.set(out, key);
+    return out;
+  };
+  // A message shown about something Glaze couldn't do, for a diagnostic report (diagnostics/capture.js).
+  const notice = (text, why) => {
+    if (text) globalThis.GZ_DIAG?.log('warn', `notice: ${said.get(text) ?? `[text, ${String(text).length} chars]`}${why ? ` (${why})` : ''}`);
   };
 
   // The browser's own language, for the editor and the popup.
@@ -119,7 +128,7 @@ const GZ_I18N = (() => {
     delete d.documentElement.dataset.i18nPending;
   };
 
-  return { EN, CODES, file, t, locale, num, pct, ui, page };
+  return { EN, CODES, file, t, notice, locale, num, pct, ui, page };
 })();
 
 if (typeof module !== 'undefined') {

@@ -70,7 +70,7 @@
   darkMQ.addEventListener('change', paintLook);
   paintLook();
 
-  const say = (k, vars, err = false) => { $('#status').textContent = k ? t(k, vars) : ''; $('#status').classList.toggle('error', err); };
+  const say = (k, vars, err = false) => { $('#status').textContent = k ? t(k, vars) : ''; $('#status').classList.toggle('error', err); if (err) globalThis.GZ_I18N?.notice?.($('#status').textContent); };
   let port, serial = 0, started = false;
   const pending = new Map();
   const lock = () => { for (const b of document.querySelectorAll('button')) b.disabled = dead || (b.id !== 'settings' && (ownTab || busy || !started || !watcher)); };

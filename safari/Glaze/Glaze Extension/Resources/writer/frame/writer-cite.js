@@ -351,7 +351,7 @@
     const go = el('button', { type: 'submit', class: 'sbtn', text: t('Look up') });
     const row = el('form', { class: 'gzc-row' }, input, go);
     let busy = false;
-    const say = (msg, bad) => { status.hidden = !msg; status.textContent = msg || ''; status.classList.toggle('bad', !!bad); };
+    const say = (msg, bad) => { status.hidden = !msg; status.textContent = msg || ''; status.classList.toggle('bad', !!bad); if (bad) globalThis.GZ_I18N?.notice?.(msg); };
     row.addEventListener('submit', (e) => {
       e.preventDefault();
       if (busy || !input.value.trim()) return;

@@ -23,10 +23,12 @@ const FORMAT = {
 let hintTimer = 0, undoHeld = false;
 // `undo`: what an Undo beside the message does. It stays longer, since a change that replaced something is worth a second look,
 // and the "Saved" that follows its own change leaves it be (undoHeld) until the next edit or the end of its time.
+// err: true, or why it failed; either way the message is logged for a diagnostic report.
 const hint = (msg, err = false, undo = null) => {
   const h = $('#hint');
   h.textContent = msg;
-  h.classList.toggle('err', err);
+  h.classList.toggle('err', !!err);
+  if (err) globalThis.GZ_I18N?.notice?.(msg, typeof err === 'string' && err);
   undoHeld = !!undo;
   if (undo) {
     const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t('Undo') });
@@ -196,7 +198,7 @@ GZ_UI.load().then((s) => {
     if (e.origin === location.origin && e.source === backdrop.contentWindow && e.data?.gzPreviewReady) paintBackdrop();
     if (e.origin !== location.origin || e.source !== frame.contentWindow) return;
     if (e.data?.gzPreviewReady) preview();
-    if (e.data?.gzPreviewFailed) Object.assign($('#preview-note'), { textContent: t('Preview could not load. Try reloading settings.'), hidden: false });
+    if (e.data?.gzPreviewFailed) { Object.assign($('#preview-note'), { textContent: t('Preview could not load. Try reloading settings.'), hidden: false }); globalThis.GZ_I18N?.notice?.($('#preview-note').textContent, 'preview'); }
   });
   // Sticky things sit under the header; a section scrolled to sits under the header and, in one column, the categories' row too.
   const geometry = new ResizeObserver(() => {
@@ -1109,7 +1111,7 @@ GZ_UI.load().then((s) => {
       if (r.ok) return gcalLoad().then(() => { $('#gcal-share').focus(); hint(t('Connected.')); });
       hint(r.error === 'code' ? t("That isn't a link code. Copy it from Link another device on your other computer.")
         : r.error === 'missing' || r.error === 'denied' ? t("That calendar isn't in this Google account, or Glaze didn't make it.")
-          : t("Couldn't reach Google Calendar. Try again in a moment."), true);
+          : t("Couldn't reach Google Calendar. Try again in a moment."), r.error || true);
     };
     gcalClick('#gcal-connect', () => gcalJoin({ op: 'connect', tz: Intl.DateTimeFormat().resolvedOptions().timeZone }));
     gcalClick('#gcal-link', () => ($('#gcal-code').value.trim() ? gcalJoin({ op: 'connect', code: $('#gcal-code').value }) : $('#gcal-code').focus()));
@@ -1739,7 +1741,7 @@ GZ_UI.load().then((s) => {
           json: () => t("{file} isn't a JSON file.", { file: file.name }),
           none: () => t('No Glaze settings found in {file}.', { file: file.name }),
           newer: () => t('{file} was made by a newer Glaze. Update Glaze to restore it.', { file: file.name }),
-        }[err.why]?.() || t("{file} isn't a Glaze backup, or it's damaged.", { file: file.name }), true);
+        }[err.why]?.() || t("{file} isn't a Glaze backup, or it's damaged.", { file: file.name }), err.why || true);
       }
       const accounts = plan.kind !== 'notes' ? [] : (chrome.storage.local.getKeys ? await chrome.storage.local.getKeys() : Object.keys(await chrome.storage.local.get(null))).filter((k) => GZ_BACKUP.ACCOUNT.test(k));
       const pick = await askRestore(file, plan, accounts);
