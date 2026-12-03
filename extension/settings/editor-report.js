@@ -87,7 +87,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     const s = isObj(report.sections) ? report.sections : {};
     const parts = [
       el('p', { className: 'rp-said', textContent: report.summary || '' }),
-      fold('Glaze', true, tree({ ...report.glaze, created: report.created, ...(report.contact && { contact: report.contact }) })),
+      fold('Glaze', true, tree({ schema: report.schema, ...report.glaze, created: report.created, ...(report.contact && { contact: report.contact }) })),
     ];
     for (const name of [...SECTIONS, ...Object.keys(s).filter((k) => !SECTIONS.includes(k))]) {
       if (!Object.hasOwn(s, name)) continue;

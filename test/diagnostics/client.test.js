@@ -136,3 +136,10 @@ test('Save file writes the exact bounded JSON bytes used by Send', async () => {
   get('report-save').fire('click');
   assert.equal(await saved.text(), JSON.stringify(report));
 });
+
+
+test('review displays the schema number that the saved and sent payloads contain', async () => {
+  const { editor } = require('../helpers/report-editor.cjs');
+  const get = await editor();
+  assert.match(JSON.stringify(get('report-body').children), /"textContent":"schema"/);
+});
