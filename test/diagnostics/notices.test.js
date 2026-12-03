@@ -31,3 +31,10 @@ test('nothing is logged for an empty message, and nothing breaks without capture
   assert.deepEqual(logged(() => { I.notice(''); I.notice(null); }), []);
   assert.doesNotThrow(() => I.notice(I.t('Saved')));
 });
+
+test('pages reach it as globalThis.GZ_I18N, as page code that may run without it does', () => {
+  const vm = require('node:vm');
+  const ctx = vm.createContext({ Intl });
+  vm.runInContext(require('node:fs').readFileSync(require.resolve('../../extension/core/i18n.js'), 'utf8'), ctx);
+  assert.equal(typeof vm.runInContext('globalThis.GZ_I18N?.notice', ctx), 'function');
+});
