@@ -138,7 +138,7 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
     // a build that staged left is let go.
     const staging = env.staged === true;
     // What a report shows of this worker's runs (diagnostics/capture.js GZ_DIAG.state 'drive').
-    const seen = { runs: 0, running: 0, last: null, skipped: {} };
+    const seen = { runs: 0, running: 0, waitingPushes: 0, last: null, skipped: {} };
     const chains = new Map();
     const queued = (name, fn) => {
       const p = (chains.get(name) || Promise.resolve()).then(fn, fn), tail = p.catch(() => {});
@@ -1289,7 +1289,18 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
       catch (e) { seen.last = { at, ms: now() - at, kind, ok: false, why: reportReason(whyOf(e)) }; throw e; }
       finally { seen.running--; }
     };
-    const run = (o = {}) => held('run', () => tracked(o));
+    const run = async (o = {}) => {
+      let waiting = !!o.push;
+      if (waiting) seen.waitingPushes++;
+      try {
+        return await held('run', () => {
+          if (waiting) { seen.waitingPushes--; waiting = false; }
+          return tracked(o);
+        });
+      } finally {
+        if (waiting) seen.waitingPushes--; // The lock request failed before its callback ran.
+      }
+    };
 
     // Settings' switch. On: bound to the account connected now, and a full run. → that run's answer, or { ok: true } off.
     let switching = 0;
@@ -1334,7 +1345,7 @@ var GZ_DRIVE_SYNC = globalThis.GZ_DRIVE_SYNC || (() => {
     };
     // busy: a run under way (one a stopped worker left counts for two minutes at most).
     const status = async () => { const s = await state(); return { on: !!s.on, last: s.last || null, problem: s.problem || null, busy: !!s.busy && now() - s.busy < 120e3 }; };
-    globalThis.GZ_DIAG?.state('drive', () => ({ runs: seen.runs, running: seen.running > 0, pushQueued: !!cancel, staging, last: seen.last, skipped: { ...seen.skipped } }));
+    globalThis.GZ_DIAG?.state('drive', () => ({ runs: seen.runs, running: seen.running > 0, pushQueued: !!cancel || seen.waitingPushes > 0, staging, last: seen.last, skipped: { ...seen.skipped } }));
     return { set, run, touched, nudge, poke, status };
   };
 
