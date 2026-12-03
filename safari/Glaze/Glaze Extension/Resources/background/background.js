@@ -1863,7 +1863,7 @@ const PEARSON = [
   { id: 'gz-pearson-launch', matches: ['https://socket.pearsoned.com/uiservice/opener*'], css: ['pearson/embed.css'], js: ['pearson/embed.js', 'pearson/launch.js'],
     runAt: 'document_start', allFrames: true, persistAcrossSessions: true },
 ];
-const GRADESCOPE = { id: 'gz-gradescope', matches: ['https://www.gradescope.com/*'], js: ['core/color.js', 'core/i18n.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'planner/gradescope.js', 'planner/page/gradescope.js'], runAt: 'document_idle', persistAcrossSessions: true };
+const GRADESCOPE = { id: 'gz-gradescope', matches: ['https://www.gradescope.com/*'], js: ['diagnostics/capture.js', 'core/color.js', 'core/i18n.js', 'looks/fonts.js', 'looks/surfaces.js', 'content/defaults.js', 'planner/gradescope.js', 'planner/page/gradescope.js'], runAt: 'document_idle', persistAcrossSessions: true };
 (globalThis.GZ_LAZY?.storageFence || chrome.storage.onChanged).addListener((changes, area) => {
   if (area === 'local' && (changes.canvas || changes.moodle || changes.ultra)) dropSiteLists();
 });
