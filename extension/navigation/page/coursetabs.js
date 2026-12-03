@@ -2115,13 +2115,17 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   // whenever the page around asks (workIn), so a filter picked, a box ticked or a search typed never counts.
   const TEXT = new Set(['text', 'email', 'url', 'tel', 'password', 'number']);
   const typed = new Map(); // field → its text before the student's first key
+  const before = new WeakMap(); // a proposed native edit only counts once its trusted input arrives
   const submissions = new WeakMap();
   // A later listener can cancel the submit. Use the submitted value only after dispatch ends.
   const finishSubmit = (f) => {
     const s = submissions.get(f);
     if (!s || s.event.eventPhase) return;
     submissions.delete(f);
-    if (!s.event.defaultPrevented) typed.set(f, s.value);
+    if (!s.event.defaultPrevented) {
+      if (writers.has(f)) typed.set(f, s.value);
+      else typed.delete(f);
+    }
   };
   const into = new Set(); // another site's embeds the student went into
   const writers = new WeakSet(); // the site's editors under a Writer box
@@ -2189,9 +2193,19 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     };
     d.addEventListener('load', (e) => watchFrame(e.target), true);
     for (const el of d.querySelectorAll?.('iframe') || []) watchFrame(el);
-    d.addEventListener('beforeinput', (e) => { const f = e.isTrusted && fieldOf(e); if (f && !typed.has(f)) typed.set(f, textOf(f)); }, true);
-    // No beforeinput first (an older engine): what the page wrote in it.
-    d.addEventListener('input', (e) => { const f = e.isTrusted && fieldOf(e); if (f && !typed.has(f)) typed.set(f, f.isContentEditable ? '' : f.defaultValue ?? ''); }, true);
+    d.addEventListener('beforeinput', (e) => {
+      const f = e.isTrusted && fieldOf(e);
+      if (f) { finishSubmit(f); before.set(f, textOf(f)); }
+    }, true);
+    d.addEventListener('input', (e) => {
+      const f = e.isTrusted && fieldOf(e);
+      if (!f) return;
+      finishSubmit(f);
+      const was = typed.get(f) ?? before.get(f) ?? (f.isContentEditable ? '' : f.defaultValue ?? '');
+      before.delete(f);
+      if (textOf(f) === was && !writers.has(f)) typed.delete(f);
+      else typed.set(f, was);
+    }, true);
     d.addEventListener('submit', (e) => {
       if (!e.isTrusted || (e.submitter?.getAttribute('formmethod') || e.target.method)?.toLowerCase() === 'dialog') return;
       for (const f of typed.keys()) {
@@ -2209,7 +2223,11 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     for (const f of typed.keys()) {
       if (!alive(f)) { typed.delete(f); continue; }
       finishSubmit(f);
-      if (textOf(f) === typed.get(f)) continue;
+      if (!typed.has(f)) continue;
+      if (textOf(f) === typed.get(f)) {
+        if (!writers.has(f)) typed.delete(f);
+        continue;
+      }
       const k = writers.has(f) ? 'writer' : f.isContentEditable ? 'contenteditable' : f.localName === 'textarea' ? 'textarea' : `input:${f.type}`;
       n.set(k, (n.get(k) || 0) + 1);
     }

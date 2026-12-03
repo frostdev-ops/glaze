@@ -346,3 +346,21 @@ test('a canceled submit and controls omitted from a native submission keep their
   p.fire({ ...event, defaultPrevented: false });
   assert.deepEqual(ask(), [{ kind: 'textarea', n: 2 }]);
 });
+
+test('prevented keystrokes, undone edits and a submitted form repopulated by the LMS stay clean', () => {
+  const { p, ask, field, key } = inFrame();
+  const form = {}, f = field('input', { form, name: 'title' });
+  p.fire({ type: 'beforeinput', target: f, isTrusted: true }); // canceled, no input follows
+  f.value = 'An LMS update';
+  assert.deepEqual(ask(), []);
+  key(f, 'Edited');
+  key(f, 'An LMS update');
+  f.value = 'Another LMS update';
+  assert.deepEqual(ask(), []);
+  key(f, 'Sent');
+  p.fire({ type: 'submit', target: form, isTrusted: true });
+  f.value = ''; // a successful send clears and reuses the same control
+  assert.deepEqual(ask(), []);
+  key(f, 'Next edit');
+  assert.equal(ask().length, 1);
+});
