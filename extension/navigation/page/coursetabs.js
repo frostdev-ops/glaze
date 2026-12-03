@@ -611,13 +611,21 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   // Read the current document's function in Glaze's isolated world. Page DOM events are public
   // and cannot establish who answered. A navigation also replaces the document and its function.
   const workIn = (f) => {
-    try { return f.el.contentDocument?.__gzCourseTabWork?.() ?? null; } catch { return null; }
+    try {
+      const d = f.el.contentDocument;
+      if (d?.__gzCourseTabWork) return d.__gzCourseTabWork();
+      if (d?.location.href === 'about:blank' && !d.body?.childElementCount) return [];
+    } catch { /* inaccessible, or its reader is gone */ }
+    return [{ kind: 'unknown' }];
   };
-  const live = (f) => Object.defineProperty(f, 'dirty', { get: () => !!workIn(f)?.length, enumerable: true, configurable: true });
+  const live = (f) => Object.defineProperty(f, 'dirty', { get: () => !!workIn(f).length, enumerable: true, configurable: true });
   // Every frame record with its course and role.
   const allFrames = () => [...[...frames].map(([k, f]) => [k, f, f.item ? 'item' : 'live']), ...[...spare].flatMap(([k, a]) => a.map((f) => [k, f, 'spare'])), ...[...next].map(([k, f]) => [k, f, 'next'])];
   const refused = (rule, counts) => {
-    const held = allFrames().filter(([, f]) => f.dirty).map(([k, f, role]) => `${k} ${role} ${kinds(workIn(f))}`);
+    const held = allFrames().flatMap(([k, f, role]) => {
+      const work = workIn(f);
+      return work.length ? [`${k} ${role} ${kinds(work)}`] : [];
+    });
     diag('warn', `notice: Close a course tab before opening another to keep your unsaved work. (${rule}: ${counts}; unsaved: ${held.join(', ') || 'none'})`);
   };
   // The command palette asked for on this page (content.js's Ctrl+K, open: Glaze's bar's Search) while a tab's frame is
@@ -2786,8 +2794,11 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     const now = Date.now();
     const area = (f) => { const p = pathOf(f).split(/[?#]/)[0].split('/'), i = p.indexOf('courses'); const w = i >= 0 ? p[i + 2] || '' : p[1] || ''; return /^[a-z_-]{1,24}$/.test(w) ? w : w ? 'other' : ''; };
     return { site: ctx.site, on, caps: { LIVE, KEEP, KEPT }, course: ctx.courseId() || '', showing, waiting, standby: !!standby,
-      frames: allFrames().map(([cid, f, role]) => ({ cid, role, ready: !!f.ready, shown: showing === cid && frames.get(cid) === f, age: now - f.at,
-        area: area(f), dirty: !!f.dirty, ...(workIn(f)?.length && { held: workIn(f) }), ...(f.edits && { edits: f.edits }) })) };
+      frames: allFrames().map(([cid, f, role]) => {
+        const held = workIn(f);
+        return { cid, role, ready: !!f.ready, shown: showing === cid && frames.get(cid) === f, age: now - f.at,
+          area: area(f), dirty: !!held.length, ...(held.length && { held }), ...(f.edits && { edits: f.edits }) };
+      }) };
   });
   // Only the frames this page still holds for this course. Where the runtime can't name a frame,
   // content.js's document id is readable on the same-origin window in Glaze's isolated world.

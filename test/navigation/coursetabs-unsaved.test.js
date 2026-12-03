@@ -237,3 +237,21 @@ test('page messages cannot add field names to the report or local edit log', asy
     data: { gzCtab: 'edited', why: { ev: 'input', kind: 'personal-label' } } });
   assert.doesNotMatch(JSON.stringify([a.state(), a.logs]), /personal-label/);
 });
+
+test('a course document with no working responder stays open until its state is known', async () => {
+  const a = around(() => []);
+  await fill(a);
+  const frames = a.p.doc.querySelectorAll('iframe');
+  for (const el of frames) {
+    el.contentDocument = { location: new URL(el.src), body: { childElementCount: 1 } };
+  }
+  a.g.api.bar.visit(course(6));
+  await settle();
+  assert.deepEqual(a.frames().sort(), [2, 3, 4, 5].map(course));
+  assert.ok(a.state().frames.every((f) => f.dirty && f.held[0].kind === 'unknown'));
+  assert.match(a.logs.at(-1)[1], /_2_1 live unknown/);
+  frames[0].contentDocument.__gzCourseTabWork = () => [];
+  a.g.api.bar.visit(course(6));
+  await settle();
+  assert.ok(a.frames().includes(course(6)));
+});
