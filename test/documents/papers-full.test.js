@@ -78,7 +78,7 @@ test('any other failed import keeps its card line', async () => {
 test('the import count refusal keeps its English notice after the queued files render in Spanish', async () => {
   const logs = [], shown = [];
   const ctx = vm.createContext({
-    Intl, GZ_LANGS: globalThis.GZ_LANGS, GZ_DIAG: { log: (level, message) => logs.push(message) },
+    Intl, chrome: { i18n: { getMessage: require('../helpers/notice-locale.cjs') } }, GZ_LANGS: globalThis.GZ_LANGS, GZ_DIAG: { log: (level, message) => logs.push(message) },
     DH: { route: () => ({ take: [{ file: {}, kind: 'paper' }], refused: [{ why: 'count' }] }) },
     DK: {}, job: () => ({}), incoming: [], dismiss() {}, render() {}, say: (line) => shown.push(line),
   });
@@ -97,7 +97,7 @@ test('the import count refusal keeps its English notice after the queued files r
 test('a sheet that fails to open logs the English read failure after the Documents list refreshes', async () => {
   const logs = [], shown = [];
   const ctx = vm.createContext({
-    Intl, GZ_LANGS: globalThis.GZ_LANGS, GZ_DIAG: { log: (level, message) => logs.push(message) },
+    Intl, chrome: { i18n: { getMessage: require('../helpers/notice-locale.cjs') } }, GZ_LANGS: globalThis.GZ_LANGS, GZ_DIAG: { log: (level, message) => logs.push(message) },
     history: { replaceState() {} }, look: {},
   });
   vm.runInContext(fs.readFileSync(require.resolve('../../extension/core/i18n.js'), 'utf8'), ctx);

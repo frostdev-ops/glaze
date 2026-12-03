@@ -27,7 +27,7 @@ const el = () => ({ textContent: '', title: '', hidden: false, dataset: {}, clas
 const run = (file, head, act, globals = {}) => {
   const got = [];
   const ctx = vm.createContext({ Intl, setTimeout: () => 0, clearTimeout() {}, requestAnimationFrame: (f) => f(), document: { createElement: el, querySelector: () => null, body: el() },
-    GZ_DIAG: { log: (l, m) => got.push(`${l} ${m}`) }, ...globals });
+    chrome: { i18n: { getMessage: require('../helpers/notice-locale.cjs') } }, GZ_DIAG: { log: (l, m) => got.push(`${l} ${m}`) }, ...globals });
   vm.runInContext(i18n, ctx);
   vm.runInContext(`var t = (k, v) => GZ_I18N.t(k, v); ${globals.preamble || ''}\n${cut(file, head)}\n${act}`, ctx);
   return got;

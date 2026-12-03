@@ -200,6 +200,7 @@ const page = ({ on = true, stored = on, live = true, enabled = true, ultra = fal
 
 const recordNotices = (page) => {
   const globals = page.run('globalThis'), messages = [];
+  globals.chrome.i18n = { ...globals.chrome.i18n, getMessage: require('../helpers/notice-locale.cjs') };
   page.run(read('core/i18n.js'));
   globals.GZ_DIAG = { log: (_level, message) => messages.push(message) };
   globals.GZ_CTX.t = (key, vars) => globals.GZ_I18N.t(key, vars, 'en');

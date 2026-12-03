@@ -38,3 +38,32 @@ test('pages reach it as globalThis.GZ_I18N, as page code that may run without it
   vm.runInContext(require('node:fs').readFileSync(require.resolve('../../extension/core/i18n.js'), 'utf8'), ctx);
   assert.equal(typeof vm.runInContext('globalThis.GZ_I18N?.notice', ctx), 'function');
 });
+
+test('English pages log only packaged templates even when page translation sees private text', () => {
+  const vm = require('node:vm');
+  const fs = require('node:fs');
+  const got = [];
+  const ctx = vm.createContext({ Intl, GZ_DIAG: { log: (_, m) => got.push(m) },
+    chrome: { i18n: { getMessage: require('../helpers/notice-locale.cjs') } } });
+  vm.runInContext(fs.readFileSync(require.resolve('../../extension/core/i18n.js'), 'utf8'), ctx);
+  const words = ctx.GZ_I18N;
+  const key = "{file} isn't a JSON file.";
+  const rendered = words.t(key, { file: 'Jane Doe - Essay' });
+  // The page translator uses every visible text node as a key, including an already rendered notice.
+  const privateText = 'Jane Doe https://school.test/courses/Essay';
+  const nodes = [rendered, privateText].map(data => ({ data, parentElement: { closest: () => null } }));
+  ctx.NodeFilter = { SHOW_TEXT: 4 };
+  ctx.document = { body: { querySelectorAll: () => [] }, title: '', documentElement: { dataset: {} },
+    createTreeWalker: () => ({ nextNode: () => nodes.shift() }) };
+  words.page('en');
+  words.notice(rendered);
+  words.notice(privateText);
+  assert.deepEqual(got, ['notice: ' + key, `notice: [text, ${privateText.length} chars]`]);
+});
+
+test('an unknown translated key stays private in every language', () => {
+  const key = 'Private-Essay-Jane-Doe';
+  for (const tag of ['en', 'de']) {
+    assert.deepEqual(logged(() => I.notice(I.t(key, {}, tag))), [['warn', `notice: [text, ${key.length} chars]`]]);
+  }
+});

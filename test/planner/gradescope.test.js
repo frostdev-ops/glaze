@@ -521,7 +521,7 @@ const barPage = (() => {
       fetch: async (u) => ({ ok: true, url: `https://www.gradescope.com${u}`, text: async () => u === '/account/edit' ? 'account' : 'course' }),
       document: { querySelector: (q) => (q === 'main' ? main : null), querySelectorAll: (q) => (q.includes('courseBox') ? [box] : []), body: new E('body'), createElement: (t) => new E(t) },
       chrome: {
-        i18n: { getUILanguage: () => lang },
+        i18n: { getUILanguage: () => lang, getMessage: require('../helpers/notice-locale.cjs') },
         runtime: {
           id: 'glaze', getURL: (p) => `chrome-extension://x/${p}`,
           sendMessage: (m, cb) => {

@@ -95,31 +95,36 @@ var GZ_I18N = (() => {
       const v = typeof vars[k] === 'number' ? num(vars[k], tag) : String(vars[k]);
       return low ? v.toLocaleLowerCase(loc) : v;
     });
-    if (said.size > 63) said.delete(said.keys().next().value);
-    said.set(out, key);
+    if (out !== key) {
+      said.delete(out);
+      if (said.size === 64) said.delete(said.keys().next().value);
+      said.set(out, key);
+    }
     return out;
   };
+  // English pages load no translation catalogue. The browser supplies the same keys from its packaged default locale.
+  const nativeWords = memo((id) => {
+    const words = typeof module !== 'undefined' ? require('../_locales/en/messages.json')[id]?.message.replaceAll('$$', () => '$')
+      : globalThis.chrome?.i18n?.getMessage?.(id);
+    return new Set(words?.split('\n'));
+  });
+  const knownKey = (key) => {
+    const catalogue = CODES.map(code => globalThis.GZ_LANGS?.[code]).find(Boolean);
+    return catalogue ? Object.hasOwn(catalogue, key) : nativeWords('notice_templates_' + key.charCodeAt(0) % 64).has(key);
+  };
   // A caller can pass a storage exception or a remote error as its reason. Keep only Glaze's codes.
-  let reasons;
   const noticeReason = (why) => {
     if (typeof why !== 'string' || !why || why.length > 40) return '';
-    reasons ??= new Set(`ai array-part attach big bounds build busy cancel cancelled cap cap-cells cap-sheets
-      changed chart check claimed classes conflict connection-lost contact converting count decode delete download
-      downloading drive drop error exists export extension failed file format formula full fullscreen gone held import
-      incomplete invalid invalid-response json large last-sheet limit link list load locked long made many media missing
-      name navigated network next none not-found often open page partial pass pdf pdf:empty pdf:too-big permission
-      preview provider-unavailable quota range read read-only redirect reference refresh refusal refused removed
-      request-rejected restore review rule save scale setup signature size steps submit summary sync terms text
-      timeout timer type unavailable unconfirmed upload wear write Error TypeError RangeError QuotaExceededError
-      PdfTooManyPagesError PdfTooLargeError PdfClosedError PdfInvalidError PdfLockedError PdfPasswordError
-      PdfProtectedError PdfSignedError PdfWriteError PdfXfaError`.split(/\s+/));
-    const known = reasons.has(why) || /^(?:own tab|no request|none saved|course changed|too many documents|viewer:(?:init|kind|error|draw|read))$/.test(why)
+    const known = nativeWords('notice_reasons').has(why) || /^viewer:(?:init|kind|error|draw|read)$/.test(why)
       || /^(?:(?:HTTP |pdf:|(?:request-rejected|provider-unavailable|invalid-response) )[1-5]\d{2}|[1-9]\d{0,2} courses)$/.test(why);
     return known ? ` (${why})` : '';
   };
   // A message shown about something Glaze couldn't do, for a diagnostic report (diagnostics/capture.js).
   const notice = (text, why) => {
-    if (text) globalThis.GZ_DIAG?.log('warn', `notice: ${said.get(text) ?? `[text, ${String(text).length} chars]`}${noticeReason(why)}`);
+    if (typeof text !== 'string' || !text || !globalThis.GZ_DIAG) return;
+    const key = said.get(text) ?? text;
+    const template = knownKey(key) ? key : `[text, ${text.length} chars]`;
+    globalThis.GZ_DIAG.log('warn', `notice: ${template}${noticeReason(why)}`);
   };
 
   // The browser's own language, for the editor and the popup.

@@ -52,6 +52,7 @@ const page = ({ size = 3 } = {}) => {
   vm.createContext(g);
   ctx.need = (file, ready) => { if (!ready()) vm.runInContext(read(file), g); return Promise.resolve(); };
   const notices = [];
+  g.chrome.i18n = { getMessage: require('../helpers/notice-locale.cjs') };
   g.GZ_DIAG = { log: (level, message) => notices.push([level, message]) };
   vm.runInContext(read('core/i18n.js'), g);
   ctx.t = (key, vars) => g.GZ_I18N.t(key, vars, 'en');
