@@ -210,6 +210,17 @@ test('a student title matching a schema field cannot remove sections from review
 });
 
 
+test('site and registration metadata do not carry student URL paths or dynamic alarm labels', async () => {
+  const path = '/PrivateNotebook';
+  const { chrome } = fakeChrome({ local: { canvas: [SCHOOL + path, 'not a site'] },
+    scripts: [{ id: SCHOOL + path, matches: [SCHOOL + path + '/*'] }],
+    alarms: [{ name: 'gz-rime:wake:PrivateNotebook', scheduledTime: 1 }] });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+  assert.doesNotMatch(JSON.stringify(report.sections), /PrivateNotebook|not a site/);
+  assert.ok(report.sections.sites.canvas.includes(SCHOOL));
+});
+
+
 test('storage groups retain s in their names and split keys on whitespace', () => {
   assert.equal(REPORT.prefixOf('canvas'), 'canvas');
   assert.equal(REPORT.prefixOf('courses example'), 'courses');

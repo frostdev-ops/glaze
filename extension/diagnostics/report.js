@@ -311,22 +311,38 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   };
 
   // ---- sites, permissions, background.
+  const webOrigin = (input) => {
+    try { const url = new URL(input); return /^https?:$/.test(url.protocol) ? url.origin : ''; } catch { return ''; }
+  };
+  const matchPattern = (s) => {
+    if (s === '<all_urls>' || s === '*://*/*') return s;
+    const origin = webOrigin(s);
+    if (!origin) return '';
+    const path = new URL(s).pathname;
+    return origin + (['/ultra', '/ultra/*'].includes(path) ? path : '/*');
+  };
+  const scriptId = (s) => {
+    if (['gz-gcal', 'gz-notes-home', 'gz-pearson', 'gz-pearson-launch', 'gz-gradescope', 'gz-detect'].includes(s)) return s;
+    const lms = /^(canvas:|moodle:|ultra:)/.exec(str(s))?.[0] || '';
+    const origin = webOrigin(str(s).slice(lms.length));
+    return origin ? lms + origin : 'other';
+  };
   const sites = async (c) => {
     const got = await safe(() => c.storage.local.get(['canvas', 'moodle', 'ultra']), {}) || {};
-    const list = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => x.replace(/\/\*$/, '')) : []);
+    const list = (v) => (Array.isArray(v) ? v.map(webOrigin).filter(Boolean) : []);
     return { canvas: list(got.canvas), moodle: list(got.moodle), ultra: list(got.ultra) };
   };
   const permissions = async (c) => {
     const p = await safe(() => c.permissions.getAll(), {}) || {};
-    return { permissions: p.permissions || [], origins: p.origins || [], ...(p.data_collection && { data_collection: p.data_collection }) };
+    return { permissions: p.permissions || [], origins: (p.origins || []).map(matchPattern).filter(Boolean), ...(p.data_collection && { data_collection: p.data_collection }) };
   };
   const background = async (c, env) => {
     const scripts = await safe(() => c.scripting.getRegisteredContentScripts(), []) || [];
     const alarms = await safe(() => c.alarms.getAll(), []) || [];
     return {
       kind: env.kind || 'worker', uptime: Number.isFinite(env.started) ? Math.max(0, (env.now?.() ?? Date.now()) - env.started) : undefined,
-      contentScripts: scripts.map((s) => ({ id: s.id, matches: s.matches || [] })),
-      alarms: alarms.map((a) => ({ name: a.name, at: a.scheduledTime, ...(a.periodInMinutes && { every: a.periodInMinutes }) })),
+      contentScripts: scripts.map((s) => ({ id: scriptId(s.id), matches: (s.matches || []).map(matchPattern).filter(Boolean) })),
+      alarms: alarms.map((a) => ({ name: str(a.name).startsWith('gz-rime:wake:') ? 'gz-rime:wake' : choice('gz-models:check gz-models:daily gz-models:start gz-rime:tick')(a.name), at: a.scheduledTime, ...(a.periodInMinutes && { every: a.periodInMinutes }) })),
     };
   };
 
