@@ -4,12 +4,12 @@
 // holds (course names, papers, notes, tasks, memories) → [text], outside the summary they wrote. Settings values pass only
 // when safe (value). route() is a page's path with its ids as :id. Classic script for the worker; module.exports for node.
 var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
-  const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
-  const URL_RE = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi;
+  const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*/g;
+  const URL_RE = /(?:\b[a-z][a-z0-9+.-]*:\/\/|\/)[^\s"'<>]+/gi;
   // 24+ of a token's characters, with a digit and a letter among them: a key or a token, not a long name or host.
-  const TOKEN = /(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{24,}/g;
+  const TOKEN = /[A-Za-z0-9_-]{24,}/g;
   // A field whose name says it holds a secret; the storage section's own names (bytes, count) never match.
-  const SECRET_KEY = /(^|[^a-z])(api[-_]?key|key|keys|secret|token|tokens|password|passphrase|refresh|bearer|authorization|cookie|pairing|pair|credential|private)s?$|apikey|accesstoken|refreshtoken|idtoken|deletetoken|editkey|sharekey/i;
+  const SECRET_KEY = /(^|[^a-z])(api[-_]?key|key|keys|secret|token|tokens|password|passphrase|refresh|bearer|authorization|cookie|pairing|pair|credential|private)s?$|apikey|accesstoken|refreshtoken|idtoken|deletetoken|editkey|sharekey|(?:secret|password|token|privatekey|credential)s?$/i;
   const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
   const escape = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -21,7 +21,7 @@ var GZ_DIAG_REDACT = globalThis.GZ_DIAG_REDACT || (() => {
     if (o.secrets) out = out.replace(o.secrets, '[secret]');
     if (o.texts) out = out.replace(o.texts, '[text]');
     if (!o.email) out = out.replace(EMAIL, '[email]');
-    return out.replace(TOKEN, '[token]');
+    return out.replace(TOKEN, (word) => /\d/.test(word) && /[a-z]/i.test(word) ? '[token]' : word);
   };
   // Exact strings, longest first, as one pattern; shorter than `min` they say too little to look for.
   const pattern = (list, min) => {

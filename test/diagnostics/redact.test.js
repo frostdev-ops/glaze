@@ -215,3 +215,10 @@ test('known text resembling a URL scheme cannot disable query redaction, includi
   const r = R.report({ summary: 'https://school.example/p?q=private-answer#secret', sections: { text: 'https://school.example/p#private-answer' } }, { texts: ['https'], secrets: ['school'] });
   assert.ok(!JSON.stringify(r).includes('private-answer'));
 });
+
+
+test('credential field variants, relative query strings and local mail addresses are redacted', () => {
+  const sync = { clientSecret: 'smallpin', private_key: { material: 'shortseed' }, oauthToken: 'passphrase' };
+  const r = R.report({ summary: 'smallpin shortseed passphrase pat@campus /course/view.php?q=my-answer#page', sections: sync }, { secrets: R.secretsIn(sync) });
+  assert.doesNotMatch(JSON.stringify(r), /smallpin|shortseed|passphrase|pat@campus|my-answer/);
+});
