@@ -59,3 +59,18 @@ test('the GitHub issue names the report just sent, once', () => {
   assert.equal(new URL(E.issue(once, 'gr_zzzzzzzzzzzz')).searchParams.get('body'), 'Hello\n- Glaze: 4.0.13\n- Report: gr_zzzzzzzzzzzz');
   assert.equal(new URL(once).searchParams.get('labels'), 'bug');
 });
+
+test('Send reserves the reviewed report before waiting for Firefox consent, and fails closed without consent', async () => {
+  const { editor } = require('../helpers/report-editor.cjs');
+  let release;
+  const consent = new Promise((resolve) => { release = resolve; });
+  const fetch = stub(201, { ok: true, ref: REF, token: TOKEN });
+  const get = await editor({ request: () => consent, fetch });
+  const first = get('report-send').fire('click'), second = get('report-send').fire('click');
+  release(true);
+  await Promise.all([first, second]);
+  assert.equal(fetch.calls.length, 1);
+  const missing = await editor({ fetch, collect: true });
+  await missing('report-send').fire('click');
+  assert.equal(fetch.calls.length, 1);
+});

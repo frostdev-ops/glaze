@@ -166,17 +166,23 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     const keepDraft = () => Promise.resolve().then(() => chrome.storage.session.set({ [DRAFT]: { summary: summary.value, contact: contact.value, outline: tick.checked, at: Date.now() } })).catch(() => {});
     send.addEventListener('click', async () => {
       if (!report || send.disabled) return;
-      // Firefox: the student's yes to technical data first, while the click still counts.
-      if (firefox) {
-        if (typeof chrome.permissions?.request === 'function') {
+      const reviewed = report;
+      send.disabled = true;
+      busy = true;
+      try {
+        if (firefox) {
+          if (typeof chrome.permissions?.request !== 'function') {
+            if (ownTabAt) { await keepDraft(); dialog.close(); ownTabAt('#about/glaze'); }
+            else error.textContent = t('Firefox didn’t allow sending it.');
+            return;
+          }
           let yes = false;
           try { yes = await chrome.permissions.request(COLLECT); } catch { /* refused */ }
           if (!yes) { error.textContent = t('Firefox didn’t allow sending it.'); return; }
-        } else if (!ctx?.collect && ownTabAt) { await keepDraft(); dialog.close(); ownTabAt('#about/glaze'); return; }
-      }
-      send.disabled = true; error.textContent = t('Sending…');
-      try {
-        const r = await submit(report, { fetch: (u, i) => fetch(u, i) });
+        }
+        if (!dialog.open || report !== reviewed) return;
+        error.textContent = t('Sending…');
+        const r = await submit(reviewed, { fetch: (u, i) => fetch(u, i) });
         if (!r.ok) { error.textContent = r.network ? t('Couldn’t reach frostdev.io.') : r.error; return; }
         const { [SENT]: raw } = await chrome.storage.local.get(SENT);
         await chrome.storage.local.set({ [SENT]: record(raw, { ref: r.ref, token: r.token, sent: Date.now() }) });
@@ -187,8 +193,9 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
         link.href = issue(link.href, r.ref);
         say(t('Sent.'));
         draw();
-      } finally { send.disabled = false; }
+      } finally { busy = false; send.disabled = false; }
     });
+    dialog.addEventListener('close', () => { report = null; body.replaceChildren(); });
     $('report-cancel').addEventListener('click', () => { report = null; });
     $('report-copy').addEventListener('click', () => {
       Promise.resolve().then(() => navigator.clipboard.writeText($('report-ref').textContent)).then(() => say(t('Copied.')), () => {});
