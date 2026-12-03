@@ -238,22 +238,35 @@ test('page messages cannot add field names to the report or local edit log', asy
   assert.doesNotMatch(JSON.stringify([a.state(), a.logs]), /personal-label/);
 });
 
-test('a course document with no working responder stays open until its state is known', async () => {
+test('a course frame whose Glaze has not answered yet (still loading) is no unsaved work: a fifth course opens', async () => {
   const a = around(() => []);
   await fill(a);
-  const frames = a.p.doc.querySelectorAll('iframe');
-  for (const el of frames) {
-    el.contentDocument = { location: new URL(el.src), body: { childElementCount: 1 } };
+  for (const el of a.p.doc.querySelectorAll('iframe')) el.contentDocument = { location: new URL(el.src), body: { childElementCount: 1 } };
+  a.g.api.bar.visit(course(6));
+  await settle();
+  assert.equal(a.said(), false, 'no refusal for frames that could hold nothing yet');
+  assert.ok(a.frames().includes(course(6)));
+  assert.ok(a.state().frames.every((f) => !f.dirty && !f.held));
+});
+
+test('a frame answering through its document (an engine whose worlds share no expandos) is read too', async () => {
+  const a = around(() => []);
+  await fill(a);
+  let held = [{ kind: 'textarea', n: 1 }];
+  for (const el of a.p.doc.querySelectorAll('iframe')) {
+    const on = new Map();
+    el.contentDocument = { addEventListener: (k, f) => on.set(k, f), removeEventListener: (k) => on.delete(k),
+      dispatchEvent: (e) => { if (e.type === 'gz-ctab:ask') on.get('gz-ctab:held')?.({ detail: JSON.stringify(held) }); return true; } };
   }
   a.g.api.bar.visit(course(6));
   await settle();
+  assert.equal(a.said(), true, NOTICE);
   assert.deepEqual(a.frames().sort(), [2, 3, 4, 5].map(course));
-  assert.ok(a.state().frames.every((f) => f.dirty && f.held[0].kind === 'unknown'));
-  assert.match(a.logs.at(-1)[1], /_2_1 live unknown/);
-  frames[0].contentDocument.__gzCourseTabWork = () => [];
+  assert.deepEqual(a.state().frames.map((f) => f.held), [2, 3, 4, 5].map(() => held));
+  held = [];
   a.g.api.bar.visit(course(6));
   await settle();
-  assert.ok(a.frames().includes(course(6)));
+  assert.ok(a.frames().includes(course(6)), 'answered nothing held: room made');
 });
 
 test('report areas retain known LMS sections and omit custom route names', async () => {
