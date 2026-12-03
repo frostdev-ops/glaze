@@ -409,7 +409,7 @@ var GZ_ASK_CHAT = globalThis.GZ_ASK_CHAT || (() => {
       if (r?.ok === true && memoryRecordValid(r.record, s.id)) {
         const restore = focused(), keepFocus = restore === active || restore === document.body;
         memoryEditor(s, r.record, keepFocus);
-      } else memoryStatus(s, r?.error === 'not-found' ? memoryError(r.error) : t('Could not load memory. Try again.'));
+      } else { const m = r?.error === 'not-found' ? memoryError(r.error) : t('Could not load memory. Try again.'); memoryStatus(s, m); globalThis.GZ_I18N?.notice(m, r?.error); }
       restoreFocus();
     };
     const memorySave = async (s) => {
@@ -776,6 +776,7 @@ var GZ_ASK_CHAT = globalThis.GZ_ASK_CHAT || (() => {
       else {
         const text = said(end.error);
         say(text);
+        globalThis.GZ_I18N?.notice(text, end.error);
         const retry = make('button', { type: 'button', className: 'gz-ask-retry' }, icon('retry'), make('span', { textContent: t('Try again') }));
         const li = note(text, 'gz-ask-err');
         remember(unfinished, li);
@@ -907,7 +908,7 @@ var GZ_ASK_CHAT = globalThis.GZ_ASK_CHAT || (() => {
     ready.then((st) => {
       if (!alive_ || port.last() !== ready.id) return;
       if (st.type === 'status' && st.allowed === false) return onOff?.();
-      if (st.type === 'status' && st.ready === false) { say(said(st.why)); log()?.prepend(make('li', { className: 'gz-ask-note' }, icon('warn'), make('p', { textContent: said(st.why) }))); }
+      if (st.type === 'status' && st.ready === false) { say(said(st.why)); globalThis.GZ_I18N?.notice(said(st.why), st.why); log()?.prepend(make('li', { className: 'gz-ask-note' }, icon('warn'), make('p', { textContent: said(st.why) }))); }
     });
 
     // Gone: the run in flight cancelled, every frame, timer and observer released, the conversation and the port with it.

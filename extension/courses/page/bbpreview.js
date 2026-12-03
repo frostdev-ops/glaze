@@ -110,6 +110,7 @@ var GZ_BB_PREVIEW_UI = globalThis.GZ_BB_PREVIEW_UI || (() => {
       if (reason !== 'gone') {
         const said = v.bf.querySelector('[role="status"]') || document.createElement('p');
         said.setAttribute('role', 'status'); said.textContent = X.t(reason === 'pdf:empty' ? 'This PDF is empty.' : "Couldn't open this file in Glaze.");
+        globalThis.GZ_I18N?.notice(said.textContent, reason);
         v.bf.prepend(said);
       }
     }

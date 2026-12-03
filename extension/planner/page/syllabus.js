@@ -628,10 +628,10 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
     const save = async () => {
       say.textContent = '';
       for (const el of dlg.querySelectorAll('[aria-invalid]')) el.removeAttribute('aria-invalid');
-      const bad = (el, msg) => { el.setAttribute('aria-invalid', 'true'); el.focus(); say.textContent = msg; return null; };
+      const bad = (el, msg) => { el.setAttribute('aria-invalid', 'true'); el.focus(); globalThis.GZ_I18N?.notice(say.textContent = msg, 'invalid'); return null; };
       await need('planner/gradecalc.js', () => globalThis.GZ_GRADECALC).catch(() => {});
       const C = globalThis.GZ_GRADECALC;
-      if (!C) { say.textContent = t('Not saved. Try again in a moment.'); return; }
+      if (!C) { globalThis.GZ_I18N?.notice(say.textContent = t('Not saved. Try again in a moment.'), 'load'); return; }
       const sc = scale.value.trim() ? C.parseScheme(scale.value) : [];
       if (!sc) return bad(scale, t('Write a scale as letters and their lowest percent: A 93, A- 90, B+ 87.'));
       const ws = L.parseWeights(weights.value);
@@ -650,9 +650,9 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
         hours: times(hours).map(strip), meetings: times(meets).map(strip), dates: ds.map(({ row, task, ...d }) => d), scale: sc, weights: ws, at: Date.now() });
       if (!out) { say.textContent = t('There is nothing to save.'); return; }
       // Refused when the page has moved to another course since this review began (Ultra moves in one document).
-      if (w !== who || w.cid !== cidHere()) { say.textContent = t('Not saved: this page now shows another course.'); return; }
+      if (w !== who || w.cid !== cidHere()) { globalThis.GZ_I18N?.notice(say.textContent = t('Not saved: this page now shows another course.'), 'course changed'); return; }
       const res = await send({ type: 'glaze:syllabus', key: w.key, rec: out, at: out.at });
-      if (!res?.ok) { say.textContent = t('Not saved. Try again in a moment.'); return; }
+      if (!res?.ok) { globalThis.GZ_I18N?.notice(say.textContent = t('Not saved. Try again in a moment.'), res?.error); return; }
       if (w === who) rec = L.tidy(res.rec);
       const notes = [];
       const scaleSaid = useScale.checked && sc.length ? await gpaScale(C, sc, w) : '';
@@ -681,6 +681,7 @@ var GZ_SYL_UI = globalThis.GZ_SYL_UI || (() => {
       make('div', { className: 'gz-syl-actions' }, button(t('Save'), 'save', save, 'gz-syl-main'), back, button(t('Cancel'), 'cancel', () => dlg.close())),
       say);
     if (r.aiSaid) say.textContent = r.aiSaid;
+    if (r.aiSaid && r.aiSaid !== t('Stopped.')) globalThis.GZ_I18N?.notice(r.aiSaid, 'ai');
     first(name);
   };
 

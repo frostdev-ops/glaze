@@ -109,6 +109,7 @@ var GZ_CANVAS_OPEN = globalThis.GZ_CANVAS_OPEN || (() => {
     v.button.setAttribute(v.round ? 'aria-pressed' : 'aria-expanded', 'false');
     v.button.removeAttribute('aria-busy');
     mark(v, why ? `failed:${why}` : '');
+    if (why) globalThis.GZ_I18N?.notice(X.t(typeof SAID[why] === 'function' ? SAID[why](v) : SAID[why] || "Couldn't open this file in Glaze."), why);
     label(v, why ? X.t(typeof SAID[why] === 'function' ? SAID[why](v) : SAID[why] || "Couldn't open this file in Glaze.") : X.t('Open in Glaze'));
   };
   const swap = (v) => {

@@ -239,7 +239,8 @@ var GZ_CARD_UI = globalThis.GZ_CARD_UI || (() => {
   let ed = null; // { key, dlg, style, links, note, … }
   const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
   const field = (label, input, ...more) => make('label', { className: 'gz-ce-field' }, make('span', { textContent: label }), input, ...more);
-  const say = (text) => { if (ed) { ed.note.textContent = text; ed.note.hidden = !text; } };
+  // Every message but '' is a refusal or failure, logged with why for a diagnostic report.
+  const say = (text, why) => { globalThis.GZ_I18N?.notice(text, why); if (ed) { ed.note.textContent = text; ed.note.hidden = !text; } };
 
   let saveTimer = 0;
   const save = (soon = true) => {
@@ -264,7 +265,7 @@ var GZ_CARD_UI = globalThis.GZ_CARD_UI || (() => {
     if (!e) return Promise.resolve(true);
     return turn(e, async () => {
       const r = await send({ key: e.key, style: e.style, links: e.links.map(K.link).filter(Boolean) });
-      if (!r.ok && ed === e) say(t(SAID[r.error] || SAID.write));
+      if (!r.ok && ed === e) say(t(SAID[r.error] || SAID.write), r.error);
       return r.ok;
     });
   };
@@ -583,7 +584,7 @@ var GZ_CARD_UI = globalThis.GZ_CARD_UI || (() => {
     await turn(mine, async () => {
       if (!here()) return;
       const r = await keep(mine.key, base, url, mine.links.map(K.link).filter(Boolean));
-      if (!r.ok) { if (ed === mine) say(t(SAID[r.error] || SAID.write)); return; }
+      if (!r.ok) { if (ed === mine) say(t(SAID[r.error] || SAID.write), r.error); return; }
       // The draft takes the saved picture, unless a newer pick has started since.
       if (mine.pick !== rev) return;
       mine.leave = false;
@@ -666,7 +667,12 @@ var GZ_CARD_UI = globalThis.GZ_CARD_UI || (() => {
     }
     return finish(key, q, () => keep(key, was?.k === 'image' ? was : { k: 'image' }, url));
   };
-  const told = (r) => (r.ok ? '' : t(r.error === 'link' ? 'Use an https:// link to an image.' : r.error === 'file' ? "That file isn't a picture Glaze can read." : SAID[r.error] || SAID.write));
+  const told = (r) => {
+    if (r.ok) return '';
+    const m = t(r.error === 'link' ? 'Use an https:// link to an image.' : r.error === 'file' ? "That file isn't a picture Glaze can read." : SAID[r.error] || SAID.write);
+    globalThis.GZ_I18N?.notice(m, r.error);
+    return m;
+  };
 
   // A picture's average color, through its filter, for the contrast line; null when its site doesn't allow reading it.
   const average = (url, f) => K.average(url, f);

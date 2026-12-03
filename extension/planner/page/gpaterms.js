@@ -29,7 +29,7 @@ var GZ_GPA_TERMS = globalThis.GZ_GPA_TERMS || (() => {
   let body, api;
   const hooked = new WeakSet();
   const redraw = () => { if (body?.isConnected) draw(body, api); };
-  const saved = (ok) => { if (!ok) { V.note = t('Not saved. Try again in a moment.'); redraw(); } };
+  const saved = (ok) => { if (!ok) { globalThis.GZ_I18N?.notice(V.note = t('Not saved. Try again in a moment.')); redraw(); } };
   const stat = (term, w) => C().gpa(G().rowsOf(term, w));
 
   // ---- one term's courses ------------------------------------------------------------------------------------------
@@ -239,7 +239,7 @@ var GZ_GPA_TERMS = globalThis.GZ_GPA_TERMS || (() => {
       if (!ctl.signal.aborted) show(r.text, r.ocr); // a read called off shows nothing, whenever its answer comes
     } catch (e) {
       if (V.reading?.ctl === ctl) V.reading = null;
-      if (gen === V.gen) { V.note = e?.cancelled ? t('Stopped.') : e?.mine ? e.message : t("Glaze couldn't read that file."); V.focus = 'imp:file'; redraw(); }
+      if (gen === V.gen) { V.note = e?.cancelled ? t('Stopped.') : e?.mine ? e.message : t("Glaze couldn't read that file."); if (!e?.cancelled) globalThis.GZ_I18N?.notice(V.note, e?.code); V.focus = 'imp:file'; redraw(); }
     }
   };
   const importer = () => {
