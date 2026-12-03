@@ -84,8 +84,7 @@ Every section is optional; a section that could not be read is `{ "error": "unre
 - `POST https://frostdev.io/glaze/reports/api/delete` `{ ref, token }` → `200 { ok }`, or 404 when there is no such report.
   **Delete** in Settings removes it from frostdev.io and from `diag:sent`.
 - Firefox asks for the **technical and interaction data** consent (`data_collection: ['technicalAndInteraction']`, an
-  optional data collection permission) in Send's click. A Settings frame has no permissions API in Firefox, so there Send
-  opens Settings' own tab with the draft kept.
+  optional data collection permission) in Send's click. From an embedded Settings frame, Send opens a dedicated Settings tab with the redacted draft. The student reviews and sends there. Delete also opens the dedicated tab.
 - After Send, the reference shows with **Copy**, and **Open a GitHub issue** names it in the issue's body.
 
 frostdev.io keeps a report until 30 days after it is marked fixed or closed, and 180 days at most.

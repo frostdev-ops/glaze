@@ -74,3 +74,16 @@ test('Send reserves the reviewed report before waiting for Firefox consent, and 
   await missing('report-send').fire('click');
   assert.equal(fetch.calls.length, 1);
 });
+
+
+test('a frame hands a redacted draft to its own Settings tab without publishing or using a shared draft slot', async () => {
+  const { editor } = require('../helpers/report-editor.cjs');
+  const actions = [], fetch = stub(201, { ok: true, ref: REF, token: TOKEN }), writes = [];
+  const get = await editor({ firefox: false, fetch, ownTabAt: (...args) => { actions.push(args); return true; },
+    message: (m) => m.op === 'build' ? { ok: true, report: { schema: 1, summary: '[secret]', contact: '', sections: {} } } : undefined,
+    storage: { session: { get: async () => ({}), set: async (v) => writes.push(v) } } });
+  await get('report-send').fire('click');
+  assert.equal(fetch.calls.length, 0);
+  assert.equal(writes.length, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(actions)), [['#about/glaze', { kind: 'report', summary: '[secret]', contact: '' }]]);
+});

@@ -4,11 +4,10 @@
 // school tab the student came from), then build. The dialog shows all of it; only Send posts it, from this page, to
 // frostdev.io (API), and Save file keeps it as a file with no server. A sent report's reference and delete token stay in
 // storage.local diag:sent, newest first, for Delete. Firefox asks for technicalAndInteraction data collection in Send's
-// click; a Settings frame has no permissions API there, so it opens Settings' own tab with the draft in storage.session
-// (diagDraft). Every word reaches the page as textContent. Extension options page only (mount); the rest for node tests.
+// click. A framed editor hands its redacted draft to one worker-opened tab before sending. Every word reaches the page as textContent. Extension options page only (mount); the rest for node tests.
 var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
   const API = 'https://frostdev.io/glaze/reports/api/';
-  const SENT = 'diag:sent', DRAFT = 'diagDraft', KEEP = 20;
+  const SENT = 'diag:sent', KEEP = 20;
   const COLLECT = { data_collection: ['technicalAndInteraction'] };
   const REF = /^gr_[a-z2-7]{12}$/, TOKEN = /^[A-Za-z0-9_-]{43}$/;
   const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
@@ -163,17 +162,20 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     });
 
-    const keepDraft = () => Promise.resolve().then(() => chrome.storage.session.set({ [DRAFT]: { summary: summary.value, contact: contact.value, outline: tick.checked, at: Date.now() } })).catch(() => {});
     send.addEventListener('click', async () => {
       if (!report || send.disabled) return;
       const reviewed = report;
       send.disabled = true;
       busy = true;
       try {
+        if (ownTabAt) {
+          if (await ownTabAt('#about/glaze', { kind: 'report', summary: reviewed.summary, contact: reviewed.contact || '' })) dialog.close();
+          else error.textContent = t('Glaze couldn’t gather the report.');
+          return;
+        }
         if (firefox) {
           if (typeof chrome.permissions?.request !== 'function') {
-            if (ownTabAt) { await keepDraft(); dialog.close(); ownTabAt('#about/glaze'); }
-            else error.textContent = t('Firefox didn’t allow sending it.');
+            error.textContent = t('Firefox didn’t allow sending it.');
             return;
           }
           let yes = false;
@@ -213,6 +215,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
         const del = Object.assign(document.createElement('button'), { type: 'button', textContent: t('Delete') });
         del.setAttribute('aria-label', t('Delete {name}', { name: x.ref }));
         del.addEventListener('click', async () => {
+          if (ownTabAt) { await ownTabAt('#about/glaze'); return; }
           del.disabled = true;
           try {
             const r = await remove(x.ref, x.token, { fetch: (u, i) => fetch(u, i) });
@@ -231,14 +234,6 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     draw();
     chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[SENT]) draw(); });
 
-    // A draft a Settings frame left for this tab (Firefox, above).
-    Promise.resolve().then(() => chrome.storage.session?.get(DRAFT)).then((got) => {
-      const d = got?.[DRAFT];
-      if (!isObj(d)) return;
-      chrome.storage.session.remove(DRAFT).catch(() => {});
-      if (!(Date.now() - d.at < 10 * 60e3)) return;
-      summary.value = String(d.summary || '').slice(0, 4000); contact.value = String(d.contact || '').slice(0, 120); tick.checked = false;
-    }).catch(() => {});
   };
 
   return { API, SENT, KEEP, COLLECT, submit, remove, sentList, record, issue, render, mount };

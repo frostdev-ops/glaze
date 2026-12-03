@@ -1290,6 +1290,8 @@ const beside = (tab) => ({ openerTabId: tab.id, ...(Number.isInteger(tab.windowI
 const settingsActionKey = (id) => `settingsAction:${id}`;
 const cleanSettingsAction = (a) => {
   if (a === undefined) return undefined;
+  if (a?.kind === 'report' && typeof a.summary === 'string' && a.summary.length <= 4000 && typeof a.contact === 'string' && a.contact.length <= 120)
+    return { kind: 'report', summary: a.summary, contact: a.contact };
   if (a?.kind === 'code' && typeof a.code === 'string' && a.code.length <= 80000) return { kind: 'code', code: a.code };
   if (a?.kind === 'media' && ['video', 'image', 'lottie'].includes(a.mediaKind) && typeof a.src === 'string' && a.src.length <= 2048
     && GZ_SITE.address(a.src)?.origin.startsWith('https://')) return { kind: 'media', src: a.src, mediaKind: a.mediaKind };

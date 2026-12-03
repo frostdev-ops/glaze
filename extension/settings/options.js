@@ -68,10 +68,10 @@ if (embedded) {
   // The worker opens it. Firefox gives an extension page framed in a web page no tabs API, and Safari gives one that kills the
   // page's process when called (WebKit takes tabs calls only from the extension's own process).
   const ownTab = (hash = location.hash, action) => {
-    chrome.runtime.sendMessage({ type: 'glaze:settings-tab', hash, ...(action && { action }) })
-      .then((r) => { if (!r?.ok) throw Error('refused'); }).then(leave, () => {});
+    return chrome.runtime.sendMessage({ type: 'glaze:settings-tab', hash, ...(action && { action }) })
+      .then((r) => { if (!r?.ok) throw Error('refused'); }).then(() => { leave(); return true; }, () => false);
   };
-  ownTabAt = (hash) => ownTab(hash);
+  ownTabAt = ownTab;
   // Nor any permissions API: a control that needs a grant (core/site.js reach) opens Settings' own tab at its section.
   if (typeof chrome.permissions?.request !== 'function') {
     GZ_SITE.elsewhere = (from, action) => { const at = from?.closest?.('[data-editor-section]')?.dataset.editorSection; ownTab(at ? `#${at}` : location.hash, action); };
@@ -1564,7 +1564,12 @@ GZ_UI.load().then((s) => {
   takeOffer();
   if (!embedded) chrome.runtime.sendMessage({ type: 'glaze:settings-action' }).then(async (r) => {
     const a = r?.action;
-    if (a?.kind === 'media') {
+    if (a?.kind === 'report') {
+      $('#report-summary').value = a.summary;
+      $('#report-contact').value = a.contact;
+      editor.show('about/glaze', { scroll: true });
+      $('#report-review').focus();
+    } else if (a?.kind === 'media') {
       editor.show('look/background', { scroll: true });
       GZ_EDITOR_XBG.offer(a);
     } else if (a?.kind === 'notes') {
