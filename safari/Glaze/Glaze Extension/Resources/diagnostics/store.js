@@ -105,6 +105,14 @@ var GZ_DIAG_STORE = globalThis.GZ_DIAG_STORE || (() => {
     C.runtime.onStartup.addListener(() => prune(true));
     C.runtime.onInstalled.addListener(() => prune(true));
   };
-  return { commit, reset, watch };
+  const saveBackground = async (area, queue) => {
+    const batch = queue.splice(0);
+    try { await commit(area, batch); } catch (error) {
+      queue.unshift(...batch);
+      queue.splice(0, queue.length - MAX);
+      throw error;
+    }
+  };
+  return { commit, reset, watch, saveBackground };
 })();
 if (typeof module !== 'undefined') module.exports = GZ_DIAG_STORE;

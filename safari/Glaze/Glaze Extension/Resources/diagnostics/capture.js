@@ -1,13 +1,10 @@
-// Glaze's own errors and warnings in this context, kept for a diagnostic report: a page's diag:p:<id>, the background's diag:bg
-// (diagnostics/store.js). On a school page, only what Glaze's own files throw. Nothing is written until there is something to keep.
 var GZ_DIAG = globalThis.GZ_DIAG || (() => {
-  const C = globalThis.chrome, loc = globalThis.location, con = globalThis.console;
+  const C = globalThis.chrome, loc = globalThis.location;
   let own;
   try { own = C.runtime.getURL('').toLowerCase(); } catch { return undefined; }
   const ext = !!loc && loc.href.toLowerCase().startsWith(own);
-  const file = loc?.pathname.replace(/^.*\//, '').slice(0, -5);
-  const page = ext && /^\/(?:options|popup|settings\/welcome|writer|papers|reader|sharing\/quick|ai\/local\/host|preview)\.html$/.test(loc.pathname)
-    && ({ options: 'settings', host: 'offscreen' }[file] || file);
+  const file = ext && /\/(options|popup|welcome|writer|papers|reader|quick|host|preview)\.html$/.exec(loc.pathname)?.[1];
+  const page = ({ options: 'settings', host: 'offscreen' })[file] || file;
   const bg = !loc || (ext && !page);
   const ctx = () => (bg ? 'background' : page || `page:${globalThis.GZ_SITE_ULTRA || /^\/ultra(\/|$)/.test(loc.pathname) ? 'ultra'
     : document.querySelector('meta[name="keywords"][content^="moodle,"]') ? 'moodle' : globalThis.GZ_SITE_CANVAS ? 'canvas' : 'other'}`);
@@ -35,10 +32,7 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
       if (!bg) {
         key ||= `diag:p:${[...crypto.getRandomValues(new Uint8Array(12))].map((b) => 'abcdefghijklmnopqrstuvwxyz234567'[b & 31]).join('')}`;
         if (!(await C.runtime.sendMessage({ type: 'glaze:diag-page', key, started, ctx: ctx(), entries: list }))?.ok) throw Error();
-      } else if (globalThis.GZ_DIAG_STORE) {
-        const add = q.splice(0);
-        await GZ_DIAG_STORE.commit(C.storage.local, add).catch((e) => { q.unshift(...add); q.splice(0, q.length - 200); throw e; });
-      } else throw 0;
+      } else await GZ_DIAG_STORE.saveBackground(C.storage.local, q);
       writes++;
       return true;
     } catch { dirty = true; return false; }
@@ -73,20 +67,24 @@ var GZ_DIAG = globalThis.GZ_DIAG || (() => {
     try { return JSON.stringify(x) ?? String(x); } catch { return String(x); }
   };
   for (const l of ['error', 'warn']) {
-    const f = con?.[l];
-    if (f) con[l] = function (...a) { log(l, null, null, a); return f.apply(this, a); };
+    const f = console[l];
+    if (f) console[l] = function (...a) { log(l, null, null, a); return f.apply(this, a); };
   }
   const mine = (file, stack) => {
     const source = file || (typeof stack === 'string' && stack.match(/^(?:\s*at (?:[^\n]*? \()?|[^\s@]*@)([\w+.-]+:[^\s()]+):\d+\)?$/m)?.[1]);
     return ext || (typeof source === 'string' && source.toLowerCase().startsWith(own));
   };
-  const on = (t, f) => globalThis.addEventListener?.(t, f);
-  on('error', (e) => { if (e.isTrusted === false) return; const s = e.error?.stack; if (mine(e.filename, s)) log('error', e.message || text(e.error), s); });
-  on('unhandledrejection', (e) => { if (e.isTrusted === false) return; const r = e.reason, s = r?.stack; if (mine(null, s)) log('error', `Unhandled rejection: ${typeof r?.message === 'string' ? r.message : text(r)}`, s); });
+  const on = (t, f) => globalThis.addEventListener?.(t, e => { if (e.isTrusted !== false) f(e); });
+  on('error', (e) => { const s = e.error?.stack; if (mine(e.filename, s)) log('error', e.message || text(e.error), s); });
+  on('unhandledrejection', (e) => { const r = e.reason, s = r?.stack; if (mine(null, s)) log('error', `Unhandled rejection: ${typeof r?.message === 'string' ? r.message : text(r)}`, s); });
   if (!bg) {
     on('pagehide', write);
     globalThis.document?.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') write(); });
-    try { C.runtime.onMessage.addListener((m, _, reply) => { if (m?.type !== 'glaze:diag-flush') return undefined; write().then((ok) => reply({ ok })); return true; }); } catch { /* none here */ }
+    C.runtime.onMessage?.addListener((m, _, reply) => {
+      if (m?.type !== 'glaze:diag-flush') return;
+      write().then(ok => reply({ ok }));
+      return true;
+    });
   }
   return { log: (l, m) => log(l, m), entries: () => list.map((e) => ({ ...e })), flush: write };
 })();
