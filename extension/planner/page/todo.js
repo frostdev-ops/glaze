@@ -212,7 +212,17 @@ var GZ_TODO_UI = globalThis.GZ_TODO_UI || (() => {
   // Typing in the list: a pass that isn't the student's own doing waits, so nothing typed is lost.
   const typing = () => !!box?.contains(document.activeElement) && document.activeElement.matches('input:not([type="checkbox"]), textarea, select');
   let lastFail = null; // { at, why, list: whether the list was drawn }
-  const failed = (why, list) => { lastFail = { at: Date.now(), why: String(why?.message || why || 'failed').slice(0, 80), list }; };
+  const failed = (error, list) => {
+    let why = 'failed';
+    // Fetch and JSON errors can quote private URLs and response bodies.
+    const message = error?.message;
+    if (typeof message === 'string' && message.length <= 10) {
+      const status = /^(?:HTTP )?([1-5]\d\d)$/.exec(message);
+      if (status) why = `HTTP ${status[1]}`;
+      else if (message === 'no profile' || message === 'stale') why = message;
+    }
+    lastFail = { at: Date.now(), why, list };
+  };
   const fail = (e) => {
     failed(e, false);
     globalThis.GZ_DIAG?.log('warn', `Better To Do: gave the site's own list back (${lastFail.why})`);

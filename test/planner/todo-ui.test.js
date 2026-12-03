@@ -846,3 +846,28 @@ test('diagnostics: the list\'s kept answer by counts, and a refresh that failed 
   const j = JSON.stringify(after);
   for (const x of ['Essay', 'Biology', 'canvas.test', '"3"']) assert.ok(!j.includes(x), x);
 });
+
+test('a planner response containing private text keeps the cached list and reports a fixed failure reason', async () => {
+  const f = feature();
+  f.p.seed({ prefs: O, cache: { key: KEY('3'), at: Date.now(), items: [item()], grading: [], sums: {} } });
+  f.c.fetch = async () => ({ ok: true, text: async () => 'Private assignment title' });
+  await f.p.refresh(true);
+  const s = f.diag.states.todo();
+  assert.equal(s.lastFail.list, true);
+  assert.equal(s.lastFail.why, 'failed');
+  assert.equal(s.dead, false);
+  assert.equal(s.cache.items, 1);
+});
+
+test('a failed first load hands the list back without reporting the upstream message', async () => {
+  const privateText = 'Student Name https://school.test/assignments/private?token=secret';
+  const f = feature({ profile: async () => { throw new Error(privateText); } });
+  let handbacks = 0;
+  f.c.GZ_TODO_UI.mount(new E(), { failed: () => { handbacks++; } });
+  await settled();
+  const s = f.diag.states.todo();
+  assert.equal(handbacks, 1);
+  assert.equal(s.lastFail.list, false);
+  assert.equal(s.lastFail.why, 'failed');
+  assert.deepEqual(f.diag.logs, [['warn', "Better To Do: gave the site's own list back (failed)"]]);
+});
