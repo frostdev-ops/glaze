@@ -272,3 +272,11 @@ test('report areas retain known LMS sections and omit custom route names', async
   }
   assert.deepEqual(a.state().frames.map((f) => f.area), items);
 });
+
+test('palette queries and multiline search controls cannot hold a course open', () => {
+  const { ask, field, key } = inFrame();
+  key(field('input', { closest: (s) => s === '#gz-cmd' ? {} : null }), 'Go to a course');
+  key(field('textarea', { getAttribute: (a) => a === 'role' ? 'searchbox' : null }), 'library');
+  key(field('div', { isContentEditable: true, textContent: '', closest: (s) => s.includes('[role="search"]') ? {} : null }), 'papers');
+  assert.deepEqual(ask(), []);
+});

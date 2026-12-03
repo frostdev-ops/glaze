@@ -2122,12 +2122,13 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   const textOf = (el) => (el.isContentEditable ? el.textContent : el.value) ?? '';
   const fieldOf = (e) => {
     const el = e.composedPath?.()[0] || e.target;
-    if (el?.localName === 'textarea') return el;
-    if (el?.localName === 'input') return TEXT.has(el.type) && !searchBox(el) ? el : null;
+    if (!el || el.closest?.('#gz-cmd')) return null;
+    if (el.localName === 'textarea') return searchBox(el) ? null : el;
+    if (el.localName === 'input') return TEXT.has(el.type) && !searchBox(el) ? el : null;
     if (!el?.isContentEditable) return null;
     let host = el;
     while (host.parentElement?.isContentEditable) host = host.parentElement;
-    return host;
+    return searchBox(host) ? null : host;
   };
   // In this page still: connected, in documents whose frames are connected, up to this one.
   const alive = (n) => {
