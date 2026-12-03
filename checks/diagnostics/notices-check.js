@@ -9,10 +9,6 @@ const fs = require('node:fs'), os = require('node:os'), path = require('node:pat
 const env = require('../../tools/dev/check-env.js');
 const site = 'https://school.instructure.com';
 const ext = env.staged(process.env.EXT || path.join(__dirname, '../../extension'), []);
-// What a page feature's helper does on a failure (planner/page/notes.js fail, courses/page/cards.js say), run by the worker in the
-// page's isolated world as a file of the staged copy.
-fs.writeFileSync(path.join(ext, 'notice-probe.js'), `globalThis.GZ_I18N?.notice(GZ_I18N.t('Not saved: {error}', { error: 'Jane Doe' }), 'write');
-`);
 const fixture = (f) => fs.readFileSync(path.join(__dirname, '../../test/fixtures', f), 'utf8');
 const id = [...crypto.createHash('sha256').update(ext).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glaze-diag-notices-'));
@@ -52,12 +48,21 @@ let entries = [];
     await page.goto(`${site}/courses/12`);
     await until(() => page.evaluate(() => [...document.querySelectorAll('link[rel="stylesheet"]')].some((l) => l.href.endsWith('/content/canvas.css'))), 'Glaze themes the Canvas page');
     const tab = await worker.evaluate(async (u) => (await chrome.tabs.query({ url: `${u}/*` }))[0].id, site);
-    await worker.evaluate((t) => chrome.scripting.executeScript({ target: { tabId: t }, files: ['notice-probe.js'] }), tab);
+    const probe = await worker.evaluate(async (t) => {
+      const [frame] = await chrome.scripting.executeScript({ target: { tabId: t, frameIds: [0] }, func: () => {
+        globalThis.GZ_I18N?.notice?.(GZ_I18N.t('Not saved: {error}', { error: 'Jane Doe' }), 'write');
+        return globalThis.GZ_DIAG?.entries().at(-1);
+      } });
+      return frame.result;
+    }, tab);
+    assert.ok(probe?.m?.startsWith('notice:'), 'the isolated top frame emitted a notice');
     entries = await until(async () => {
-      await worker.evaluate((t) => chrome.tabs.sendMessage(t, { type: 'glaze:diag-flush' }), tab);
+      await worker.evaluate((t) => chrome.tabs.sendMessage(t, { type: 'glaze:diag-flush' }, { frameId: 0 }), tab);
       const all = await opts.evaluate(async () => chrome.storage.local.get(null));
-      const rec = Object.entries(all).find(([k]) => k.startsWith('diag:p:'))?.[1];
-      return rec?.entries?.some((e) => /^notice:/.test(e.m)) && rec.entries;
+      const match = Object.entries(all).find(([key, rec]) =>
+        key.startsWith('diag:p:') && rec?.ctx === 'page:canvas' && rec.origin === site && rec.route === '/courses/:id' &&
+        rec.entries?.some((entry) => entry.t === probe.t && entry.m === probe.m && entry.c === probe.c));
+      return match?.[1].entries;
     }, 'the notice in the page\'s log');
     const notices = entries.filter((e) => /^notice:/.test(e.m));
     check(notices.length === 1 && notices[0].l === 'warn' && notices[0].c === 'page:canvas', `one warn entry from page:canvas (${notices.length})`);
