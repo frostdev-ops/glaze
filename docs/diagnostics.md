@@ -72,6 +72,21 @@ Errors alone don't explain most problems: a refusal a student sees is no error, 
 
 When a student reports a message, find the `notice:` entry in the log, then the state of the feature that said it.
 
+| Snapshot | Where it is in a report | Registered in | What it holds |
+| --- | --- | --- | --- |
+| `writer` | `page.state` | `writer/page/writer.js` | Writer on, the site, the attempt's kind as the worker was told, boxes given back to the site's editor (`gaveBack`), and per box: kind, mode, frame up and ready, reopens, unsynced, sending or posting, a compact flush, full view, paper |
+| `writerSubmit` | `page.state` | `writer/page/writer-submit.js` | a run under way, armed boxes, the last run's end (`ok`, its code: `busy`, `page`, `claimed`, `review`, `text`, `submit`, `file`, `large`) |
+| `sidebar` | `page.state` | `navigation/page/sidebar.js` | on, drawn, a failed start and why, mode (`expanded`, `collapsed`, `drawer`, `none`), page family, the account `confirmed` or not, native or Glaze's column, widgets drawn, the record's width, open and dock by widget kind |
+| `instant` | `page.state`, `page.frameStates` | `courses/page/instant.js` | on, in a course tab's frame, and this visit: page kind, student known, the copy found (`none`, `unusable`, `usable`), painted, still showing, Ultra's view ready, expired after 20 s, the page failed, kept again |
+| `todo` | `page.state` | `planner/page/todo.js` | on the page or in the dock, given back to the site's list (`dead`), student known and confirmed, a request under way, the kept answer's age and counts (complete, partial), task count, the last failure's reason |
+| `drive` | `background.state` | `documents/drive-sync.js` | this worker's runs, one running, a push waiting, the last run (kind, time, length, `ok`, its reason), documents passed over by reason |
+| `ai` | `background.state` | `ai/broker.js` | open ports, runs under way by feature, runs started in the last minute, each feature's last status answer (allowed, ready, why, provider) |
+| `sharing` | `background.state` | `sharing/sessions.js` | surfaces open, a file transfer, the last refresh's sessions by status and error, each relay socket (sessions, open, opens, drops, its retry wait) |
+| `rime` | `background.state` | `ai/providers/local.js`, `ai/local/link.js` | the engine host's link (kind, up, opening, calls under way by operation, the last drop and its reason, the last error's operation, category and reason), the reason the engine is held broken, downloads under way, models listed, measured speeds |
+
+A snapshot missing from `background.state` means its feature hasn't loaded in this worker's life (the worker loads them on
+first use). Course tabs register `coursetabs` (contract §4).
+
 ## Schema 1
 
 ```json
