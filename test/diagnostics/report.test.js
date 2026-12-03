@@ -225,3 +225,16 @@ test('storage groups retain s in their names and split keys on whitespace', () =
   assert.equal(REPORT.prefixOf('canvas'), 'canvas');
   assert.equal(REPORT.prefixOf('courses example'), 'courses');
 });
+
+
+test('Writer reports logical spreadsheets and versions across the old and current stores', async () => {
+  const { fakeIDB } = require('../helpers/diag-env.cjs');
+  globalThis.indexedDB = fakeIDB({ 'glaze-docs': { files: { 'v:a': [{ id: 'u' }, { id: 'v' }] } } });
+  try {
+    const { chrome } = fakeChrome({ local: { writerPapers: [{ key: 'a', kind: 'sheet' }],
+      'writerPaper:a': {}, 'writerSheet:a:1:1': {}, 'writerSheet:a:1:2': {}, 'writerVersions:a': [{ id: 'u' }, { id: 'legacy' }] } });
+    const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+    assert.equal(report.sections.features.writer.sheets, 1);
+    assert.equal(report.sections.features.writer.versions, 3);
+  } finally { delete globalThis.indexedDB; }
+});

@@ -299,7 +299,20 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       if (k.startsWith('notesIdx:')) for (const n of Object.values(isObj(v?.notes) ? v.notes : {})) { notes++; text(n?.title, n?.folder, n?.course); }
       if (k.startsWith('classes:')) for (const cl of Array.isArray(v?.courses) ? v.courses : []) { classes++; text(cl?.name, cl?.code); }
     }
-    out.writer = { papers: count('writerPaper:'), versions: count('writerVersions:'), sheets: count('writerSheet:'), drafts: count('draft:') - count('draft:pending:') };
+    // Histories migrated to glaze-docs are merged with their legacy rows by version id.
+    const paperKeys = keys.filter((k) => k.startsWith('writerPaper:')).map((k) => k.slice('writerPaper:'.length));
+    let versions = 0;
+    for (const key of paperKeys) {
+      const current = await idb('glaze-docs', 'files', 'get', 'v:' + key);
+      const legacy = await get('writerVersions:' + key);
+      const ids = new Set();
+      for (const list of [current, legacy]) {
+        if (Array.isArray(list)) for (const entry of list) if (typeof entry?.id === 'string') ids.add(entry.id);
+      }
+      versions += ids.size;
+    }
+    const sheets = Array.isArray(papers) ? papers.filter((p) => p?.kind === 'sheet').length : 0;
+    out.writer = { papers: paperKeys.length, versions, sheets, drafts: count('draft:') - count('draft:pending:') };
     out.planner = { tasks, notes, classes, dashNotes: count('notes:'), gpaTerms: count('gpaTerms:'), reminders: count('remind:'), syllabi: count('syllabus:') };
     out.memory = { records: count('rimeMemory:'), material: count('rimeMaterial:') };
     // Course names Glaze has seen and the student's nicknames: only as text to look for.
