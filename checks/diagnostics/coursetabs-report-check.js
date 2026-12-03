@@ -49,9 +49,10 @@ const controls = (cid) => frame(cid).locator('body').evaluate((body) => {
   box.id = 'probe';
   box.innerHTML = '<select id="probe-filter" size="3"><option value="all" selected>All</option><option value="w1">Week 1</option><option value="w2">Week 2</option></select>'
     + '<label><input id="probe-tick" type="checkbox"> Show hidden</label><input id="probe-search" type="search" aria-label="Search content">'
-    + '<input id="probe-name" type="text" aria-label="Title"><textarea id="probe-text" aria-label="Notes"></textarea><button id="probe-send">Save</button>';
-  // Sent in place, as Ultra's forms are: the page stays, what was sent stays in its fields.
-  box.addEventListener('submit', (e) => e.preventDefault());
+    + '<input id="probe-name" name="title" type="text" aria-label="Title"><textarea id="probe-text" aria-label="Notes"></textarea><button id="probe-send">Save</button>';
+  // A real POST answered with 204 leaves the submitted controls in this document.
+  box.method = 'post';
+  box.action = location.origin + '/probe-save';
   box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:2147483646;background:#fff;padding:4px;display:flex;gap:4px';
   body.append(box);
 });
@@ -85,6 +86,7 @@ const logged = (opts, since) => wait(() => opts.evaluate(async ({ n, since }) =>
     await ctx.route('**/*', (route) => {
       const u = new URL(route.request().url());
       if (u.protocol === 'chrome-extension:') return route.continue();
+      if (u.origin === site && u.pathname === '/probe-save' && route.request().method() === 'POST') return route.fulfill({ status: 204 });
       if (u.origin === site && u.pathname.startsWith('/ultra')) return route.fulfill({ contentType: 'text/html', body: html });
       if (u.origin === site && u.pathname.endsWith('/users/me')) return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ id: uid }), headers: { 'cache-control': 'no-store' } });
       if (u.origin === site && u.pathname.includes('/learn/api/')) return route.fulfill({ contentType: 'application/json', body: '{"results":[]}' });
@@ -124,7 +126,9 @@ const logged = (opts, since) => wait(() => opts.evaluate(async ({ n, since }) =>
       if (i === 0) await f.locator('#probe-filter option[value="w1"]').click();
       else if (i === 1) await f.locator('#probe-tick').click();
       else if (i === 2) { await f.locator('#probe-search').click(); await page.keyboard.type('week 3'); }
-      else { await f.locator('#probe-name').click(); await page.keyboard.type('Draft title'); await page.keyboard.press('Enter'); }
+      else { await f.locator('#probe-name').click(); await page.keyboard.type('Draft title'); await Promise.all([
+        page.waitForResponse((r) => r.url() === site + '/probe-save' && r.status() === 204), page.keyboard.press('Enter'),
+      ]); }
     });
     await page.screenshot({ path: path.join(out, 'owner.png') });
     if (owner.refused) await logged(opts, 0);

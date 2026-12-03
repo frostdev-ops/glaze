@@ -2115,6 +2115,14 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   // whenever the page around asks (workIn), so a filter picked, a box ticked or a search typed never counts.
   const TEXT = new Set(['text', 'email', 'url', 'tel', 'password', 'number']);
   const typed = new Map(); // field → its text before the student's first key
+  const submissions = new WeakMap();
+  // A later listener can cancel the submit. Use the submitted value only after dispatch ends.
+  const finishSubmit = (f) => {
+    const s = submissions.get(f);
+    if (!s || s.event.eventPhase) return;
+    submissions.delete(f);
+    if (!s.event.defaultPrevented) typed.set(f, s.value);
+  };
   const into = new Set(); // another site's embeds the student went into
   const writers = new WeakSet(); // the site's editors under a Writer box
   const watched = new WeakSet();
@@ -2184,7 +2192,12 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
     d.addEventListener('beforeinput', (e) => { const f = e.isTrusted && fieldOf(e); if (f && !typed.has(f)) typed.set(f, textOf(f)); }, true);
     // No beforeinput first (an older engine): what the page wrote in it.
     d.addEventListener('input', (e) => { const f = e.isTrusted && fieldOf(e); if (f && !typed.has(f)) typed.set(f, f.isContentEditable ? '' : f.defaultValue ?? ''); }, true);
-    d.addEventListener('submit', (e) => { if (e.isTrusted) for (const f of typed.keys()) if (f.form === e.target || e.target.contains?.(f)) typed.set(f, textOf(f)); }, true);
+    d.addEventListener('submit', (e) => {
+      if (!e.isTrusted || (e.submitter?.getAttribute('formmethod') || e.target.method)?.toLowerCase() === 'dialog') return;
+      for (const f of typed.keys()) {
+        if (f.form === e.target && f.name && !f.matches?.(':disabled')) submissions.set(f, { event: e, value: textOf(f) });
+      }
+    }, true);
     d.defaultView?.addEventListener('blur', () => {
       focusedTool = null;
       setTimeout(went);
@@ -2193,9 +2206,10 @@ var GZ_CTABS = globalThis.GZ_CTABS || (() => {
   const work = () => {
     went();
     const n = new Map(), out = [];
-    for (const [f, was] of typed) {
+    for (const f of typed.keys()) {
       if (!alive(f)) { typed.delete(f); continue; }
-      if (textOf(f) === was) continue;
+      finishSubmit(f);
+      if (textOf(f) === typed.get(f)) continue;
       const k = writers.has(f) ? 'writer' : f.isContentEditable ? 'contenteditable' : f.localName === 'textarea' ? 'textarea' : `input:${f.type}`;
       n.set(k, (n.get(k) || 0) + 1);
     }

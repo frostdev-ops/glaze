@@ -77,7 +77,7 @@ test('a field\'s own text before the first key is no unsaved work, and untrusted
 test('a sent form\'s text is no unsaved work until typed in again', () => {
   const { p, ask, field, key } = inFrame();
   const form = { contains: (x) => x === title };
-  const title = field('input', { form });
+  const title = field('input', { form, name: 'title' });
   key(title, 'Draft title');
   assert.equal(ask().length, 1);
   p.fire({ type: 'submit', isTrusted: true, target: form, composedPath: () => [form] });
@@ -329,4 +329,20 @@ test('moving straight into a second tool protects it even without a second outer
   ask();
   p.doc.activeElement = second;
   assert.deepEqual(ask(), [{ kind: 'embed', n: 1 }]);
+});
+
+test('a canceled submit and controls omitted from a native submission keep their edits', () => {
+  const { p, ask, field, key } = inFrame();
+  const form = { contains: () => true };
+  const title = field('input', { name: 'title', form });
+  const other = field('textarea', { name: 'notes', form: {} });
+  const unnamed = field('textarea', { form });
+  for (const f of [title, other, unnamed]) key(f, 'An unsent draft');
+  const event = { type: 'submit', isTrusted: true, target: form, eventPhase: 1, defaultPrevented: false };
+  p.fire(event);
+  event.defaultPrevented = true; // a later validation listener refused the save
+  event.eventPhase = 0;
+  assert.deepEqual(ask(), [{ kind: 'input:text', n: 1 }, { kind: 'textarea', n: 2 }]);
+  p.fire({ ...event, defaultPrevented: false });
+  assert.deepEqual(ask(), [{ kind: 'textarea', n: 2 }]);
 });
