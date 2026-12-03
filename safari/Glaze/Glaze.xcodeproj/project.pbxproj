@@ -45,7 +45,6 @@
 		F2A000110001000000000000 /* pet in Resources */ = {isa = PBXBuildFile; fileRef = F2A000110000000000000000 /* pet */; };
 		F2A000120001000000000000 /* planner in Resources */ = {isa = PBXBuildFile; fileRef = F2A000120000000000000000 /* planner */; };
 		F2A000130001000000000000 /* settings in Resources */ = {isa = PBXBuildFile; fileRef = F2A000130000000000000000 /* settings */; };
-		F2A000180001000000000000 /* diagnostics in Resources */ = {isa = PBXBuildFile; fileRef = F2A000180000000000000000 /* diagnostics */; };
 		F2A000140001000000000000 /* vendor in Resources */ = {isa = PBXBuildFile; fileRef = F2A000140000000000000000 /* vendor */; };
 		F2A000150001000000000000 /* writer in Resources */ = {isa = PBXBuildFile; fileRef = F2A000150000000000000000 /* writer */; };
 		3B8EDDA2307C30D500B0DD77 /* i18n in Resources */ = {isa = PBXBuildFile; fileRef = 3B8EDDA0307C30D500B0DD77 /* i18n */; };
@@ -81,7 +80,6 @@
 		F2A000110002000000000000 /* pet in Resources */ = {isa = PBXBuildFile; fileRef = F2A000110000000000000000 /* pet */; };
 		F2A000120002000000000000 /* planner in Resources */ = {isa = PBXBuildFile; fileRef = F2A000120000000000000000 /* planner */; };
 		F2A000130002000000000000 /* settings in Resources */ = {isa = PBXBuildFile; fileRef = F2A000130000000000000000 /* settings */; };
-		F2A000180002000000000000 /* diagnostics in Resources */ = {isa = PBXBuildFile; fileRef = F2A000180000000000000000 /* diagnostics */; };
 		F2A000140002000000000000 /* vendor in Resources */ = {isa = PBXBuildFile; fileRef = F2A000140000000000000000 /* vendor */; };
 		F2A000150002000000000000 /* writer in Resources */ = {isa = PBXBuildFile; fileRef = F2A000150000000000000000 /* writer */; };
 		3B8EDDA4307C30D500B0DD77 /* i18n in Resources */ = {isa = PBXBuildFile; fileRef = 3B8EDDA0307C30D500B0DD77 /* i18n */; };
@@ -175,7 +173,6 @@
 		F2A000110000000000000000 /* pet */ = {isa = PBXFileReference; lastKnownFileType = folder; name = pet; path = Resources/pet; sourceTree = "<group>"; };
 		F2A000120000000000000000 /* planner */ = {isa = PBXFileReference; lastKnownFileType = folder; name = planner; path = Resources/planner; sourceTree = "<group>"; };
 		F2A000130000000000000000 /* settings */ = {isa = PBXFileReference; lastKnownFileType = folder; name = settings; path = Resources/settings; sourceTree = "<group>"; };
-		F2A000180000000000000000 /* diagnostics */ = {isa = PBXFileReference; lastKnownFileType = folder; name = diagnostics; path = Resources/diagnostics; sourceTree = "<group>"; };
 		F2A000140000000000000000 /* vendor */ = {isa = PBXFileReference; lastKnownFileType = folder; name = vendor; path = Resources/vendor; sourceTree = "<group>"; };
 		F2A000150000000000000000 /* writer */ = {isa = PBXFileReference; lastKnownFileType = folder; name = writer; path = Resources/writer; sourceTree = "<group>"; };
 		3B8EDDA0307C30D500B0DD77 /* i18n */ = {isa = PBXFileReference; lastKnownFileType = folder; name = i18n; path = Resources/i18n; sourceTree = "<group>"; };
@@ -300,7 +297,6 @@
 				F2A000110000000000000000 /* pet */,
 				F2A000120000000000000000 /* planner */,
 				F2A000130000000000000000 /* settings */,
-				F2A000180000000000000000 /* diagnostics */,
 				F2A000140000000000000000 /* vendor */,
 				F2A000150000000000000000 /* writer */,
 				3B8EDDA0307C30D500B0DD77 /* i18n */,
@@ -491,7 +487,6 @@
 				F2A000110001000000000000 /* pet in Resources */,
 				F2A000120001000000000000 /* planner in Resources */,
 				F2A000130001000000000000 /* settings in Resources */,
-				F2A000180001000000000000 /* diagnostics in Resources */,
 				F2A000140001000000000000 /* vendor in Resources */,
 				F2A000150001000000000000 /* writer in Resources */,
 				3B8EDDA2307C30D500B0DD77 /* i18n in Resources */,
@@ -538,7 +533,6 @@
 				F2A000110002000000000000 /* pet in Resources */,
 				F2A000120002000000000000 /* planner in Resources */,
 				F2A000130002000000000000 /* settings in Resources */,
-				F2A000180002000000000000 /* diagnostics in Resources */,
 				F2A000140002000000000000 /* vendor in Resources */,
 				F2A000150002000000000000 /* writer in Resources */,
 				3B8EDDA4307C30D500B0DD77 /* i18n in Resources */,
