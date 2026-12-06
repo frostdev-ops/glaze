@@ -23,7 +23,7 @@ var GZ_REPORTEDIT = globalThis.GZ_REPORTEDIT || (() => {
     let res;
     try {
       res = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-        credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', redirect: 'error' });
+        credentials: 'omit', cache: 'no-store', referrerPolicy: 'strict-origin', redirect: 'error' });
     } catch { return { network: true }; }
     let json = null;
     try { json = await res.json(); } catch { /* no JSON */ }
