@@ -7,14 +7,14 @@
 const { chromium } = require('playwright');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), crypto = require('node:crypto');
 const env = require('../../tools/dev/check-env.js');
-const ext = env.staged(process.env.EXT || path.join(__dirname, '../../extension'), ['https://bb.school.test/*']);
+const ext = require('../../tools/dev/check-env.js').staged(process.env.EXT || path.join(__dirname, '../../extension'), ['https://bb.school.test/*']);
 const site = 'https://bb.school.test', uid = '_42_1';
 const G = require(path.join(ext, 'content/defaults.js'));
 const html = fs.readFileSync(path.join(__dirname, '../../test/fixtures/ultra-course.html'), 'utf8');
 const id = [...crypto.createHash('sha256').update(ext).digest('hex').slice(0, 32)].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'glaze-perf-report-'));
 const out = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'glaze-perf-report-evidence'));
-const lock = env.lockPath();
+const lock = require('../../tools/dev/check-env.js').lockPath();
 let checks = 0, held = false;
 const failures = [], errors = [];
 const ok = (v, label) => { if (v) { console.log(`ok   ${label}`); checks++; } else { failures.push(label); console.error(`FAIL ${label}`); } return !!v; };
@@ -33,7 +33,7 @@ const num = (v) => Number.isFinite(v);
     fs.mkdirSync(out, { recursive: true });
     await require('../../tools/dev/wait-for-browser.js')();
     ctx = await chromium.launchPersistentContext(path.join(tmp, 'profile'), {
-      ...env.chromeLaunch(), headless: true, viewport: { width: 1280, height: 800 },
+      ...require('../../tools/dev/check-env.js').chromeLaunch(), headless: true, viewport: { width: 1280, height: 800 },
       args: [`--disable-extensions-except=${ext}`, `--load-extension=${ext}`, '--host-resolver-rules=MAP * ~NOTFOUND', '--disable-background-networking', '--renderer-process-limit=1', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     });
     env.noFirstRun(ctx);
