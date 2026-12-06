@@ -249,7 +249,7 @@ test('landing worker validates top frame, recorded Ultra site, current master/da
     assert.deepEqual(await w.send(msg, page), { first: false }, key);
     w.store.sync.enabled = true; w.store.sync.enhance.dashboard = true; w.store.sync.widgets.land = true;
   }
-  assert.deepEqual(w.store.session, {}, 'refusals do not consume the once bit');
+  assert.deepEqual(w.store.session, { 'diag:wakes': 1 }, 'refusals do not consume the once bit');
   const both = await Promise.all([w.send(msg, page), w.send(msg, page)]);
   assert.deepEqual(both.map((x) => x.first).sort(), [false, true], 'only one simultaneous claim wins');
   assert.deepEqual(await w.send(msg, { ...page, tab: { id: 8 } }), { first: true }, 'another tab');

@@ -221,7 +221,7 @@ test('review: Reset clears scoped records and planner cache while retaining note
   assert.deepEqual(await w.send({ type: 'glaze:sites', op: 'reset' }, editor), { ok: true });
   for (const key of [`dueWeek:${A}`, `seenCoursesAt ${A}`, 'todoCache', `ultraMe:${A}`, `ultraBooks:${A}/_1_1`, 'ultraMe:https://x.blackboard.com', 'ultraBooks:https://x.blackboard.com/_2_1',
     `ultraCopy:${A}/_1_1/grades`, 'ultraCopy:https://x.blackboard.com/_2_1/stream']) assert.equal(w.store.local[key], undefined, key);
-  assert.deepEqual(Object.keys(w.store.session).sort(), ['diag:resetAt', 'ultraCopyEpochs'], 'only the fences against stale snapshot saves and buffered diagnostics remain');
+  assert.deepEqual(Object.keys(w.store.session).sort(), ['diag:resetAt', 'diag:wakes', 'ultraCopyEpochs'], 'only the fences against stale snapshot saves and buffered diagnostics remain');
   assert.deepEqual(w.store.local.seenCourses, {});
   assert.deepEqual(w.store.local[`todo:${A}/_1_1`], task);
   assert.deepEqual(w.store.local[`notes:${A}/_1_1`], note);
@@ -250,11 +250,11 @@ test("an Ultra site's student and memberships: kept in the worker's session for 
   assert.equal(await w.send({ type: 'glaze:ultraMine', op: 'get' }, page(`https://evil.test/ultra/course`)), null);
   assert.equal(await w.send({ type: 'glaze:ultraMine', op: 'get' }, editor), null);
   for (const bad of [{ ...mine, uid: '42' }, { ...mine, mem: 'x' }, null]) await w.send({ type: 'glaze:ultraMine', op: 'put', epoch, mine: bad }, top);
-  assert.deepEqual(Object.keys(w.store.session).sort(), ['ultraCopyEpochs', `ultraMine:${B}`].sort());
+  assert.deepEqual(Object.keys(w.store.session).sort(), ['diag:wakes', 'ultraCopyEpochs', `ultraMine:${B}`].sort());
   assert.equal(w.store.session[`ultraMine:${B}`].uid, '_900_1');
   // Removing the site forgets it.
   assert.deepEqual(await w.send({ type: 'glaze:sites', op: 'remove', origin: B }, editor), { ok: true });
-  assert.deepEqual(Object.keys(w.store.session), ['ultraCopyEpochs'], 'its memberships go; only the fence for instant copies stays');
+  assert.deepEqual(Object.keys(w.store.session).sort(), ['diag:wakes', 'ultraCopyEpochs'], 'its memberships go; only the fence for instant copies and the wake count stay');
 });
 
 test('an Ultra identity touch cannot overwrite a newer account saved by another page', async () => {

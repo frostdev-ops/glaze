@@ -112,12 +112,12 @@ test("a claimed frame listens for its tab closing only while one is held; one cl
   assert.deepEqual(listening(w, w.lists), { 'tabs.onRemoved': 1 }, 'a claim is held');
   await vm.runInContext('claimFrame', w.context)({ id: 'glaze', frameId: 3, documentId: 'd', url: `${EXT}/options.html`, tab: { id: 9 } });
   await w.settle();
-  assert.deepEqual(Object.keys(w.store.session).sort(), ['landed:9', 'settingsFrame:5', 'settingsFrame:9', 'ultraMine:x'], "a landing's marker of a closed tab goes at the next claim");
+  assert.deepEqual(Object.keys(w.store.session).filter((k) => k !== 'diag:wakes').sort(), ['landed:9', 'settingsFrame:5', 'settingsFrame:9', 'ultraMine:x'], "a landing's marker of a closed tab goes at the next claim");
   for (const id of [5, 9]) { open.delete(id); for (const f of [...w.removed]) f(id); }
   await w.settle();
   assert.equal(FRAMED.settings.size + FRAMED.papers.size, 0);
   assert.deepEqual(listening(w, w.lists), {}, 'no claim left');
-  assert.deepEqual(Object.keys(w.store.session), ['ultraMine:x']);
+  assert.deepEqual(Object.keys(w.store.session).filter((k) => k !== 'diag:wakes'), ['ultraMine:x']);
   // A tab list without the claiming tab is not trusted to prune anything.
   w.store.session['landed:1'] = 1;
   await vm.runInContext('claimFrame', w.context)({ id: 'glaze', frameId: 3, documentId: 'e', url: `${EXT}/options.html`, tab: { id: 9 } });

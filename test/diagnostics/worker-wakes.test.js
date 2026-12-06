@@ -14,11 +14,11 @@ const wake = (session) => {
   const seen = [];
   let listener = null;
   const ctx = vm.createContext({
-    globalThis: {}, performance: { now: () => 412.6 }, Date, EVENT_PAGE: false, settingsFramesLoaded: Promise.resolve(),
+    performance: { now: () => 412.6 }, Date, EVENT_PAGE: false, settingsFramesLoaded: Promise.resolve(),
     fromEditor: () => true, extensionOrigin: () => true, trustedFrame: () => true, seenSite: () => null, importScripts() {},
     GZ_DIAG_REPORT: { answer: async (m, s, env) => { seen.push(env); return { ok: true }; } },
     chrome: { runtime: { id: 'glaze', onMessage: { addListener: (f) => { listener = f; } } },
-      storage: session && { session: { get: async (k) => ({ [k]: session[k] }), set: async (v) => Object.assign(session, v) } } },
+      storage: session ? { session: { get: async (k) => ({ [k]: session[k] }), set: async (v) => Object.assign(session, v) } } : {} },
   });
   vm.runInContext(block, ctx);
   return { seen, ask: () => new Promise((reply) => listener({ type: 'glaze:diag-report', op: 'build' }, { tab: { id: 1 } }, reply)) };
