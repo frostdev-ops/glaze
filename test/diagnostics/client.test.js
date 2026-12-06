@@ -11,7 +11,7 @@ const stub = (status, json, calls = []) => Object.assign(async (url, init) => {
   return { status, json: async () => { if (json === undefined) throw new SyntaxError('no JSON'); return json; } };
 }, { calls });
 
-test('Send posts the report as JSON to the one endpoint, without credentials or referrer, and takes the reference and token', async () => {
+test('Send posts the report as JSON to the one endpoint, without credentials, with the extension Origin, and takes the reference and token', async () => {
   const fetch = stub(201, { ok: true, ref: REF, token: TOKEN });
   const report = { schema: 1, summary: 'x', sections: {} };
   assert.deepEqual(await E.submit(report, { fetch }), { ok: true, ref: REF, token: TOKEN });
@@ -21,7 +21,10 @@ test('Send posts the report as JSON to the one endpoint, without credentials or 
   assert.deepEqual(init.headers, { 'Content-Type': 'application/json' });
   assert.deepEqual(JSON.parse(init.body), report);
   assert.equal(init.credentials, 'omit');
-  assert.equal(init.referrerPolicy, 'no-referrer');
+  // Safari skips CORS for a granted host by sending the POST no-cors, and a no-cors POST under 'no-referrer' says Origin: null,
+  // which frostdev.io refuses ("An extension Origin is required."). 'strict-origin' sends the extension's Origin and, from an
+  // extension page, still no Referer (checked in WKWebView with Safari's CORS-disabling patterns, 2026-12-06).
+  assert.equal(init.referrerPolicy, 'strict-origin');
 });
 
 test('Send shows what the server said, as it said it', async () => {
