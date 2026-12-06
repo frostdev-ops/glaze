@@ -377,6 +377,67 @@ test('a course frame shown again while its hidden startup still loads starts one
   assert.deepEqual([r.log.imports, r.log.starts.length, r.timers.size], [1, 1, 0]);
 });
 
+test('an expired module and its replacement can both finish in the same turn', async () => {
+  const r = rig({ importHangs: 2 });
+  r.api.syncScene(); await settle();
+  for (let i = 0; i < 6; i++) await r.retry();
+  assert.equal(r.log.imports, 2);
+
+  // Disable the fixture if the promises keep waking one another, so a regression cannot hang the test runner.
+  const schedule = r.ctx.setTimeout;
+  let waits = 0;
+  r.ctx.setTimeout = (...args) => {
+    if (++waits > 10) r.ctx.settings.enabled = false;
+    return schedule(...args);
+  };
+  r.log.held[0].ok(); r.log.held[1].ok(); await settle();
+  assert.ok(waits <= 1, `the two completions created ${waits} more waits`);
+  assert.deepEqual([r.log.starts.length, r.log.imports, r.waits()], [1, 2, []]);
+});
+
+for (const mod of [false, true]) {
+  test(`a late built-in import leaves the ${mod ? 'active mod' : 'media retry'} alone`, async () => {
+    const r = rig({ importHangs: 1, importFails: 1, hostFails: 0 });
+    r.api.syncScene(); await settle(); await r.retry();
+    if (mod) r.api.background({ remove() {} });
+    else { r.ctx.worn.bg.kind = 'media'; r.ctx.parts = MEDIA; r.api.syncScene(); }
+    await settle();
+    const before = [r.log.imports, r.log.placements, r.waits()];
+    r.log.held[0].ok(); await settle();
+    assert.deepEqual([r.log.imports, r.log.placements, r.waits()], before, mod ? 'active mod' : 'media backoff');
+  });
+}
+
+test('a late shader checker does not retry the current media background', async () => {
+  const r = rig({ kind: 'shader', parts: SHADER, glslHangs: 1 });
+  r.api.syncScene(); await settle(); await r.retry();
+  r.ctx.worn.bg.kind = 'media'; r.ctx.parts = MEDIA;
+  r.ctx.importScene = () => Promise.reject(Error('media unavailable'));
+  r.api.syncScene(); await settle();
+  assert.deepEqual(r.waits(), [1000]);
+  r.log.answers[0](); await settle();
+  assert.deepEqual(r.waits(), [1000], 'the media retry keeps its original delay and attempt count');
+});
+
+test('redundant host answers do not place an active mod a second time', async () => {
+  const r = rig({ hostHangs: 2 });
+  r.api.background({}); await settle(); await r.retry(); await r.retry();
+  r.log.answers[0](); await settle();
+  assert.equal(r.log.placements, 1);
+  r.log.answers[1](); await settle();
+  assert.deepEqual([r.log.placements, r.waits()], [1, []]);
+});
+
+test('waiting for a slow import does not spend the renderer’s three drawing attempts', async () => {
+  const r = rig({ importHangs: 1, startFails: 2 });
+  r.api.syncScene(); await settle();
+  await r.retry(); await r.retry(); await r.retry(); // two module waits expire
+  r.log.held[0].ok(); await settle();
+  assert.equal(r.api.state().sceneBad, '', 'the first failed draw can still retry');
+  await r.retry(); await r.retry();
+  assert.deepEqual([r.log.imports, r.log.starts.length, r.log.updates.length, r.waits()], [1, 3, 1, []]);
+});
+
 test('the background starts when the body is in, without waiting for a site part the worker has not sent', async () => {
   const enable = source.slice(source.indexOf('  const enable = () => {'), source.indexOf('  const disable = () => {'));
   let body = null, scenes = 0, sweeps = 0;

@@ -124,6 +124,33 @@ test('a frame asks for the scene host first, on Ultra and Canvas', () => {
   }
 });
 
+test('a cold course frame imports its renderer only after the host rules out a shared background', async () => {
+  for (const through of [true, false]) {
+    const r = rig({ through });
+    let finish, imports = 0;
+    r.ctx.GZ_SCENE_HOST = undefined;
+    r.ctx.need = () => new Promise((ok) => { finish = () => { r.ctx.GZ_SCENE_HOST = r.host; ok(); }; });
+    const load = r.ctx.importScene;
+    r.ctx.importScene = (...args) => { imports++; return load(...args); };
+    r.api.syncScene();
+    assert.equal(imports, 0, 'the frame may already be showing the parent renderer');
+    finish(); await settle();
+    assert.deepEqual([imports, r.log.starts], through ? [0, 0] : [1, 1]);
+  }
+});
+
+test('a hidden course frame defers its first host request until it is shown', async () => {
+  for (const documentHidden of [false, true]) {
+    const r = rig({ framed: !documentHidden, bg: 'image', kind: 'image' });
+    r.ctx.GZ_SCENE_HOST = undefined; r.ctx.document.hidden = documentHidden;
+    r.api.syncScene(); await settle();
+    assert.deepEqual(r.log.needs, []);
+    r.ctx.document.hidden = false; r.attrs.delete('data-gz-ctab-framed');
+    r.api.syncScene(); await settle();
+    assert.deepEqual(r.log.needs, ['looks/scene-host.js']);
+  }
+});
+
 test('a hidden frame tells the host so', async () => {
   const r = rig({ framed: true }); r.api.syncScene(); await settle();
   assert.equal(r.log.asked[0][2], true);

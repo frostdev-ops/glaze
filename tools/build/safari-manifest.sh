@@ -1,5 +1,6 @@
 #!/bin/sh
-# Rewrites a copy of manifest.json for Safari, in place. Safari rejects options_ui.open_in_tab and
+# Rewrites a copy of manifest.json for Safari, in place. A differently named copy is a standalone
+# manifest: its parent can also hold unrelated packages. Safari rejects options_ui.open_in_tab and
 # doesn't support use_dynamic_url; the App Store caps the description at 112 characters and may reject a name that
 # carries other companies' trademarks, so Safari keeps the plain name Glaze. Safari has no
 # identity API, so Google Calendar sync's oauth2 key and optional identity permission go (S3 §4). Safari requires
@@ -15,7 +16,11 @@
 set -eu
 dir=$(CDPATH= cd -- "$(dirname "$1")" && pwd)
 here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
-if [ "$dir" != "$(CDPATH= cd -- "$here/../../extension" && pwd)" ]; then
+if [ "$1" -ef "$here/../../extension/manifest.json" ]; then
+  echo 'safari-manifest: pass a staged copy of the extension manifest' >&2
+  exit 1
+fi
+if [ "${1##*/}" = manifest.json ]; then
   grep -v '^#' "$here/safari-drop.txt" | while IFS= read -r f; do [ -z "$f" ] || rm -rf "$dir/$f"; done
 fi
 python3 - "$1" <<'PY'
@@ -62,4 +67,4 @@ PY
 worker="$dir/background/background.js"
 [ -f "$worker" ] || worker="$here/../../extension/background/background.js"
 node "$here/event-page.js" "$1" "$worker" --non-persistent
-if [ "$dir" != "$(CDPATH= cd -- "$here/../../extension" && pwd)" ]; then node "$here/safari-utf8.js" "$dir"; fi
+if [ "${1##*/}" = manifest.json ]; then node "$here/safari-utf8.js" "$dir"; fi

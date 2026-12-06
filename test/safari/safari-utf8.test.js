@@ -33,12 +33,37 @@ test('staging marks each script past ASCII once and leaves the rest as they were
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the checkout itself is never marked', () => {
-  const manifest = path.join(root, 'extension/manifest.json');
-  const before = fs.readFileSync(path.join(root, 'extension/navigation/navlayout.js'));
-  const copy = fs.readFileSync(manifest);
+test('Safari staging refuses the source checkout before writing its manifest or scripts', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glaze-safari-checkout-'));
   try {
+    for (const file of ['extension/manifest.json', 'extension/background/background.js', 'extension/background/lazy-routes.js',
+      'tools/build/safari-manifest.sh', 'tools/build/event-page.js', 'tools/build/safari-drop.txt', 'tools/build/safari-utf8.js']) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.copyFileSync(path.join(root, file), path.join(dir, file));
+    }
+    const source = path.join(dir, 'extension'), before = fs.readFileSync(path.join(source, 'manifest.json'));
+    const script = Buffer.from("const x = 'é';");
+    fs.writeFileSync(path.join(source, 'wide.js'), script);
+    fs.symlinkSync(source, path.join(dir, 'alias'), 'dir');
+    for (const folder of [source, path.join(dir, 'alias')]) {
+      const result = require('node:child_process').spawnSync('sh', [path.join(dir, 'tools/build/safari-manifest.sh'), path.join(folder, 'manifest.json')]);
+      assert.deepEqual(fs.readFileSync(path.join(source, 'manifest.json')), before, 'the Chrome manifest stays intact');
+      assert.deepEqual(fs.readFileSync(path.join(source, 'wide.js')), script);
+      assert.notEqual(result.status, 0);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('rewriting a standalone manifest leaves adjacent packages alone', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glaze-safari-manifest-'));
+  try {
+    const manifest = path.join(dir, 'safari-manifest.json'), dev = path.join(dir, 'dev');
+    fs.copyFileSync(path.join(root, 'extension/manifest.json'), manifest);
+    fs.mkdirSync(dev);
+    const script = Buffer.from("const x = 'é';"), file = path.join(dev, 'wide.js');
+    fs.writeFileSync(file, script);
     execFileSync('sh', [path.join(root, 'tools/build/safari-manifest.sh'), manifest]);
-    assert.deepEqual(fs.readFileSync(path.join(root, 'extension/navigation/navlayout.js')), before);
-  } finally { fs.writeFileSync(manifest, copy); }
+    assert.equal(JSON.parse(fs.readFileSync(manifest)).background.persistent, false);
+    assert.deepEqual(fs.readFileSync(file), script);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

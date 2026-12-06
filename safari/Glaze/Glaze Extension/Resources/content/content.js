@@ -1189,7 +1189,7 @@
   const sceneModule = () => (bgKind() === 'media' ? 'looks/scene-media.js' : 'looks/scene.js');
   const sceneSig = () => JSON.stringify([bgKind(), worn.bg.scene, partsOf()?.bg]);
   let modBg = null;
-  // A course tab's frame wearing the page's background shows the page's through it (looks/scene-host.js through).
+  // A matching course frame shows its parent's background.
   let bgSig = '', thru = false;
   const syncThrough = () => {
     if (!tabFrame) {
@@ -1198,10 +1198,9 @@
     }
     const bg = html.getAttribute('data-gz-bg'), H = globalThis.GZ_SCENE_HOST;
     const want = !!bg && bg !== 'solid' && !modBg && on(settings) && !!links.length;
-    if (want && !H) need('looks/scene-host.js', () => globalThis.GZ_SCENE_HOST).then(() => { if (globalThis.GZ_SCENE_HOST) syncScene(); }, () => {});
     const now = !!H?.through(want && bgSig, ultra, hid(), syncScene);
     if (now !== thru) { thru = now; html.toggleAttribute('data-gz-through', now); }
-    return now;
+    return want && !H ? null : now;
   };
   const placeScene = () => {
     if (tabFrame) { const was = thru; if (syncThrough() !== was) return syncScene(); }
@@ -1221,33 +1220,53 @@
     sceneCanvas = null;
     if (!tabFrame) syncThrough();
   };
-  // Load failures retry after 1 s, 5 s, then every 30 s while shown. Drawing failures get three tries per Look.
+  // Load failures back off indefinitely. Drawing gets three tries per Look.
   const retryScene = (key, error, recover = true) => {
     console.warn('[Glaze] Background startup failed', error);
-    const tries = (sceneRetry?.tries || 0) + 1;
+    const retry = { key, loads: sceneRetry?.loads || 0, draws: sceneRetry?.draws || 0, needs: scenePending?.needs, timer: 0 };
+    const tries = recover ? ++retry.loads : ++retry.draws;
     stopScene();
     sceneFailed = true;
-    const retry = sceneRetry = { key, tries, timer: 0 };
+    sceneRetry = retry;
     if (!recover && tries >= 3) { sceneBad = key; return; }
     if (!document.hidden && !hid()) retry.timer = setTimeout(() => {
       if (sceneRetry !== retry) return;
       retry.timer = 0; sceneFailed = false; syncScene();
     }, [1000, 5000][tries - 1] || 30000);
   };
-  // A startup owns its waits. Abandoned or timed out, it still hears late answers, but keeps no timers.
-  const sceneWait = (p, gone, got = sceneAgain) => new Promise((ok, no) => {
+  const sceneWait = (file, p, gone) => new Promise((ok, no) => {
+    const needs = scenePending.needs;
+    needs[file] = p;
     let waiting = true;
     const cancel = () => { waiting = false; clearTimeout(timer); };
     const timer = setTimeout(() => { gone(); cancel(); no(Error('no answer')); }, 10000);
     scenePending.cancel.push(cancel);
-    p.then((v) => { if (waiting) { cancel(); ok(v); } else got(v); }, (error) => { gone(); if (waiting) { cancel(); no(error); } });
+    p.then((v) => {
+      if (waiting) { cancel(); delete needs[file]; ok(v); return; }
+      // A wait on p already hears this answer.
+      const needed = scenePending ? scenePending.needs[file] : sceneFailed && sceneRetry?.needs?.[file];
+      if (needed && !(scenePending && needed === p)) sceneAgain();
+    }, (error) => { gone(); if (waiting) { cancel(); no(error); } });
   });
   const sceneNeed = (file, ready) => {
     if (ready()) return Promise.resolve();
     const p = need(file, ready, false), gone = () => { if (loading.get(file) === p) { loading.delete(file); flying.delete(file); } };
-    return sceneWait(p, gone);
+    return sceneWait(file, p, gone);
   };
-  // A late answer or a page back on screen can start now; keep its retry count.
+  const sceneImport = (file) => {
+    let load = sceneLoad[file];
+    if (!load) {
+      load = sceneLoad[file] = { waits: 0 };
+      load.promise = import(chrome.runtime.getURL(`${file}?r=${docId}-${++sceneLoadId}`)).then((mod) => {
+        // Keep the first successful import.
+        if (!sceneLoad[file]?.mod) { load.mod = mod; sceneLoad[file] = load; }
+        return sceneLoad[file].mod;
+      }, (error) => { if (sceneLoad[file] === load) delete sceneLoad[file]; throw error; });
+    }
+    return load.mod || sceneWait(file, load.promise, () => {
+      if (sceneLoad[file] === load && ++load.waits === 3) delete sceneLoad[file];
+    });
+  };
   const sceneAgain = () => {
     if (scene && !scenePending) return;
     sceneUnwait(); clearTimeout(sceneRetry?.timer); sceneFailed = false;
@@ -1269,13 +1288,14 @@
     };
   };
   const syncScene = () => {
-    // An extension reload leaves the last frame in place.
     if (!chrome.runtime?.id) return;
-    if (syncThrough()) return stopScene();
+    const through = syncThrough();
+    if (through) return stopScene();
+    const draw = !modBg && through !== null; // A cold course frame checks its host first.
     const key = sceneSig();
     if (sceneRetry && sceneRetry.key !== key) { clearTimeout(sceneRetry.timer); sceneRetry = null; sceneFailed = false; }
     if (scenePending && scenePending.key !== key) sceneUnwait();
-    if (!on(settings) || !links.length || !document.body || (!modBg && (!sceneKind() || !sceneFrame || sceneBad === key))) return stopScene();
+    if (!on(settings) || !links.length || !document.body || (draw && (!sceneKind() || !sceneFrame || sceneBad === key))) return stopScene();
     if (hid()) { const retry = sceneRetry; stopScene(); sceneRetry = retry; return; }
     if (document.hidden) { sceneUnwait(); clearTimeout(sceneRetry?.timer); return; }
     if (sceneFailed || scenePending) return;
@@ -1283,14 +1303,11 @@
     if (scene && sceneFile !== file) stopScene();
     const wait = bgKind() === 'shader' && !globalThis.GZ_GLSL;
     if (scene && !wait) { try { placeScene(); scene.update(sceneOpts()); GZ_SCENE_HOST.share(scene); if (!tabFrame) syncThrough(); } catch (error) { retryScene(key, error, false); } return; }
-    // A slow import is waited for again (a copy evaluates three.js again); one out after three waits goes to a new URL.
-    if (!modBg && !sceneLoad[file]) { const p = sceneLoad[file] = import(chrome.runtime.getURL(`${file}?r=${docId}-${++sceneLoadId}`)).catch((error) => { if (sceneLoad[file] === p) delete sceneLoad[file]; throw error; }); p.waits = 0; }
-    const load = !modBg && sceneLoad[file];
-    const pending = scenePending = { key, cancel: [] };
-    Promise.all([load && sceneWait(load, () => { if (sceneLoad[file] !== load) return; load.late = true; if (++load.waits >= 3) delete sceneLoad[file]; }, () => { if (sceneLoad[file] !== load) { sceneLoad[file] = load; sceneAgain(); } else if (load.late) { load.late = false; if (!scenePending) sceneAgain(); } }), sceneNeed('looks/scene-host.js', () => globalThis.GZ_SCENE_HOST), !modBg && wait && sceneNeed('looks/glsl.js', () => globalThis.GZ_GLSL)]).then(([mod]) => {
+    const pending = scenePending = { key, needs: {}, cancel: [] };
+    Promise.all([draw && sceneImport(file), sceneNeed('looks/scene-host.js', () => globalThis.GZ_SCENE_HOST), draw && wait && sceneNeed('looks/glsl.js', () => globalThis.GZ_GLSL)]).then(([mod]) => {
       if (scenePending !== pending) return;
       if (!on(settings) || !chrome.runtime?.id || !links.length || document.hidden || hid() || key !== sceneSig()) { scenePending = null; return; }
-      if (modBg) { scenePending = null; return placeScene(); }
+      if (!draw) { scenePending = null; if (modBg) placeScene(); else if (globalThis.GZ_SCENE_HOST) syncScene(); return; }
       if (sceneBad === key || (bgKind() === 'shader' && !globalThis.GZ_GLSL)) { scenePending = null; return; }
       if (syncThrough()) return stopScene();
       pending.draw = true;
@@ -1300,7 +1317,7 @@
         sceneCanvas.setAttribute('aria-hidden', 'true');
         placeScene();
         sceneFile = file;
-        // A dropped context gets a new canvas; a minute shown without interruption earns new tries.
+        // A minute drawing earns fresh tries.
         const at = Date.now();
         scene = mod.start(sceneCanvas, () => !!chrome.runtime?.id, (why) => {
           if (why === 'dropped' && Date.now() - Math.max(at, sceneShown) > 60000) sceneRetry = null;
