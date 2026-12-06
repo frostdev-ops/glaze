@@ -81,16 +81,18 @@ const num = (v) => Number.isFinite(v);
     ok(num(p?.nav?.ttfb) && num(p?.nav?.dcl) && num(p?.nav?.load), `navigation timing: ${JSON.stringify(p?.nav)}`);
     ok(p?.dom > 50, `the page's element count: ${p?.dom}`);
     // Chromium lists no extension's loads in a page's timeline, nor names its scripts in a long animation frame: the report
-    // claims none rather than a zero, and the scene's own state counts three.js's loads instead.
+    // claims none rather than a zero, and the scene reports its own module import attempts.
     ok(p?.glaze === undefined || files.every((f) => /^[\w./-]+$/.test(f.path) && num(f.n) && num(f.ms)), `Glaze's own files by package path where listed: ${JSON.stringify(p?.glaze ?? 'none listed')}`);
     ok(p?.longtask && num(p.longtask.n) && p?.loaf && num(p.loaf.n) && p?.event && num(p.event.n), `Chromium's long tasks, long animation frames (script time by whose) and slow events summarized: ${JSON.stringify({ longtask: p?.longtask, loaf: p?.loaf, event: p?.event })}`);
     ok(p?.frames && (p.frames.hidden === true || p.frames.n > 0), `a second of frames, or hidden: ${JSON.stringify(p?.frames)}`);
     const scene = s.page?.state?.scene;
-    ok(scene?.kind === 'scene' && scene.name === 'hearth' && scene.on === true && num(scene.imports) && Array.isArray(scene.pending), `the scene's state: ${JSON.stringify(scene)}`);
+    ok(scene?.kind === 'scene' && scene.name === 'hearth' && scene.on === true && Number.isInteger(scene.imports) && scene.imports >= 1 && Array.isArray(scene.pending), `the scene's state: ${JSON.stringify(scene)}`);
     ok(scene && 'running' in scene && 'level' in scene && 'scale' in scene && num(scene.three), 'with the scene\'s own info (loop, guard level, scale, three.js\'s load time)');
     const framed = (s.page?.frameStates || []).filter((f) => f.perf);
-    const loads = [scene, ...framed.map((f) => f.state?.scene)].filter(Boolean).reduce((n, x) => n + (x.imports || 0), 0);
-    ok(loads >= 2, `three.js loads in this tab, one per scene import in each document: ${loads}`);
+    ok(framed.some(f => {
+      const child = f.state?.scene;
+      return child?.kind === 'scene' && (child.through || (child.on && child.imports >= 1));
+    }), 'the course frame reports sharing the page background or drawing its own scene');
     ok(framed.length >= 1 && framed.every((f) => num(f.perf.dom)), `the course frame's speed: ${JSON.stringify(framed.map((f) => ({ frame: f.frame, dom: f.perf.dom, files: f.perf.glaze?.files?.map((x) => `${x.path}×${x.n}`), frames: f.perf.frames, scene: f.state?.scene })))}`);
     ok(num(s.background?.boot) && s.background?.wakes >= 1 && num(s.background?.uptime), `the worker's start ${s.background?.boot} ms, ${s.background?.wakes} wakes, up ${s.background?.uptime} ms`);
     const text = JSON.stringify(r.report);

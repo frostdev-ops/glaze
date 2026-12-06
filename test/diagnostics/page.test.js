@@ -117,29 +117,32 @@ const pageIn = (o = {}) => {
     takeRecords() { const r = this.held; this.held = []; return r; }
     disconnect() { this.off = true; }
   }
-  const frames = [];
+  const frames = [], timers = new Map(), listeners = new Map();
+  let id = 0;
   let now = 5000;
   const ctx = vm.createContext({
-    chrome: { runtime: { getURL: (f) => BASE + f } }, location: { href: 'https://x.instructure.com/courses/1' },
+    chrome: { runtime: { getURL: (f) => BASE + f, getManifest: () => require('../../extension/manifest.json') } }, location: { href: 'https://x.instructure.com/courses/1' },
     window: {}, innerWidth: 800, innerHeight: 600, matchMedia: () => ({ matches: false }),
-    document: { visibilityState: o.hidden ? 'hidden' : 'visible', documentElement: node('HTML'), body: node('BODY'), querySelectorAll: () => [],
-      getElementsByTagName: (t) => (t === '*' ? { length: 1234 } : { length: 0 }) },
+    document: { visibilityState: o.hidden ? 'hidden' : 'visible', documentElement: node('HTML'), body: node('BODY'), querySelectorAll: () => Array(1234).fill(node('DIV')),
+      addEventListener: (name, fn) => listeners.set(name, fn), removeEventListener: (name) => listeners.delete(name),
+    },
     performance: { now: () => now, getEntriesByType: (t) => entries[t] || [] },
     ...(o.noObserver ? {} : { PerformanceObserver }),
-    requestAnimationFrame: (f) => { frames.push(f); return frames.length; }, cancelAnimationFrame() {},
+    requestAnimationFrame: (f) => { frames.push(f); return f; }, cancelAnimationFrame(f) { const i = frames.indexOf(f); if (i >= 0) frames.splice(i, 1); },
+    setTimeout: (fn) => { timers.set(++id, fn); return id; }, clearTimeout: (id) => timers.delete(id),
     ...(o.globals || {}),
   });
-  ctx.window.top = ctx.window;
+  ctx.window.top = o.child ? {} : ctx.window;
   ctx.globalThis = ctx;
   vm.runInContext(fs.readFileSync(require.resolve('../../extension/diagnostics/page.js'), 'utf8'), ctx);
   // Run the animation frames queued so far, each `gap` ms after the last.
   const tick = (gaps) => { for (const gap of gaps) { const f = frames.shift(); if (!f) return; now += gap; f(now); } };
-  return { P: ctx.GZ_DIAG_PAGE, observers, tick, frames, plain: (v) => JSON.parse(JSON.stringify(v)) };
+  return { P: ctx.GZ_DIAG_PAGE, ctx, observers, tick, frames, timers, listeners, plain: (v) => JSON.parse(JSON.stringify(v)) };
 };
 
 test('perf: navigation timing, the element count and Glaze\'s own files by package path, a repeated file counted', () => {
   const { P, plain } = pageIn();
-  const p = plain(P.read(false).perf);
+  const p = plain(P.read(false, ['looks/scene-host.js']).perf);
   assert.deepEqual(p.nav, { ttfb: 212, dcl: 1803, load: 2651, type: 'navigate' });
   assert.equal(p.dom, 1234);
   assert.equal(p.age, 5000);
@@ -201,4 +204,82 @@ test('perf: where the browser lists none of Glaze\'s files or scripts, the repor
   assert.equal(p.loaf.glaze, undefined);
   const bare = pageIn({ buffered: { 'long-animation-frame': [{ duration: 300, blockingDuration: 250, scripts: [] }] } });
   assert.equal(bare.plain(bare.P.read(false).perf).loaf.scripts, undefined, 'no script named at all: no split claimed');
+});
+
+test('only a top or Glaze frame starts performance collection', () => {
+  const child = pageIn({ child: true });
+  child.P.sample();
+  assert.equal(child.P.read(false).perf, undefined);
+  assert.deepEqual([child.observers.length, child.frames.length, child.timers.size], [0, 0, 0]);
+});
+
+test('a partial sample is stopped on read and a late frame cannot outlive the report', () => {
+  const p = pageIn();
+  p.P.sample();
+  p.tick([0, 30]);
+  const frames = p.P.read(false).perf.frames;
+  assert.deepEqual([frames.n, frames.ms, frames.partial], [1, 30, true]);
+  assert.equal(p.frames.length, 0);
+  assert.equal(p.timers.size, 0);
+  assert.ok(p.observers.every(ob => ob.off));
+});
+
+test('hiding a sampled page excludes its background interval', () => {
+  const p = pageIn();
+  p.P.sample(); p.tick([0, 16]);
+  p.ctx.document.visibilityState = 'hidden';
+  p.listeners.get('visibilitychange')?.();
+  p.ctx.document.visibilityState = 'visible';
+  p.tick([5000]);
+  assert.deepEqual(p.plain(p.P.read(false).perf.frames), { hidden: true });
+});
+
+test('an abandoned or interrupted report releases every observer and animation callback', () => {
+  for (const broken of [false, true]) {
+    const p = pageIn();
+    p.P.sample();
+    if (broken) {
+      p.ctx.performance.now = () => { throw Error('document gone'); };
+      assert.equal(p.P.read(false).perf.error, 'unread');
+    } else {
+      for (const fn of [...p.timers.values()]) fn();
+    }
+    assert.ok(p.observers.every(ob => ob.off), 'all observers released');
+    assert.equal(p.frames.length, 0);
+  }
+});
+
+test('a visible frame without animation timing does not report itself hidden', () => {
+  const p = pageIn({ globals: { requestAnimationFrame: undefined } });
+  p.P.sample();
+  assert.equal(p.P.read(false).perf.frames, undefined);
+});
+
+test('only known package paths and initiator types enter speed data, and fragments are not queries', () => {
+  const own = 'chrome-extension://abc/';
+  const file = 'looks/scene.js', privateFile = 'looks/private-seminar.js';
+  const resource = [file + '?v=1#a', file + '?v=1#b', file + '#c', privateFile, 'fonts/private-seminar.woff2']
+    .map(path => ({ name: own + path, duration: 10, initiatorType: 'private-seminar' }));
+  const scripts = [own + privateFile, 'moz-extension://other/tool.js', own + file, 'https://school.example/app.js']
+    .map(sourceURL => ({ sourceURL, duration: 5 }));
+  const p = pageIn({ entries: { resource }, buffered: { 'long-animation-frame': [{ duration: 80, scripts }] } });
+  const perf = p.plain(p.P.read(false).perf);
+  assert.doesNotMatch(JSON.stringify(perf), /private-seminar|moz-extension|school.example/);
+  assert.deepEqual(perf.glaze.files.map(f => [f.path, f.n, f.q]), [[file, 3, 1]]);
+  assert.deepEqual(perf.loaf.glaze, { [file]: 5 });
+  assert.deepEqual(perf.loaf.scripts, { glaze: 5, page: 5, unattributed: 10 });
+});
+
+test('unfinished navigation milestones are absent until the browser records them', () => {
+  const p = pageIn({ entries: { navigation: [{ responseStart: 20, domContentLoadedEventEnd: 0, loadEventEnd: 0, type: 'navigate' }] } });
+  assert.deepEqual(p.plain(p.P.read(false).perf.nav), { ttfb: 20, type: 'navigate' });
+});
+
+test('the mark scan supplies the DOM count in a single document traversal', () => {
+  const p = pageIn(), doc = p.ctx.document;
+  let scans = 0;
+  doc.querySelectorAll = () => { scans++; return [doc.documentElement, doc.body]; };
+  doc.getElementsByTagName = () => { throw Error('second traversal'); };
+  assert.equal(p.P.read(false).perf.dom, 2);
+  assert.equal(scans, 1);
 });

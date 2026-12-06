@@ -14,7 +14,7 @@ const source = fs.readFileSync(file, 'utf8').replace(/^import \{[\s\S]*?\} from 
 // draw count and the drawing buffer's [width, height], so a test can make cost follow the pixels). Nothing in the VM moves
 // on its own: the test calls pump() to run the guard's MessageChannel ticks, each one 1 ms of fake time, tick() to run
 // an animation frame, and advance() to move the clock, running the timers that come due.
-exports.engine = ({ latency = null, glsl = null, preview = false, submitMs = 0 } = {}) => {
+exports.engine = ({ latency = null, glsl = null, preview = false, submitMs = 0, math = Math } = {}) => {
   let next = 0, now = 1000, draws = 0, renderer = null;
   const posted = []; // what the page above (the editor, when preview is true) is told
   const frames = new Map(), listeners = new Map(), canvasListeners = new Map(), docListeners = new Map(), queue = [], timers = new Map();
@@ -41,7 +41,7 @@ exports.engine = ({ latency = null, glsl = null, preview = false, submitMs = 0 }
   class Cam { constructor() { this.isPerspectiveCamera = false; } }
   class Persp extends Cam { constructor() { super(); this.isPerspectiveCamera = true; this.position = { set() {} }; } lookAt() {} updateProjectionMatrix() {} }
   const ctx = {
-    WebGLRenderer: Renderer, Color, ColorManagement: {}, Scene: class { constructor() { this.children = []; } add(o) { this.children.push(o); } remove(o) { this.children = this.children.filter((c) => c !== o); } },
+    Math: math, WebGLRenderer: Renderer, Color, ColorManagement: {}, Scene: class { constructor() { this.children = []; } add(o) { this.children.push(o); } remove(o) { this.children = this.children.filter((c) => c !== o); } },
     Mesh, Points: Mesh, PlaneGeometry: Geometry, BufferGeometry: Geometry, Float32BufferAttribute: class { constructor(a, n) { this.count = a.length / n; } },
     ShaderMaterial: Material, RawShaderMaterial: Material, OrthographicCamera: Cam, PerspectiveCamera: Persp,
     CustomBlending: 5, AddEquation: 100, OneFactor: 201, DstColorFactor: 208, OneMinusSrcAlphaFactor: 206, OneMinusSrcColorFactor: 204,

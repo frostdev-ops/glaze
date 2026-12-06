@@ -744,3 +744,24 @@ test('info: the drawing loop, the guard\'s level, scale and last measured frame,
   b.scene.stop();
   assert.equal(plain(b.scene.info).stopped, true);
 });
+
+test('a new scene guard starts with no previous scene step', async () => {
+  const e = engine({ latency: 20 }), w = watch(e);
+  w.scene.update(base); await e.pump(); await frames(e, 30);
+  assert.equal(w.scene.info.step.why, 'over');
+  w.scene.update({ ...base, name: 'mist' });
+  assert.equal(w.scene.info.level, 0);
+  assert.equal(w.scene.info.step, null);
+});
+
+test('normal guard measurements do no diagnostic rounding until info is read', async () => {
+  let rounds = 0;
+  const math = Object.create(Math);
+  math.round = v => { rounds++; return Math.round(v); };
+  const e = engine({ latency: 5, math }), w = watch(e);
+  w.scene.update(base);
+  rounds = 0;
+  await e.pump();
+  assert.equal(rounds, 0);
+  assert.equal(w.scene.info.ms, 5);
+});

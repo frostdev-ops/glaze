@@ -287,8 +287,8 @@ test('perf: the GPU the browser names, and the worker\'s start, uptime and wakes
     }
   };
   try {
-    const { chrome } = fakeChrome({ session: { 'diag:wakes': 7 } });
-    const r = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: { ...nav, deviceMemory: 8 }, started: 1000, now: () => 61000, boot: 412 });
+    const { chrome } = fakeChrome({ session: { 'diag:wakes': 6 } });
+    const r = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: { ...nav, deviceMemory: 8 }, started: 1000, now: () => 61000, boot: 412, wakes: Promise.resolve(7) });
     assert.deepEqual(r.report.sections.environment.gpu, { webgl: 2, renderer: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', vendor: 'Google Inc. (Apple)' });
     assert.equal(r.report.sections.environment.memory, 8);
     assert.deepEqual(made, ['webgl2', 'lost'], 'its context is given back');
@@ -298,4 +298,73 @@ test('perf: the GPU the browser names, and the worker\'s start, uptime and wakes
   const { chrome } = fakeChrome();
   const r = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
   assert.equal(r.report.sections.environment.gpu, undefined, 'no canvas, no GPU');
+});
+
+test('GPU collection releases its context when reading the renderer throws', async (t) => {
+  let released = 0;
+  globalThis.OffscreenCanvas = class {
+    getContext() { return {
+      getExtension: name => name === 'WEBGL_lose_context' ? { loseContext() { released++; } } : null,
+      getParameter() { throw Error('context lost'); },
+    }; }
+  };
+  t.after(() => { delete globalThis.OffscreenCanvas; });
+  const { chrome } = fakeChrome();
+  const { report } = await REPORT.answer({ op: 'build', summary: 'lag' }, own, { chrome, siteOf, navigator: nav });
+  assert.equal(report.sections.environment.gpu, undefined);
+  assert.equal(released, 1);
+});
+
+test('simultaneous builds cannot replace each other’s page reader mid-sample', async () => {
+  const tab = { id: 5, windowId: 1, url: SCHOOL + '/courses/1' };
+  const { chrome } = fakeChrome({ tabs: [settingsTab, tab] });
+  let reader = 0;
+  const order = [];
+  chrome.scripting.executeScript = async ({ files, args }) => {
+    if (files) { order.push('inject'); reader++; return []; }
+    if (args.length === 1) { order.push('sample'); return [{ frameId: 0, result: 'sampling' }]; }
+    order.push('read');
+    return [top({ perf: { dom: reader } })];
+  };
+  const build = () => REPORT.answer({ op: 'build', summary: 'lag', tab: 5 }, own, { chrome, siteOf, navigator: nav });
+  const reports = await Promise.all([build(), build()]);
+  assert.deepEqual(order, ['inject', 'sample', 'read', 'inject', 'sample', 'read']);
+  assert.deepEqual(reports.map(r => r.report.sections.page.perf.dom).sort(), [1, 2]);
+});
+
+test('perf-only and scene-only frames cannot displace existing feature snapshots at the frame limit', async () => {
+  const tab = { id: 5, windowId: 1, url: SCHOOL + '/courses/1' };
+  const frames = () => [top(), ...Array.from({ length: 20 }, (_, i) => ({
+    frameId: i + 1, result: { perf: { dom: 40 }, ...(i % 2 && { state: { scene: { on: false } } }) },
+  })), { frameId: 21, result: { state: { writer: { open: 1 } }, perf: { dom: 100 } } }];
+  const { chrome } = fakeChrome({ tabs: [settingsTab, tab], frames });
+  const { report } = await REPORT.answer({ op: 'build', summary: 'lag', tab: 5 }, own, { chrome, siteOf, navigator: nav });
+  const framed = report.sections.page.frameStates;
+  assert.equal(framed.length, 20);
+  assert.deepEqual(framed.find(f => f.frame === 21)?.state, { writer: { open: 1 } });
+});
+
+test('a child frame losing permission during collection still returns the selected top page', async () => {
+  const tab = { id: 5, windowId: 1, url: SCHOOL + '/courses/1' };
+  const { chrome } = fakeChrome({ tabs: [settingsTab, tab] });
+  chrome.scripting.executeScript = async ({ files, args, target }) => {
+    if (files || args?.length === 1) return [];
+    if (target.allFrames) throw Error('frame no longer accessible');
+    return [top({ perf: { dom: 312 } })];
+  };
+  const { report } = await REPORT.answer({ op: 'build', summary: 'lag', tab: 5 }, own, { chrome, siteOf, navigator: nav });
+  assert.equal(report.sections.page.perf?.dom, 312);
+});
+
+test('report readers recognize bundled artwork from the installed catalogs behind manifest wildcards', async (t) => {
+  globalThis.GZ_LX = require('../../extension/looks/lookx.js');
+  globalThis.GZ_PET_SPRITES = require('../../extension/pet/petsprites.js');
+  t.after(() => { delete globalThis.GZ_LX; delete globalThis.GZ_PET_SPRITES; });
+  const tab = { id: 5, windowId: 1, url: SCHOOL + '/courses/1' };
+  const { chrome, log } = fakeChrome({ tabs: [settingsTab, tab] });
+  await REPORT.answer({ op: 'build', summary: 'lag', tab: 5 }, own, { chrome, siteOf, navigator: nav });
+  const scope = log.executed.find(call => call.func).args[0];
+  for (const file of ['assets/art/stickers/study/coffee.webp', 'assets/art/pets/cat/sprites.webp', 'assets/art/cursors/aurora/default@2x.png']) {
+    assert.ok(scope.files.includes(file), file);
+  }
 });

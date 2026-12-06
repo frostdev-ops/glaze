@@ -18,7 +18,7 @@ const background = source.match(/background: (\(el\) => \{.*\}),\n/)[1];
 const on = source.match(/^  const on = .*;$/m)[0];
 const loader = source.slice(source.indexOf('  const loading = new Map();'), source.indexOf("  // Moodle's extras"));
 const settle = () => new Promise(setImmediate);
-const rig = ({ kind = 'scene', parts = null, glsl = false, needFails = false, enabled = true, solo = true, importFails = 0, startFails = 0, updateFails = 0, hostFails = null, hostHangs = 0, hostSilent = false, glslHangs = 0, glslFails = 0, importHangs = 0 } = {}) => {
+const rig = ({ legacyCollector = false, kind = 'scene', parts = null, glsl = false, needFails = false, enabled = true, solo = true, importFails = 0, startFails = 0, updateFails = 0, hostFails = null, hostHangs = 0, hostSilent = false, glslHangs = 0, glslFails = 0, importHangs = 0 } = {}) => {
   const log = { starts: [], updates: [], needs: [], answers: [], held: [], stops: 0, removed: 0, imports: 0, placements: 0, files: [], urls: [], listeners: new Map(), states: {} };
   const timers = new Map(); let nextTimer = 0;
   let failScene = null;
@@ -28,6 +28,7 @@ const rig = ({ kind = 'scene', parts = null, glsl = false, needFails = false, en
     settings: { enabled, enhance: { quizLight: true } }, links: [1], hid: () => false, palette: { '--gz-surface-2': '#202030', '--gz-accent': '#abcdef' },
     setAttr() {},
     html: { hasAttribute: () => false, getAttribute: () => 'normal', toggleAttribute() {} },
+    GZ_SPEC: require('../../extension/content/defaults.js').GZ_SPEC,
     worn: { bg: { kind, scene: 'mist', intensity: 50, colors: [] } },
     GZ_SCENE_LOOK: () => ({ dim: 0.3, amount: 0.5, pace: 1 }), GZ_BG_COLORS: () => ['#111111', '#222222', '#333333'],
     document: { hidden: false, body: { append() {}, setAttribute() {}, removeAttribute() {} }, createElement: canvas, getElementById: () => null, querySelectorAll: () => [], addEventListener: (event, fn) => log.listeners.set(event, fn) },
@@ -53,11 +54,13 @@ const rig = ({ kind = 'scene', parts = null, glsl = false, needFails = false, en
     need: (file, ready) => { if (file === 'looks/scene-host.js') { ctx.GZ_SCENE_HOST = { place() {}, clear() {}, share() {} }; return Promise.resolve(); } log.needs.push(file); return needFails ? Promise.reject(new Error('no')) : Promise.resolve().then(() => { if (!ready()) ctx.GZ_GLSL = {}; }); },
     applySettings: () => ctx.api.syncScene(), // the settings paint finishes by syncing the scene
     GZ_CTX: { parts: () => ctx.parts },
-    GZ_DIAG: { state: (k, f) => { log.states[k] = f; } },
+    GZ_DIAG: legacyCollector ? { log() {} } : { state: (k, f) => { log.states[k] = f; } },
     parts, GZ_GLSL: glsl ? {} : undefined,
     JSON, Promise, setTimeout: (fn, ms) => { timers.set(++nextTimer, { fn, ms }); return nextTimer; }, clearTimeout: (id) => timers.delete(id),
   });
   vm.runInContext(`${on}\n${hostFails === null && !hostHangs && !glslHangs && !glslFails ? '' : loader}\n${block}; globalThis.api = { syncScene, stopScene, sceneAgain, sceneKind, sceneSig, sceneOpts, background: ${background}, state: () => ({ scene, sceneCanvas, sceneFailed, sceneBad }) };`, ctx);
+  // The worker injects the report reader before asking the registered features for their state.
+  vm.runInContext(fs.readFileSync(require.resolve('../../extension/diagnostics/page.js'), 'utf8'), ctx);
   // waits(): the delays of what is scheduled to try again (need()'s own one-minute forgetting left out).
   return { api: ctx.api, log, ctx, timers, waits: () => [...timers.values()].map((t) => t.ms).filter((ms) => ms < 60000), retry: async () => { const [id, timer] = [...timers].find(([, timer]) => timer.ms < 60000) || []; assert.ok(timer, 'a recovery attempt must be scheduled'); timers.delete(id); timer.fn(); await settle(); }, fail: (...a) => failScene(...a) };
 };
@@ -794,4 +797,26 @@ test('the scene snapshot: what is drawn, imports under way, retries counted apar
   d.api.syncScene(); await settle();
   for (let i = 0; i < 2; i++) await d.retry();
   assert.deepEqual(['draws', 'bad'].map((k) => plain(d.log.states.scene())[k]), [3, true], 'three drawing tries, then the Look is held broken');
+});
+
+test('a log-only collector cannot interrupt content startup', async () => {
+  const r = rig({ legacyCollector: true });
+  r.api.syncScene(); await settle();
+  assert.equal(r.log.starts.length, 1);
+});
+
+test('a healthy replacement Look is not reported as held broken', async () => {
+  const r = rig();
+  r.api.syncScene(); await settle(); r.fail('budget');
+  assert.equal(r.log.states.scene().bad, true);
+  r.ctx.worn.bg.scene = 'hearth';
+  r.api.syncScene(); await settle();
+  assert.equal(r.log.states.scene().on, true);
+  assert.equal(r.log.states.scene().bad, false);
+});
+
+test('free text in an older cached course Look cannot enter the scene snapshot', () => {
+  const r = rig();
+  r.ctx.worn.bg = { kind: 'private-course-title', scene: 'https://school.example/student-work' };
+  assert.doesNotMatch(JSON.stringify(r.log.states.scene()), /private-course-title|student-work|school.example/);
 });
