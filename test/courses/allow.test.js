@@ -154,7 +154,7 @@ const BBS = 'https://bb.school.edu';
 test('first screen: the grant waits for the page\'s own check; its yes is checked again, approves the site and registers it, and the first visit gets Glaze with no card', async () => {
   const w = worker({ net: { [`${BBS}/learn/api/public/v1/system/version`]: BB } });
   assert.deepEqual(await w.send(allow('ask', { origin: BBS }), welcome), { ok: true });
-  assert.ok(Object.values(w.store.session).length === 1, 'what was asked is kept where a sleeping worker finds it');
+  assert.ok(Object.keys(w.store.session).filter((k) => k !== 'diag:wakes').length === 1, 'what was asked is kept where a sleeping worker finds it');
   await w.grant(`${BBS}/*`);
   assert.deepEqual([w.store.local.ultra, w.fetched, w.sites()], [undefined, [], []], 'the grant alone takes nothing: the page is checking the site');
   assert.deepEqual(await w.send(allow('yes', { origin: BBS, kind: 'ultra', url: `${BBS}/` }), welcome), { ok: true });
@@ -162,7 +162,7 @@ test('first screen: the grant waits for the page\'s own check; its yes is checke
   assert.deepEqual(w.store.local.ultra, [BBS]);
   assert.deepEqual(w.sites(), [`ultra:${BBS}`]);
   assert.deepEqual(w.registered.find((s) => s.id === `ultra:${BBS}`).js, ULTRA_FIRST);
-  assert.deepEqual(Object.values(w.store.session), [], 'and forgets what was asked');
+  assert.deepEqual(Object.keys(w.store.session).filter((k) => k !== 'diag:wakes'), [], 'and forgets what was asked');
   // The first page there: Glaze is registered on it; a report from its detector (All sites) is no question.
   await w.send('ultra', page(`${BBS}/ultra/course`));
   await settle();
