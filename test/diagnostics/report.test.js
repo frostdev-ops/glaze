@@ -247,3 +247,55 @@ test('older Writer progress and successful resize notices do not appear in a rep
   const { report } = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
   assert.deepEqual(report.sections.logs.map(e => e.m), ['notice: That picture could not be read.']);
 });
+
+// Speed (docs/diagnostics.md): the page's frames sample a second of animation frames before they are read, the page's and
+// each Glaze frame's perf go in, the GPU the browser names, and the worker's start and wakes.
+test('perf: frames sample first, then the page and its Glaze frames give their speed', async () => {
+  const a = { id: 5, windowId: 1, url: `${SCHOOL}/courses/123/assignments/9` };
+  const perf = { dom: 900, glaze: { n: 2, ms: 600, files: [{ path: 'vendor/three.js', n: 2, q: 2, ms: 600, max: 310, as: 'other' }] }, frames: { n: 58, p50: 16.7, p95: 33.4, max: 50, ms: 1000 } };
+  const calls = [];
+  const frames = (_, args) => {
+    calls.push([args.length, Date.now()]);
+    if (args.length === 1) return [{ frameId: 0, result: 'sampling' }, { frameId: 4, result: 'hidden' }];
+    return [top({ perf }), { frameId: 4, result: { top: false, glaze: {}, perf: { dom: 40, frames: { hidden: true } } } }, { frameId: 6, result: { top: false, glaze: {} } }];
+  };
+  const { chrome } = fakeChrome({ tabs: [settingsTab, a], frames });
+  const r = await REPORT.answer({ op: 'build', summary: 'Glaze is laggy', tab: 5, outline: false }, own, { chrome, siteOf, navigator: nav });
+  assert.deepEqual(calls.map(([n]) => n), [1, 2], 'sample, then read');
+  assert.ok(calls[1][1] - calls[0][1] >= 1000, `read ${calls[1][1] - calls[0][1]} ms after the sample started`);
+  assert.deepEqual(r.report.sections.page.perf, perf);
+  assert.deepEqual(r.report.sections.page.frameStates, [{ frame: 4, perf: { dom: 40, frames: { hidden: true } } }]);
+});
+
+test('perf: no frame sampling, no wait', async () => {
+  const a = { id: 5, windowId: 1, url: `${SCHOOL}/courses/1` };
+  const frames = (_, args) => (args.length === 1 ? [{ frameId: 0, result: 'hidden' }] : [top()]);
+  const { chrome } = fakeChrome({ tabs: [settingsTab, a], frames });
+  const at = Date.now();
+  await REPORT.answer({ op: 'build', summary: 'x', tab: 5 }, own, { chrome, siteOf, navigator: nav });
+  assert.ok(Date.now() - at < 900);
+});
+
+test('perf: the GPU the browser names, and the worker\'s start, uptime and wakes', async () => {
+  const made = [];
+  globalThis.OffscreenCanvas = class {
+    getContext(kind) {
+      made.push(kind);
+      if (kind !== 'webgl2') return null;
+      return { RENDERER: 1, VENDOR: 2, getExtension: (n) => (n === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 3, UNMASKED_VENDOR_WEBGL: 4 } : n === 'WEBGL_lose_context' ? { loseContext: () => made.push('lost') } : null),
+        getParameter: (p) => ({ 1: 'WebKit WebGL', 2: 'WebKit', 3: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', 4: 'Google Inc. (Apple)' })[p] };
+    }
+  };
+  try {
+    const { chrome } = fakeChrome({ session: { 'diag:wakes': 7 } });
+    const r = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: { ...nav, deviceMemory: 8 }, started: 1000, now: () => 61000, boot: 412 });
+    assert.deepEqual(r.report.sections.environment.gpu, { webgl: 2, renderer: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M2, Unspecified Version)', vendor: 'Google Inc. (Apple)' });
+    assert.equal(r.report.sections.environment.memory, 8);
+    assert.deepEqual(made, ['webgl2', 'lost'], 'its context is given back');
+    const b = r.report.sections.background;
+    assert.deepEqual([b.uptime, b.boot, b.wakes], [60000, 412, 7]);
+  } finally { delete globalThis.OffscreenCanvas; }
+  const { chrome } = fakeChrome();
+  const r = await REPORT.answer({ op: 'build', summary: 'x' }, own, { chrome, siteOf, navigator: nav });
+  assert.equal(r.report.sections.environment.gpu, undefined, 'no canvas, no GPU');
+});
