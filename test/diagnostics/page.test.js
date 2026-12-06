@@ -199,4 +199,6 @@ test('perf: where the browser lists none of Glaze\'s files or scripts, the repor
   assert.equal(p.glaze, undefined, 'no files listed: none claimed');
   assert.deepEqual(p.loaf.scripts, { glaze: 0, page: 40, unattributed: 200 });
   assert.equal(p.loaf.glaze, undefined);
+  const bare = pageIn({ buffered: { 'long-animation-frame': [{ duration: 300, blockingDuration: 250, scripts: [] }] } });
+  assert.equal(bare.plain(bare.P.read(false).perf).loaf.scripts, undefined, 'no script named at all: no split claimed');
 });
