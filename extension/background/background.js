@@ -4873,17 +4873,24 @@ chrome.runtime.onConnect.addListener((port) => {
 // and then for the report itself. Only Settings, in its own tab or as the frame that claimed its ticket; the worker does
 // every tab call, as a framed Glaze page never may.
 globalThis.addEventListener?.('install', () => importScripts('../diagnostics/redact.js', '../diagnostics/report.js'));
-const diagStarted = Date.now();
 // How long this wake took to reach here, and wakes counted this browser session (one write per wake), for a report's speed.
-const diagBoot = Math.round(globalThis.performance?.now() ?? NaN);
-Promise.resolve().then(() => chrome.storage.session?.get('diag:wakes')).then((v) => v && chrome.storage.session.set({ 'diag:wakes': (v['diag:wakes'] || 0) + 1 })).catch(() => {});
+const diagBoot = Math.round(globalThis.performance?.now?.() ?? NaN);
+const diagStarted = Date.now() - (diagBoot || 0);
+const diagWakes = Promise.resolve().then(async () => {
+  const area = chrome.storage.session;
+  if (!area) return;
+  const prior = (await area.get('diag:wakes'))['diag:wakes'];
+  const wakes = (Number.isSafeInteger(prior) && prior >= 0 ? prior : 0) + 1;
+  await area.set({ 'diag:wakes': wakes });
+  return wakes;
+}).catch(() => undefined);
 chrome.runtime.onMessage.addListener((m, s, reply) => {
   if (m?.type !== 'glaze:diag-report') return;
   settingsFramesLoaded.then(async () => {
     if (!fromEditor(s) || !extensionOrigin(s) || !Number.isInteger(s.tab?.id) || !trustedFrame(s, 'settings')) return { ok: false, error: 'sender' };
     if (typeof GZ_DIAG_REPORT === 'undefined') importScripts('../diagnostics/redact.js', '../diagnostics/report.js');
     return GZ_DIAG_REPORT.answer(m, s, { chrome, siteOf: (tab) => seenSite({ id: chrome.runtime.id, tab, frameId: 0, url: tab.url }),
-      started: diagStarted, boot: diagBoot, kind: EVENT_PAGE ? 'event-page' : 'worker' });
+      started: diagStarted, boot: diagBoot, wakes: diagWakes, loadable: LOADABLE, kind: EVENT_PAGE ? 'event-page' : 'worker' });
   }).then(reply, () => reply({ ok: false, error: 'failed' }));
   return true;
 });

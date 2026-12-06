@@ -32,15 +32,21 @@ every tab call (`background.js` `glaze:diag-report`, `diagnostics/report.js`) an
 `diagnostics/page.js`, run in its frames only then.
 
 `page.perf` is read only while a report is built (`diagnostics/page.js`), in the top frame and each frame Glaze runs in:
-`nav` (`ttfb`, `dcl`, `load` in ms, `type`), `age` (ms since the page loaded), `dom` (elements), `glaze` (Glaze's own
-files from the resource timeline by package path: loads `n`, distinct queries `q`, `ms`, `max`, `as`, `bytes` where given),
+`nav` (`ttfb`, `dcl`, `load` in ms, `type`), `age` (ms since the document’s time origin), `dom` (elements), `glaze` (Glaze's own
+files recognized from the resource timeline by exact package path: loads `n`, distinct queries `q`, `ms`, `max`, `as`, `bytes` where given),
 `longtask`, `loaf` (long animation frames, with `blocking` and, where scripts are named, `scripts` time split
 `glaze`/`page`/`unattributed` and `glaze` by file) and `event` (slow events, `interactions`), each `{ n, max, p95, total }`,
-and `frames`: a second of animation frames (`n`, `p50`, `p95`, `max`, `ms`) or `{ hidden: true }`. A key is absent where
-the browser doesn't have it: WebKit has no `longtask` or `loaf`, and Chromium lists no extension's loads in a page's
-timeline and names no extension's scripts in `loaf`, so there `glaze` is absent and three.js's loads are the `scene`
-snapshot's `imports` (each import loads three.js anew) in each document, with `three` its load time. The worker waits
-1.1 s for the frame sample before it reads the page.
+and `frames`: a second of visible animation frame intervals (`n`, `p50`, `p95`, `max`, `ms`). A sample cut short
+has `partial: true`. Percentiles and the maximum require at least one interval. Hiding the page during sampling gives
+`{ hidden: true }`. A key is absent where the browser doesn't have it: WebKit has no `longtask` or `loaf`, and Chromium
+lists no extension's loads in a page's timeline and names no extension's scripts in `loaf`. Glaze recognizes exact paths
+from the manifest, its page loader, bundled fonts and artwork catalogs. It omits unknown filenames and keeps query values out of the
+report. Each document's `scene.imports` counts module import attempts, including retries and media backgrounds. A running
+3D scene also gives `three`, the time its three.js import took. A course frame sharing the top page's scene can have zero
+imports. The worker waits 1.1 s when a frame is sampling. Each sampler releases its observers and animation callback when
+it finishes or reaches its deadline, even if the worker never reads it. Navigation milestones appear once recorded.
+The DOM count comes from the same scan that counts Glaze’s marks. At the 20-frame limit, frames with other feature
+snapshots take priority over frames that only report performance or scene state.
 
 Before the logs are read, every open school tab (all its frames) and every Glaze page is asked to write what it holds
 (`{ type: 'glaze:diag-flush' }`, 1.5 s at most each).

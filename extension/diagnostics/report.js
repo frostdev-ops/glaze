@@ -75,16 +75,18 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   // The GPU the browser names (WebGL's unmasked renderer where it gives it; Firefox's own RENDERER is already that), from a
   // 1x1 context given back at once.
   const gpu = (ua) => {
+    let gl;
     try {
       const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1) : globalThis.document?.createElement('canvas');
-      let webgl = 2, gl = canvas?.getContext('webgl2');
+      let webgl = 2;
+      gl = canvas?.getContext('webgl2');
       if (!gl) { webgl = 1; gl = canvas?.getContext('webgl'); }
       if (!gl) return undefined;
       const info = /Firefox\//.test(ua) ? null : gl.getExtension('WEBGL_debug_renderer_info');
-      const out = { webgl, renderer: str(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 200), vendor: str(gl.getParameter(info ? info.UNMASKED_VENDOR_WEBGL : gl.VENDOR)).slice(0, 100) };
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return out;
-    } catch { return undefined; }
+      return { webgl, renderer: str(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 200), vendor: str(gl.getParameter(info ? info.UNMASKED_VENDOR_WEBGL : gl.VENDOR)).slice(0, 100) };
+    } catch { return undefined; } finally {
+      try { gl?.getExtension('WEBGL_lose_context')?.loseContext(); } catch { /* context already gone */ }
+    }
   };
 
   // ---- environment: what Settings measured of the screen, and the device's memory, cores, GPU and storage.
@@ -378,7 +380,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   const background = async (c, env) => {
     const scripts = await safe(() => c.scripting.getRegisteredContentScripts(), []) || [];
     const alarms = await safe(() => c.alarms.getAll(), []) || [];
-    const wakes = num((await safe(() => c.storage.session?.get('diag:wakes'), {}))?.['diag:wakes']);
+    const wakes = num(await env.wakes);
     return {
       kind: env.kind || 'worker', uptime: Number.isFinite(env.started) ? Math.max(0, (env.now?.() ?? Date.now()) - env.started) : undefined,
       boot: num(env.boot), wakes,
@@ -401,17 +403,45 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     return found.find((t) => t.id === s.tab?.openerTabId)
       || found.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0) || b.id - a.id)[0] || null;
   };
-  const page = async (c, tab, site, { outline, framed }) => {
+  // Exact names for the manifest's wildcard artwork, from the same catalogs that select the files on the page.
+  const pageFiles = (loadable) => {
+    const files = [...(loadable || [])], looks = globalThis.GZ_LX, pets = globalThis.GZ_PET_SPRITES;
+    if (looks) {
+      for (const id of looks.BUNDLED.keys()) files.push(looks.file(id));
+      for (const [set, cursor] of Object.entries(looks.CURSORS)) {
+        for (const kind of ['default', 'pointer']) {
+          const base = 'assets/art/cursors/' + set + '/' + kind;
+          files.push(base + '.png');
+          if (cursor.svg) files.push(base + '.svg', base + '@2x.png');
+        }
+      }
+    }
+    if (pets) for (const id of ['study-buddy', ...Object.keys(pets.BUILTIN)]) {
+      const { path, reactions } = pets.picture(id);
+      files.push(path, reactions);
+    }
+    return files;
+  };
+  const page = async (c, tab, site, { outline, framed, loadable }) => {
     let u;
     try { u = new URL(tab.url); } catch { return null; }
     const out = { lms: site.kind, origin: u.origin, route: R.route(u.pathname), frame: framed ? 'embedded' : 'tab' };
-    const target = { tabId: tab.id, allFrames: true };
+    let target = { tabId: tab.id, allFrames: true };
+    const execute = async details => {
+      try { return await c.scripting.executeScript({ target, ...details }); }
+      catch (error) {
+        if (!target.allFrames) throw error;
+        target = { tabId: tab.id, allFrames: false };
+        return c.scripting.executeScript({ target, ...details });
+      }
+    };
     const ran = await safe(async () => {
-      try { await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); } catch { target.allFrames = false; await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); }
+      await execute({ files: ['diagnostics/page.js'] });
       // A second of animation frames in each frame on screen, read with the rest.
-      const sampling = await safe(() => c.scripting.executeScript({ target, func: (origin) => location.origin === origin ? globalThis.GZ_DIAG_PAGE?.sample?.() ?? null : null, args: [site.origin] }), []);
+      const scope = { origin: site.origin, files: pageFiles(loadable) };
+      const sampling = await safe(() => execute({ func: (scope) => location.origin === scope.origin ? globalThis.GZ_DIAG_PAGE?.sample?.(scope.files) ?? null : null, args: [scope] }), []);
       if ((Array.isArray(sampling) ? sampling : []).some((r) => r?.result === 'sampling')) await new Promise((r) => setTimeout(r, SAMPLE_WAIT));
-      return c.scripting.executeScript({ target, func: (o, origin) => location.origin === origin ? globalThis.GZ_DIAG_PAGE?.read(o) ?? null : null, args: [outline === true, site.origin] });
+      return execute({ func: (o, scope) => location.origin === scope.origin ? globalThis.GZ_DIAG_PAGE?.read(o, scope.files) ?? null : null, args: [outline === true, scope] });
     }, null);
     const results = (Array.isArray(ran) ? ran : []).filter((r) => isObj(r?.result));
     const top = results.find((r) => r.frameId === 0)?.result || results.find((r) => r.result.top)?.result;
@@ -427,12 +457,27 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       if (top.state) out.state = top.state;
       if (isObj(top.perf)) out.perf = top.perf;
       const has = (v) => isObj(v) && Object.keys(v).length > 0;
-      const framed = results.filter((r) => r.result !== top && (has(r.result.state) || has(r.result.perf))).slice(0, 20)
-        .map((r) => ({ frame: r.frameId, ...(has(r.result.state) && { state: r.result.state }), ...(has(r.result.perf) && { perf: r.result.perf }) }));
-      if (framed.length) out.frameStates = framed;
+      const framed = results.filter(r => r.result !== top && (has(r.result.state) || has(r.result.perf)));
+      if (framed.length > 20) {
+        // Preserve the feature evidence older reports kept when many frames also have performance data.
+        const feature = r => Object.keys(r.result.state || {}).some(k => k !== 'scene');
+        framed.sort((a, b) => Number(feature(b)) - Number(feature(a)));
+        framed.length = 20;
+      }
+      if (framed.length) out.frameStates = framed.map(r => ({ frame: r.frameId,
+        ...(has(r.result.state) && { state: r.result.state }), ...(has(r.result.perf) && { perf: r.result.perf }) }));
       if (outline && top.outline) { out.outline = top.outline; out.outlineNodes = top.outlineNodes; if (top.outlineCut) out.outlineCut = true; }
     } else out.unread = true;
     return out;
+  };
+
+  // The injected reader owns one sample per document. Another Settings tab may build a report at the same time.
+  const pageReads = new Map();
+  const readPage = async (c, tab, site, options) => {
+    const read = (pageReads.get(tab.id) || Promise.resolve()).then(() => page(c, tab, site, options));
+    const done = read.catch(() => {});
+    pageReads.set(tab.id, done);
+    try { return await read; } finally { if (pageReads.get(tab.id) === done) pageReads.delete(tab.id); }
   };
 
   // ---- logs: every open school tab and extension page writes what it holds now (C's 'glaze:diag-flush'), then the store.
@@ -570,7 +615,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     if (!known.complete) return { ok: false, error: 'redaction' };
     await run('storage', () => storage(c));
     await run('background', () => background(c, env));
-    if (tab && site && (!m.origin || site.origin === m.origin)) await run('page', () => page(c, tab, site, { outline: m.outline === true && m.origin === site.origin, framed: s.frameId > 0 }));
+    if (tab && site && (!m.origin || site.origin === m.origin)) await run('page', () => readPage(c, tab, site, { loadable: env.loadable, outline: m.outline === true && m.origin === site.origin, framed: s.frameId > 0 }));
     await run('logs', () => logs(c, siteOf));
     const report = { schema: 1, summary, contact, created: new Date(env.now?.() ?? Date.now()).toISOString(), glaze: await glaze(c, nav), sections };
     const clean = R.report(report, known, { schemaKeys: true });

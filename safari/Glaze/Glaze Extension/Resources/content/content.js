@@ -1330,7 +1330,10 @@
       if (!tabFrame) syncThrough();
     }).catch((error) => { if (scenePending === pending) retryScene(key, error, !pending.draw); });
   };
-  globalThis.GZ_DIAG?.state('scene', () => ({ kind: bgKind(), name: worn.bg.scene, on: !!scene, through: thru, imports: sceneLoadId, pending: Object.keys(scenePending?.needs || {}), loads: sceneRetry?.loads, draws: sceneRetry?.draws, failed: sceneFailed, bad: !!sceneBad, ...scene?.info }));
+  globalThis.GZ_DIAG?.state?.('scene', () => globalThis.GZ_DIAG_PAGE?.sceneState?.({
+    kind: bgKind(), name: worn.bg.scene, scene, through: thru, imports: sceneLoadId, pending: scenePending,
+    retry: sceneRetry, failed: sceneFailed, bad: !!sceneBad && sceneBad === sceneSig(),
+  }));
   document.addEventListener('glaze:parts', () => settings.enabled && links.length ? applySettings() : syncScene());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sceneShown = Date.now(); if (!document.hidden && sceneFailed) sceneAgain(); else syncScene(); });
 

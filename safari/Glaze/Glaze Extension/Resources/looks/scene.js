@@ -1372,7 +1372,7 @@ const budgetGuard = (gl, levels, { probe = false, apply, fail, step = () => {}, 
   // Unmeasured student code must never graduate to a full frame.
   const quit = () => { if (probe) return to(levels.length, 'probe-unmeasured', 0); kill(); };
   const judge = (ms, tainted) => {
-    last = Math.round(ms * 10) / 10;
+    last = ms;
     if (level < 0 && ms >= T.probeFail) return to(levels.length, 'probe', ms);
     // A reading that is only an upper bound (the loop was blocked) and is over budget says nothing about the GPU, unless it
     // keeps coming: a page that is late on every sampled frame for seconds is too slow as it is. A CPU renderer does that to
@@ -1438,7 +1438,7 @@ const budgetGuard = (gl, levels, { probe = false, apply, fail, step = () => {}, 
     // While a sampled frame is still on the GPU the loop doesn't queue another: a slow shader can't build a backlog.
     get busy() { return waiting; },
     get scale() { return level < 0 ? T.probeScale : levels[level].scale; },
-    get ms() { return last; },
+    get ms() { return last === null ? null : Math.round(last * 10) / 10; },
   };
 };
 // -- end budget guard
@@ -1677,6 +1677,7 @@ export const start = (canvas, live = () => true, onFail = () => {}, onStep = () 
         name = key;
         g?.kill();
         g = null;
+        stepped = null;
         still = false;
         if (shader !== null) {
           // A shader reaches GL only through here, and only after the checker has passed it (again: the sanitizer did once).

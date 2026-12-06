@@ -21,10 +21,11 @@ var GZ_DIAG_PAGE = (() => {
     return PARTS.has(prefix) ? prefix : '';
   };
   // Glaze's marks on the page, by name: how many elements carry each.
-  const glaze = (doc) => {
+  const elements = doc => doc.querySelectorAll('*');
+  const glaze = (doc, nodes = elements(doc)) => {
     const marks = {}, parts = {}, frames = {};
     const count = (o, k) => { if (k) o[k] = (o[k] || 0) + 1; };
-    for (const el of doc.querySelectorAll('*')) {
+    for (const el of nodes) {
       for (const a of el.getAttributeNames()) if (MARKS.has(a)) count(marks, a);
       count(parts, part(el.id));
       for (const c of el.classList || []) count(parts, part(c));
@@ -66,103 +67,147 @@ var GZ_DIAG_PAGE = (() => {
     const s = list.filter(Number.isFinite).sort((a, b) => a - b);
     return { n: s.length, max: r1(s.at(-1)) ?? 0, p95: r1(pct(s, 0.95)) ?? 0, total: r1(s.reduce((a, b) => a + b, 0)) };
   };
-  const own = () => { try { return chrome.runtime.getURL('').toLowerCase(); } catch { return null; } };
-  const pathOf = (url, base) => (base && typeof url === 'string' && url.toLowerCase().startsWith(base) ? url.slice(base.length).split(/[?#]/, 1)[0] : '');
+  // A resource entry or script source can name any path, including missing files under our origin.
+  // Accept exact names from the package. A wildcard in the manifest does not establish a filename.
+  const paths = (loadable) => {
+    const m = chrome.runtime.getManifest();
+    return new Set([...loadable, ...(m.content_scripts || []).flatMap(s => [...(s.js || []), ...(s.css || [])]),
+      ...(m.web_accessible_resources || []).flatMap(r => r.resources || []).filter(f => !f.includes('*')),
+      'fonts/inter.woff2', 'fonts/atkinson-400.woff2', 'fonts/atkinson-700.woff2']);
+  };
+  const pathOf = (url, files) => {
+    if (typeof url !== 'string' || !url) return '';
+    const match = /^([\w-]+-extension:\/\/[^/]+\/)([^?#]+)(?:[?#]|$)/i.exec(url);
+    if (!match || !files.has(match[2])) return '';
+    const [, origin, file] = match;
+    const base = origin.toLowerCase();
+    if (base === chrome.runtime.getURL('').toLowerCase()) return file;
+    // Some web-accessible files have their own browser-assigned host.
+    return base === chrome.runtime.getURL(file).slice(0, -file.length).toLowerCase() ? file : '';
+  };
+  const initiators = words('audio beacon body css early-hint embed fetch frame iframe icon image img input link navigation object ping script track video xmlhttprequest');
   const entries = (type) => { try { return performance.getEntriesByType(type) || []; } catch { return []; } };
-  // Long tasks, long animation frames and slow events: buffered entries, from an observer each, where the browser has the type.
   const KINDS = { longtask: 'longtask', 'long-animation-frame': 'loaf', event: 'event' };
-  let watching = null;
   const watch = () => {
-    if (watching) return watching;
-    watching = {};
+    const observers = [];
     const P = globalThis.PerformanceObserver, types = P?.supportedEntryTypes || [];
     for (const type of Object.keys(KINDS)) {
       if (!types.includes(type)) continue;
       try {
-        const list = [], ob = new P((l) => list.push(...l.getEntries()));
+        const list = [], ob = new P(l => { for (const entry of l.getEntries()) list.push(entry); });
         ob.observe({ type, buffered: true, ...(type === 'event' && { durationThreshold: 104 }) });
-        watching[type] = { ob, list };
+        observers.push({ type, ob, list });
       } catch { /* not observable here */ }
     }
-    return watching;
+    return observers;
   };
-  let frames = null;
-  // A second of animation frames, while the page is on screen: what scrolling and animation feel like now.
-  const sample = () => {
-    watch();
-    if (document.visibilityState !== 'visible' || typeof requestAnimationFrame !== 'function') { frames = { hidden: true }; return 'hidden'; }
-    const gaps = [];
-    let first = 0, last = 0;
-    frames = { gaps };
-    const step = (t) => {
-      if (!first) first = last = t || 0.001;
-      else { gaps.push(t - last); last = t; }
-      if (last - first < 1000) requestAnimationFrame(step); else frames.ms = last - first;
+  const observed = (observers, files) => {
+    // Disconnect all observers before summarizing any entry.
+    const records = observers.flatMap(({ type, ob, list }) => {
+      try { return [[type, list.concat(ob.takeRecords())]]; } catch { return []; } finally { ob.disconnect(); }
+    });
+    const out = {};
+    for (const [type, list] of records) {
+      const s = stats(list.map(e => e.duration));
+      if (type === 'long-animation-frame') {
+        s.blocking = r1(list.reduce((a, e) => a + (e.blockingDuration || 0), 0));
+        const by = new Map(), scripts = { glaze: 0, page: 0, unattributed: 0 };
+        let count = 0;
+        for (const e of list) for (const sc of e.scripts || []) {
+          const path = pathOf(sc.sourceURL, files), ms = sc.duration || 0;
+          count++;
+          if (path) { by.set(path, (by.get(path) || 0) + ms); scripts.glaze += ms; }
+          else scripts[/^(?:https?:|blob:https?:|data:)/i.test(sc.sourceURL) ? 'page' : 'unattributed'] += ms;
+        }
+        if (count) s.scripts = { glaze: r1(scripts.glaze), page: r1(scripts.page), unattributed: r1(scripts.unattributed) };
+        if (by.size) s.glaze = Object.fromEntries([...by].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([p, ms]) => [p, r1(ms)]));
+      }
+      if (type === 'event') s.interactions = new Set(list.map(e => e.interactionId).filter(Boolean)).size;
+      out[KINDS[type]] = s;
+    }
+    return out;
+  };
+  const eligible = () => window.top === window || !!globalThis.GZ_CTX;
+  let finishSample, sampled;
+  const sample = (loadable = []) => {
+    if (!eligible()) return null;
+    finishSample?.();
+    const files = paths(loadable), observers = watch(), gaps = [];
+    let first, last, raf, timer;
+    const finish = () => {
+      if (raf !== undefined) cancelAnimationFrame(raf);
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visibility);
+      finishSample = null;
+      sampled = observed(observers, files);
+      if (document.visibilityState !== 'visible') sampled.frames = { hidden: true };
+      else if (typeof requestAnimationFrame === 'function') {
+        const ms = last === undefined ? 0 : last - first;
+        const sorted = gaps.sort((a, b) => a - b);
+        sampled.frames = { n: sorted.length, ms: r1(ms), ...(ms < 1000 && { partial: true }) };
+        if (sorted.length) Object.assign(sampled.frames, { p50: r1(pct(sorted, 0.5)), p95: r1(pct(sorted, 0.95)), max: r1(sorted.at(-1)) });
+      }
     };
-    requestAnimationFrame(step);
+    const visibility = () => { if (document.visibilityState !== 'visible') finish(); };
+    const step = t => {
+      if (last === undefined) first = t; else gaps.push(t - last);
+      last = t;
+      if (last - first < 1000) raf = requestAnimationFrame(step); else finish();
+    };
+    if (document.visibilityState !== 'visible' || typeof requestAnimationFrame !== 'function') { finish(); return sampled.frames?.hidden ? 'hidden' : 'idle'; }
+    finishSample = finish;
+    document.addEventListener('visibilitychange', visibility);
+    raf = requestAnimationFrame(step);
+    // The worker may disappear before it asks for the sample. Keep only aggregates after the deadline.
+    timer = setTimeout(finish, 1100);
     return 'sampling';
   };
-  const perf = () => {
-    const out = {};
+  const perf = (loadable, dom) => {
+    const files = paths(loadable);
+    const out = sampled || observed(watch(), files);
+    sampled = null;
     const nav = entries('navigation')[0];
-    if (nav) out.nav = { ttfb: Math.round(nav.responseStart), dcl: Math.round(nav.domContentLoadedEventEnd), load: Math.round(nav.loadEventEnd), type: String(nav.type || '') };
-    out.age = Math.round(performance.now());
-    out.dom = document.getElementsByTagName('*').length;
-    const base = own(), files = new Map();
-    for (const e of entries('resource')) {
-      const path = pathOf(e.name, base);
-      if (!path) continue;
-      const f = files.get(path) || { path, n: 0, q: new Set(), ms: 0, max: 0, bytes: 0, as: String(e.initiatorType || '') };
-      f.n++; f.ms += e.duration || 0; f.max = Math.max(f.max, e.duration || 0); f.bytes += e.encodedBodySize || 0;
-      const query = e.name.slice(base.length + path.length);
-      if (query) f.q.add(query);
-      files.set(path, f);
+    if (nav) {
+      // Navigation Timing leaves an unfinished milestone at zero.
+      const ms = t => t > 0 ? Math.round(t) : undefined;
+      out.nav = { ttfb: ms(nav.responseStart), dcl: ms(nav.domContentLoadedEventEnd), load: ms(nav.loadEventEnd), type: nav.type };
     }
-    const all = [...files.values()].sort((a, b) => b.ms - a.ms);
+    out.age = Math.round(performance.now());
+    out.dom = dom;
+    const resources = new Map();
+    for (const e of entries('resource')) {
+      const path = pathOf(e.name, files);
+      if (!path) continue;
+      const f = resources.get(path) || { path, n: 0, q: new Set(), ms: 0, max: 0, bytes: 0, as: initiators.has(e.initiatorType) ? e.initiatorType : 'other' };
+      f.n++; f.ms += e.duration || 0; f.max = Math.max(f.max, e.duration || 0); f.bytes += e.encodedBodySize || 0;
+      const query = /^[^?#]*\?([^#]+)/.exec(e.name)?.[1];
+      if (query) f.q.add(query);
+      resources.set(path, f);
+    }
+    const all = [...resources.values()].sort((a, b) => b.ms - a.ms);
     // Chromium lists none of an extension's loads: then nothing is claimed.
     if (all.length) out.glaze = { n: all.reduce((s, f) => s + f.n, 0), ms: r1(all.reduce((s, f) => s + f.ms, 0)),
       files: all.slice(0, 60).map((f) => ({ path: f.path, n: f.n, q: f.q.size, ms: r1(f.ms), max: r1(f.max), as: f.as, ...(f.bytes > 0 && { bytes: f.bytes }) })) };
     if (all.length > 60) out.glaze.more = all.length - 60;
-    for (const [type, w] of Object.entries(watch())) {
-      const list = [...w.list, ...w.ob.takeRecords()];
-      w.ob.disconnect();
-      const s = stats(list.map((e) => e.duration));
-      if (type === 'long-animation-frame') {
-        s.blocking = r1(list.reduce((a, e) => a + (e.blockingDuration || 0), 0));
-        // Script time by whose it is: Glaze's (by file), the page's, or none named (Chromium names no extension's).
-        const by = {}, scripts = { glaze: 0, page: 0, unattributed: 0 };
-        let named = 0;
-        for (const e of list) for (const sc of e.scripts || []) {
-          const p = pathOf(sc.sourceURL, base), ms = sc.duration || 0;
-          named++;
-          if (p) { by[p] = (by[p] || 0) + ms; scripts.glaze += ms; } else scripts[sc.sourceURL ? 'page' : 'unattributed'] += ms;
-        }
-        if (named) s.scripts = { glaze: r1(scripts.glaze), page: r1(scripts.page), unattributed: r1(scripts.unattributed) };
-        const top = Object.entries(by).sort((a, b) => b[1] - a[1]);
-        if (top.length) s.glaze = Object.fromEntries(top.slice(0, 10).map(([p, ms]) => [p, r1(ms)]));
-      }
-      if (type === 'event') s.interactions = new Set(list.map((e) => e.interactionId).filter(Boolean)).size;
-      out[KINDS[type]] = s;
-    }
-    watching = null;
-    if (frames?.hidden) out.frames = { hidden: true };
-    else if (frames?.gaps) {
-      const s = [...frames.gaps].sort((a, b) => a - b);
-      out.frames = { n: s.length, p50: r1(pct(s, 0.5)) ?? 0, p95: r1(pct(s, 0.95)) ?? 0, max: r1(s.at(-1)) ?? 0, ms: r1(frames.ms ?? frames.gaps.reduce((a, b) => a + b, 0)) };
-    }
-    frames = null;
     return out;
   };
-  const read = (withOutline) => {
-    const top = window.top === window;
+  // Cached course Looks can predate the current settings schema. Export only its known kind and scene names.
+  const sceneState = ({ kind, name, scene, through, imports, pending, retry, failed, bad }) => ({
+    kind: GZ_SPEC.bg.kind[1].includes(kind) ? kind : 'other', name: GZ_SPEC.bg.scene[1].includes(name) ? name : 'other',
+    on: !!scene, through, imports, pending: Object.keys(pending?.needs || {}), loads: retry?.loads, draws: retry?.draws,
+    failed, bad, ...scene?.info,
+  });
+  const read = (withOutline, loadable = []) => {
+    finishSample?.();
+    const top = window.top === window, nodes = elements(document);
     const out = {
       top,
       viewport: { w: innerWidth, h: innerHeight },
       scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
-      glaze: glaze(document),
+      glaze: glaze(document, nodes),
     };
     // Glaze runs in this frame (content.js), or it is the page itself.
-    if (top || globalThis.GZ_CTX) { try { out.perf = perf(); } catch { out.perf = { error: 'unread' }; } }
+    if (eligible()) { try { out.perf = perf(loadable, nodes.length); } catch { out.perf = { error: 'unread' }; } }
     // What Glaze's features in this frame registered for a report (GZ_DIAG.state, diagnostics/capture.js).
     const state = globalThis.GZ_DIAG?.states?.();
     if (state && Object.keys(state).length) out.state = state;
@@ -174,6 +219,6 @@ var GZ_DIAG_PAGE = (() => {
     }
     return out;
   };
-  return { read, outline, glaze, sample };
+  return { read, outline, glaze, sample, sceneState };
 })();
 if (typeof module !== 'undefined') module.exports = GZ_DIAG_PAGE;
