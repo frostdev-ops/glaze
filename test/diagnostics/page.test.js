@@ -92,3 +92,102 @@ test('reinjecting the report reader replaces a previously loaded outline policy'
   assert.equal(tree[1], '');
   assert.equal(tree[2], 'ng-scope');
 });
+
+// What a report says of the page's speed (page.perf): read only when a report is built, every source feature-detected.
+const pageIn = (o = {}) => {
+  const fs = require('node:fs'), vm = require('node:vm');
+  const BASE = 'chrome-extension://abc/';
+  const entries = {
+    navigation: [{ responseStart: 212.46, domContentLoadedEventEnd: 1803.2, loadEventEnd: 2650.9, type: 'navigate' }],
+    resource: [
+      { name: BASE + 'looks/scene.js?r=doc-1', initiatorType: 'other', duration: 40.04, encodedBodySize: 0, transferSize: 0 },
+      { name: BASE + 'vendor/three.js?r=doc-1', initiatorType: 'other', duration: 300.5, encodedBodySize: 0 },
+      { name: BASE + 'vendor/three.js?r=doc-2', initiatorType: 'other', duration: 280.25, encodedBodySize: 0 },
+      { name: BASE + 'looks/scene-host.js', initiatorType: 'script', duration: 3, encodedBodySize: 900 },
+      { name: 'https://x.instructure.com/student-name/app.js?token=abc', initiatorType: 'script', duration: 900 },
+      { name: 'chrome-extension://other/vendor/three.js', initiatorType: 'script', duration: 5 },
+    ],
+    ...o.entries,
+  };
+  const observers = [];
+  class PerformanceObserver {
+    static supportedEntryTypes = o.types || ['longtask', 'long-animation-frame', 'event', 'resource', 'navigation'];
+    constructor(cb) { this.cb = cb; this.held = []; observers.push(this); }
+    observe({ type, buffered }) { this.type = type; if (buffered) this.held.push(...((o.buffered || {})[type] || [])); }
+    takeRecords() { const r = this.held; this.held = []; return r; }
+    disconnect() { this.off = true; }
+  }
+  const frames = [];
+  let now = 5000;
+  const ctx = vm.createContext({
+    chrome: { runtime: { getURL: (f) => BASE + f } }, location: { href: 'https://x.instructure.com/courses/1' },
+    window: {}, innerWidth: 800, innerHeight: 600, matchMedia: () => ({ matches: false }),
+    document: { visibilityState: o.hidden ? 'hidden' : 'visible', documentElement: node('HTML'), body: node('BODY'), querySelectorAll: () => [],
+      getElementsByTagName: (t) => (t === '*' ? { length: 1234 } : { length: 0 }) },
+    performance: { now: () => now, getEntriesByType: (t) => entries[t] || [] },
+    ...(o.noObserver ? {} : { PerformanceObserver }),
+    requestAnimationFrame: (f) => { frames.push(f); return frames.length; }, cancelAnimationFrame() {},
+    ...(o.globals || {}),
+  });
+  ctx.window.top = ctx.window;
+  ctx.globalThis = ctx;
+  vm.runInContext(fs.readFileSync(require.resolve('../../extension/diagnostics/page.js'), 'utf8'), ctx);
+  // Run the animation frames queued so far, each `gap` ms after the last.
+  const tick = (gaps) => { for (const gap of gaps) { const f = frames.shift(); if (!f) return; now += gap; f(now); } };
+  return { P: ctx.GZ_DIAG_PAGE, observers, tick, frames, plain: (v) => JSON.parse(JSON.stringify(v)) };
+};
+
+test('perf: navigation timing, the element count and Glaze\'s own files by package path, a repeated file counted', () => {
+  const { P, plain } = pageIn();
+  const p = plain(P.read(false).perf);
+  assert.deepEqual(p.nav, { ttfb: 212, dcl: 1803, load: 2651, type: 'navigate' });
+  assert.equal(p.dom, 1234);
+  assert.equal(p.age, 5000);
+  assert.deepEqual(p.glaze.files.map((f) => [f.path, f.n, f.q]), [['vendor/three.js', 2, 2], ['looks/scene.js', 1, 1], ['looks/scene-host.js', 1, 0]]);
+  const three = p.glaze.files[0];
+  assert.deepEqual([three.ms, three.max, three.as], [580.8, 300.5, 'other']);
+  assert.equal(p.glaze.files[2].bytes, 900);
+  assert.deepEqual([p.glaze.n, p.glaze.ms], [4, 623.8]);
+  assert.doesNotMatch(JSON.stringify(p), /student-name|token|doc-1|other\/vendor|instructure/);
+});
+
+test('perf: long tasks, long animation frames (Glaze\'s scripts apart) and slow events, only where the browser has them', () => {
+  const BASE = 'chrome-extension://abc/';
+  const buffered = {
+    longtask: [{ duration: 60 }, { duration: 120 }, { duration: 51 }],
+    'long-animation-frame': [
+      { duration: 90, blockingDuration: 40, scripts: [{ sourceURL: BASE + 'content/content.js', duration: 30 }, { sourceURL: 'https://x.instructure.com/app.js', duration: 50 }] },
+      { duration: 200, blockingDuration: 150, scripts: [{ sourceURL: BASE + 'vendor/three.js?r=doc-1', duration: 120 }] },
+    ],
+    event: [{ duration: 112, interactionId: 4 }, { duration: 104, interactionId: 0 }],
+  };
+  const { P, observers, plain } = pageIn({ buffered });
+  const p = plain(P.read(false).perf);
+  assert.deepEqual(p.longtask, { n: 3, max: 120, p95: 120, total: 231 });
+  assert.deepEqual(p.loaf, { n: 2, max: 200, p95: 200, total: 290, blocking: 190, glaze: { ms: 150, files: { 'vendor/three.js': 120, 'content/content.js': 30 } } });
+  assert.deepEqual(p.event, { n: 2, max: 112, p95: 112, total: 216, interactions: 1 });
+  assert.ok(observers.every((ob) => ob.off), 'every observer is disconnected once read');
+
+  const webkit = pageIn({ buffered, types: ['event', 'resource', 'navigation'] });
+  const w = webkit.plain(webkit.P.read(false).perf);
+  assert.equal(w.longtask, undefined); assert.equal(w.loaf, undefined);
+  assert.equal(w.event.n, 2);
+  const none = pageIn({ buffered, noObserver: true });
+  const x = none.plain(none.P.read(false).perf);
+  assert.deepEqual([x.longtask, x.loaf, x.event, x.dom], [undefined, undefined, undefined, 1234]);
+});
+
+test('perf: a second of animation frames sampled only while the page is visible', () => {
+  const seen = pageIn();
+  assert.equal(seen.P.sample(), 'sampling');
+  seen.tick([0, 16, 17, 16, 50, 16, 17, 16, 33, 900]);
+  const f = seen.plain(seen.P.read(false).perf.frames);
+  assert.deepEqual(f, { n: 9, p50: 17, p95: 900, max: 900, ms: 1081 }, 'the hitch that ends the second counts');
+  assert.equal(seen.frames.length, 0, 'it stops after a second');
+
+  const hidden = pageIn({ hidden: true });
+  assert.equal(hidden.P.sample(), 'hidden');
+  assert.deepEqual(hidden.plain(hidden.P.read(false).perf.frames), { hidden: true });
+  assert.equal(hidden.frames.length, 0);
+  assert.equal(pageIn().P.read(false).perf.frames, undefined, 'no sample, no frames');
+});
