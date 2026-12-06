@@ -1,4 +1,4 @@
-// Glaze Sheets' VDB ISPMT DOLLARDE DOLLARFR, registered with the calc engine (sheet-calc.js define).
+﻿// Glaze Sheets' VDB ISPMT DOLLARDE DOLLARFR, registered with the calc engine (sheet-calc.js define).
 // VDB follows Excel 16.114.1, which no page spells out: each period declines the book value by factor/life, never below
 // salvage, until straight line over the life left (book less salvage over the periods left) is more, and from then on
 // is straight line. A period in part counts in proportion. A fractional start begins anew: the asset as it stands then,

@@ -1,4 +1,4 @@
-// Glaze Writer's word count popover (writer.html, after writer.js), as glaze-plans/writer/mockups/edit draws it: the word
+﻿// Glaze Writer's word count popover (writer.html, after writer.js), as glaze-plans/writer/mockups/edit draws it: the word
 // count in the bar opens it (compose's target slot, which keeps its ring; a paper's status bar calls open(anchor)), with
 // words as the bar counts them, characters with and without spaces (as a reader sees them: an accented letter or an
 // emoji is one), paragraphs (the ones with text), sentences, pages on a paper and reading time (238 words a minute), and a

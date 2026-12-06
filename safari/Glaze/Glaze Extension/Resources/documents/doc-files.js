@@ -1,4 +1,4 @@
-// Documents' files: a PDF's or a deck's bytes (documents/doc-kinds.js), kept by the worker in its own IndexedDB, glaze-docs
+﻿// Documents' files: a PDF's or a deck's bytes (documents/doc-kinds.js), kept by the worker in its own IndexedDB, glaze-docs
 // (background/background.js), by their SHA-256. writer.html in a school's page (whose IndexedDB the site around it partitions),
 // papers.html and Settings' backup reach them over a runtime port (PORT), in chunks of CHUNK bytes, each sent as base64
 // (Safari's message size is the tightest) and acknowledged, a put's at most WINDOW ahead of its acknowledgements and a

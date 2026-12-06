@@ -1,4 +1,4 @@
-// Spreadsheets on the Documents page (papers.html): the sheet kind's page code (documents/doc-kinds.js). Settings → Writer →
+﻿// Spreadsheets on the Documents page (papers.html): the sheet kind's page code (documents/doc-kinds.js). Settings → Writer →
 // Spreadsheets (writer.sheets, defaults.js) adds the New band's Spreadsheet tile (create) and takes .xlsx, .xlsm, .csv and .tsv files
 // (importFile); existing spreadsheets always open, copy and export. A card shows the record's 6×4 text (sheet-data.js
 // glance). Opening one mounts the grid (sheet-grid.js) on the calc engine (documents/sheets/sheet-*.js). .xlsx files are read and written

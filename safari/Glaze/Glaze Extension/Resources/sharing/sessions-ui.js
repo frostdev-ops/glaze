@@ -1,4 +1,4 @@
-// Settings → Sharing and sync → Share sessions (options.html). Extension-only
+﻿// Settings → Sharing and sync → Share sessions (options.html). Extension-only
 // UI: links are never rendered, put in a URL, or handed to an LMS content script. The sessions port (and with it any
 // relay traffic) is open only while the Sharing tab is showing.
 (() => {

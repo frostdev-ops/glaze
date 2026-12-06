@@ -1,4 +1,4 @@
-// Glaze Writer's objects, the part that needs no page: pictures held in the paper (bounded, downscaled, sized in inches
+﻿// Glaze Writer's objects, the part that needs no page: pictures held in the paper (bounded, downscaled, sized in inches
 // and percent of the text width, set in line or as a block with a caption), tables (a grid up to 10 × 10, rows and
 // columns, header row, borders, cell alignment, Tab between cells), links (typed addresses linked on space, set or
 // changed with their text), the horizontal line (--- on an empty line), special characters, and list styles (each

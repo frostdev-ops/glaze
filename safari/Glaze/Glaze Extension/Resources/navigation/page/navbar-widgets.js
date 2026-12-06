@@ -1,4 +1,4 @@
-// Glaze's own navigation's widgets (navigation/page/navbar.js places them): the clock, the next thing due, the focus timer and
+﻿// Glaze's own navigation's widgets (navigation/page/navbar.js places them): the clock, the next thing due, the focus timer and
 // the pet, in the rail (open, or compact in the icons rail), the top bar (compact) or a phone's More sheet. The same timer
 // and pet as the dashboard's widgets: nothing more is recorded. Each widget is one element, kept for as long as it's on,
 // that the bar moves to where it shows; its words and times are drawn in place, every minute (every second while the

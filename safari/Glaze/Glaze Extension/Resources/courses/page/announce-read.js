@@ -1,4 +1,4 @@
-// Ultra's native read controls refresh its paged list, briefly shortening the scroll area. Keep the student's place
+﻿// Ultra's native read controls refresh its paged list, briefly shortening the scroll area. Keep the student's place
 // through that refresh. Bulk reading uses those same controls (and their errors/count updates), never a private write API.
 var GZ_ANNOUNCE_READ = globalThis.GZ_ANNOUNCE_READ || (() => {
   const ctx = globalThis.GZ_CTX;

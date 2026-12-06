@@ -1,4 +1,4 @@
-// Agent apps' access to Glaze over MCP: the mcp setting (storage.local { on }, off unless it says on, and kept out of
+﻿// Agent apps' access to Glaze over MCP: the mcp setting (storage.local { on }, off unless it says on, and kept out of
 // defaults.js), the apps the student paired and the groups each may use, and the activity list.
 // Apps live in the worker's own IndexedDB (glaze-mcp, store apps), never storage.local, which content scripts can write. An
 // app's id is the first 16 base32 characters of SHA-256 over the JSON of [its program's path, its client name]: a new name

@@ -1,4 +1,4 @@
-// Glaze Sheets' files: read(bytes) turns an .xlsx (or .xlsm) into the workbook model (documents/sheets/sheet-model.js), write(wb)
+﻿// Glaze Sheets' files: read(bytes) turns an .xlsx (or .xlsm) into the workbook model (documents/sheets/sheet-model.js), write(wb)
 // turns the model back into .xlsx bytes, and readDelimited/writeDelimited do the same for CSV and TSV.
 // What the model holds is read into it; what it doesn't is kept and written back as it came: unknown package parts byte
 // for byte in wb.keep.parts, a part's other relationships, and a sheet's other elements (conditional formats, data

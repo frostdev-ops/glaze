@@ -1,4 +1,4 @@
-// The editor's Mods tab: the installed mods (mods/modbundle.js records, read and changed only through the worker's
+﻿// The editor's Mods tab: the installed mods (mods/modbundle.js records, read and changed only through the worker's
 // 'glaze:mods' broker), adding one from a .glazemod file, a glazemod1: code or the gallery's offer, the install prompt, and
 // dev mode for authors. Every name, label and reason shown comes from a bundle's sanitized `prompt` view and reaches the
 // page as textContent. The editor's own records, in storage.local: modOrder ([id]: the order the student sets, in which

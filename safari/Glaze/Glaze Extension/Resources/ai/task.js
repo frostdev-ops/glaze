@@ -1,4 +1,4 @@
-// The AI harness's tasks (docs/ai-harness.md): what a feature (later, a mod) asks a model to do, defined once, versioned, and
+﻿// The AI harness's tasks (docs/ai-harness.md): what a feature (later, a mod) asks a model to do, defined once, versioned, and
 // run the same way on every provider. A task (ai/tasks/<id>.js, added with define):
 //   id: 'syllabus.read' (dotted lower-case words), version: 1 (raise it when its output changes; results carry it),
 //   caps: { images?, tools? } (what a provider must have; json always),

@@ -1,4 +1,4 @@
-// Glaze Writer's other document kinds in an assignment's frame (writer.html). An attempt whose record is a PDF or a slide
+﻿// Glaze Writer's other document kinds in an assignment's frame (writer.html). An attempt whose record is a PDF or a slide
 // deck (documents/doc-kinds.js) shows that kind's viewer in the paper's place, as a page of its own (pdf-kind.js: its pages, its
 // form filled and saved; slides-kind.js: the deck to view), the paper parked (writer-paper.js hand). Open in Glaze, the
 // import card's choice for a brought file whose kind's Settings → Writer switch is on (writer.pdf, writer.slides), saves

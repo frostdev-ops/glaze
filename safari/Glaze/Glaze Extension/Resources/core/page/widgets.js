@@ -1,4 +1,4 @@
-// Dashboard notes, widgets and the feature hub (Canvas and Blackboard Ultra), loaded on demand. The site's part
+﻿// Dashboard notes, widgets and the feature hub (Canvas and Blackboard Ultra), loaded on demand. The site's part
 // (syncWidgets) calls sync(on) from its passes while enhance.notes or enhance.widgets is on, in the top frame, and the
 // command palette calls hub(). Other files add tiles: MORE, then register().
 // Canvas's Dashboard and Ultra's Courses page and Dashboard each have a board of free tiles. Canvas's stays under

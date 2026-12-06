@@ -1,4 +1,4 @@
-// Agent apps' reads in an LMS tab: agents/tabs.js puts this into the top frame of the account's own tab and calls run.
+﻿// Agent apps' reads in an LMS tab: agents/tabs.js puts this into the top frame of the account's own tab and calls run.
 // todo and insights read the planner and Insights afresh as the page's own features do (courses/page/cardtasks.js load,
 // planner/page/insights.js load: the same libraries, requests and record) and keep what they read through the worker's publish
 // paths ('glaze:todo', 'glaze:insights'), so every cache updates the normal way. Insights only while it is on and keeps a

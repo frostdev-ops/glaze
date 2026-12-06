@@ -1,4 +1,4 @@
-// Folder previews (enhance.previews), loaded on demand: content.js loads this the first time the pointer rests on (or, on
+﻿// Folder previews (enhance.previews), loaded on demand: content.js loads this the first time the pointer rests on (or, on
 // Canvas, focus reaches) a folder or module row, and hands it that event (on). Hovering a collapsed folder lists what is
 // inside, with each item's state and due date, from the same content API Ultra's own outline uses (same origin, the
 // user's own session; nothing leaves Blackboard), or on Canvas from its modules and folders API. Answers are kept for a

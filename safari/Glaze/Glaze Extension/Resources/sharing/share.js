@@ -1,4 +1,4 @@
-// Theme codes: a palette, look, background and course cards as one line of text to paste into someone else's Glaze.
+﻿// Theme codes: a palette, look, background and course cards as one line of text to paste into someone else's Glaze.
 // "glaze1:" + base64url(deflate-raw(JSON)). No server: the code is the settings. A Look with Look parts (looks/lookparts.js)
 // is "glaze2:", the same keys plus `x` (the parts) and `m` (the mods it works with), with higher limits; a Look without
 // them is still glaze1, readable by every Glaze. Classic script after defaults.js and looks/lookparts.js; module.exports

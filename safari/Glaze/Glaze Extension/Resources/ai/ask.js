@@ -1,4 +1,4 @@
-// Ask Rime (docs/ai-harness.md "Ask Rime"), Glaze's assistant, in the worker: the student asks in a panel over the page (ai/page/ask.js) and
+﻿// Ask Rime (docs/ai-harness.md "Ask Rime"), Glaze's assistant, in the worker: the student asks in a panel over the page (ai/page/ask.js) and
 // Glaze either helps with their coursework (study.help, which never hands over the answer) or answers from their own
 // records with Agents' tools (agent.tools), one tool call a turn.
 //   route(question, { attempt, locale }) → { task: 'study.help', subject } | { task: 'agent.tools', tools }: agent.tools only

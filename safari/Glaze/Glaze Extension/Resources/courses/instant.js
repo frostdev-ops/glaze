@@ -1,4 +1,4 @@
-// Instant copies of Blackboard Ultra's slow pages (enhance.instant, on by default): Grades, the Courses list and Activity,
+﻿// Instant copies of Blackboard Ultra's slow pages (enhance.instant, on by default): Grades, the Courses list and Activity,
 // and a course's Course Content, Announcements and Gradebook (each per course), open from the student's last visit while
 // Ultra builds them; courses/page/instant.js paints, swaps and keeps them.
 // A copy is Ultra's own view of its main area rebuilt through an allowlist: a few tags (others become a div or span; a

@@ -1,4 +1,4 @@
-// Ported from Rimeward src/lib/agent/openrouter.ts (chatStream, readChatResponse, toWire, fromWire, callCompat), codex.ts
+﻿// Ported from Rimeward src/lib/agent/openrouter.ts (chatStream, readChatResponse, toWire, fromWire, callCompat), codex.ts
 // (the typed single fallback remembered per model) and provider.ts (the retry rule) (MIT). The AI harness's `openai`
 // provider (docs/ai-harness.md): any server that speaks Chat Completions (POST <base>/chat/completions): OpenAI, Anthropic,
 // Gemini, OpenRouter, xAI, Mistral, Groq, DeepSeek, Ollama, LM Studio, vLLM. cfg: { base (ai/endpoint.js: https, or

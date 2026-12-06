@@ -1,4 +1,4 @@
-// Glaze's own navigation (owner decision 2026-10-19), drawn from one model (navigation/navbar.js) on every site, in a shadow root
+﻿// Glaze's own navigation (owner decision 2026-10-19), drawn from one model (navigation/navbar.js) on every site, in a shadow root
 // of its own so the school's CSS can't reach it. The site's own nav stays in the page, hidden (theme.css), so its links,
 // badges and menus keep working through it and turning the bar off shows it again. Wide windows: a side rail (open, or
 // icons with a peek on hover) or a top bar, floating over the page or set into it; inside a course it can change (icons,

@@ -1,4 +1,4 @@
-// Glaze Writer's Quote pop, loaded with writer/page/writer.js: while a reply box is open in Glaze's editor, selecting text in a
+﻿// Glaze Writer's Quote pop, loaded with writer/page/writer.js: while a reply box is open in Glaze's editor, selecting text in a
 // post of the thread shows the mockup's "Quote" above the selection. It puts the text, with its author from the thread
 // data (writer/writer-context-discussion.js; none when that isn't read), into the reply that answers the post (else the reply
 // box in the same thread), as compose's quote. It only listens to the selection, never changes it before the click. It sits

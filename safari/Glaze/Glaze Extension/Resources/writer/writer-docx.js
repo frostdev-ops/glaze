@@ -1,4 +1,4 @@
-// Glaze Writer's .docx: a paper (the paper schema's document) out to a Word file, and a Word file in as HTML the paper
+﻿// Glaze Writer's .docx: a paper (the paper schema's document) out to a Word file, and a Word file in as HTML the paper
 // schema reads. Export writes Word 2013+ OOXML (compatibility mode 15), the paper's pages, the format's styles, header and
 // sections from writer/writer-styles.js, real footnotes, and each list item and quoted paragraph as its own paragraph. Import
 // reads the archive with core/doctext.js's bounded unzip and tokenizer (no DOMParser, so it runs anywhere), as untrusted

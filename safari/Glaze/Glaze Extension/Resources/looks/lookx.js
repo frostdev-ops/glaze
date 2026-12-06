@@ -1,4 +1,4 @@
-// Look extras (W12): the bundled stickers and pointers, sticker placements, and when Look rotation turns next.
+﻿// Look extras (W12): the bundled stickers and pointers, sticker placements, and when Look rotation turns next.
 // Everything here stays on this device (storage.local): placements per page under `stk:<origin><path>`, the student's
 // own sticker pictures under `stkImg:<id>`, their own pointer in `cursorImg`, rotation's list in
 // `rotateLooks` and its turn in `rotateState`. Classic script (background/background.js, and loaded on demand by looks/page/lookx.js;

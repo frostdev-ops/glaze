@@ -1,4 +1,4 @@
-// The student's pointer, under Look › Pointer: whether Glaze draws one at all, which they see with every Look, and whether
+﻿// The student's pointer, under Look › Pointer: whether Glaze draws one at all, which they see with every Look, and whether
 // its animation plays (settings extras.pointerOn, extras.pointer and extras.pointerAnim, defaults.js). It is theirs, not the
 // Look's: never written into a Look's parts or a theme code, and it stays when they change Looks. A picture of their own is
 // kept on this computer (storage.local cursorImg, looks/lookx.js). The page wears it through looks/page/lookx.js

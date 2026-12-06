@@ -1,4 +1,4 @@
-// The courses group's tools for agent apps (agents/*.js): the school accounts Glaze holds data for and, for one of them, its
+﻿// The courses group's tools for agent apps (agents/*.js): the school accounts Glaze holds data for and, for one of them, its
 // courses, to-do list and schedule, read from Glaze's own caches with mods/modbroker.js's runners, so an app gets the slim
 // shapes a mod gets, and marking a to-do done. Nothing here reads the LMS: the call core refreshes through an open tab first,
 // and adds the note, source and age. An item's done is the LMS's own (Canvas's planner mark); marked is Glaze's own mark on

@@ -1,4 +1,4 @@
-// Ask Rime's chat (docs/ai-harness.md "Ask Rime"), the one component both of its surfaces mount: the dialog over the page
+﻿// Ask Rime's chat (docs/ai-harness.md "Ask Rime"), the one component both of its surfaces mount: the dialog over the page
 // (ai/page/ask.js) and the widget tile (ai/page/ask-tile.js, core/page/widgets.js MORE 'ask'). mount(host, { variant,
 // onClose, onOff, onShow }) → { root, focus, ask, stop, clear }: one chat in host, with its own conversation, port
 // ('glaze:ask') and worker connection, kept while it is mounted and gone at stop(). The conversation (questions, answers drawn

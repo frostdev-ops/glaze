@@ -1,4 +1,4 @@
-// Glaze Writer's sources: what a student cites, as a CSL-JSON subset (docs/ai-harness.md's writer.cite fills the same
+﻿// Glaze Writer's sources: what a student cites, as a CSL-JSON subset (docs/ai-harness.md's writer.cite fills the same
 // shape), checked and cleaned here before anything formats or stores it, told apart from each other (dedupe), and kept
 // in storage.local per box: `writer:sources:<school>|<user>|<course>|<item>`, each part URI-encoded. A box whose context
 // lacks a part keeps its sources for the frame's life only. No DOM; classic script; module.exports for node.

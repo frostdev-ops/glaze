@@ -1,4 +1,4 @@
-// The assignments group's tools for agent apps (agents/*.js): an account's assignments, quizzes and graded discussions from
+﻿// The assignments group's tools for agent apps (agents/*.js): an account's assignments, quizzes and graded discussions from
 // its planner as Glaze last read it (storage.local todoCache, which the call core refreshes through an open tab first), and
 // one assignment read in the account's own tab (agents/tab.js assignment, through agents/tabs.js run): title, due date,
 // points, instructions, the names of the files they attach, and the rubric's definition (writer/writer-context-assignment.js

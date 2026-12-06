@@ -1,4 +1,4 @@
-// Glaze Writer's context for a discussion post or reply, a message and a journal (the frame's `context`: what the target
+﻿// Glaze Writer's context for a discussion post or reply, a message and a journal (the frame's `context`: what the target
 // ring, Cite and the AI know of the box). Every one names what Cite keeps its sources under (writer/writer-sources.js keyOf):
 // the school's host, the student, the course and the item (itemOf). For a post or reply: the prompt (the public
 // discussions API's topic.body, as courses/ultra.js reads it), the thread (Ultra's messages and replies API, newest first,

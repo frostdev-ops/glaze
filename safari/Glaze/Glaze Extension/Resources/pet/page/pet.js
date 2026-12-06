@@ -1,4 +1,4 @@
-// W24's local pet. No work requests: the broker reads only records Glaze already keeps on this device.
+﻿// W24's local pet. No work requests: the broker reads only records Glaze already keeps on this device.
 var GZ_PET_UI = globalThis.GZ_PET_UI || (() => {
   const ctx = globalThis.GZ_CTX, t = (k, v) => ctx.t(k, v);
   if (!ctx) return null; // a frame-only injection can outlive its document

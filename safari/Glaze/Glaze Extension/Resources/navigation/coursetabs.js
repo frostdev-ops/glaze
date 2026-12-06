@@ -1,4 +1,4 @@
-// Course tabs on Canvas and Blackboard Ultra: what navigation/page/coursetabs.js decides without the page, so node can test it. Which
+﻿// Course tabs on Canvas and Blackboard Ultra: what navigation/page/coursetabs.js decides without the page, so node can test it. Which
 // addresses a tab may go back to, the tab list's edits, and the sketches a tab's stand-in is drawn from.
 // Classic script; module.exports for node. Loaded on demand (each site asks for it before navigation/page/coursetabs.js);
 // the editor and the worker load it too. A second injection keeps the first.

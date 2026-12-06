@@ -10,6 +10,8 @@
 # Safari's From Google Drive comes back from the picker pages to documents/picked.html in a tab (background/google.js pick),
 # so that page is web-accessible to those two origins only.
 # The background is a non-persistent event page of the staged worker's imports, never a service worker (tools/build/event-page.js).
+# A staged script past ASCII starts with a UTF-8 byte order mark: Safari's background page decodes it as windows-1252 otherwise
+# (tools/build/safari-utf8.js).
 set -eu
 dir=$(CDPATH= cd -- "$(dirname "$1")" && pwd)
 here=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
@@ -60,3 +62,4 @@ PY
 worker="$dir/background/background.js"
 [ -f "$worker" ] || worker="$here/../../extension/background/background.js"
 node "$here/event-page.js" "$1" "$worker" --non-persistent
+if [ "$dir" != "$(CDPATH= cd -- "$here/../../extension" && pwd)" ]; then node "$here/safari-utf8.js" "$dir"; fi

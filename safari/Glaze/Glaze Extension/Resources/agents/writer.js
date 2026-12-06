@@ -1,4 +1,4 @@
-// The writer group's tools for agent apps (agents/*.js): the student's Writer documents (writer/writer-papers.js), named by
+﻿// The writer group's tools for agent apps (agents/*.js): the student's Writer documents (writer/writer-papers.js), named by
 // opaque keys, and writer/writer-tools.js's tools on one of them. documents_list, document_read, document_sources and
 // document_assignment answer from Writer's own storage; document_issues, citation_insert and fix_apply need the document
 // open in a Writer page (writer-mcp.js), which the worker reaches over port glaze:mcp-writer (pages below).

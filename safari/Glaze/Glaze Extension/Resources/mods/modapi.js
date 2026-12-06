@@ -1,4 +1,4 @@
-// Code mods' API v1: the cleaners for what a mod hands Glaze to show or to act on. The worker's broker (mods/modbroker.js)
+﻿// Code mods' API v1: the cleaners for what a mod hands Glaze to show or to act on. The worker's broker (mods/modbroker.js)
 // runs every one before it answers a call, and the page (mods/page/mods.js) applies only what that answer carries: a UI
 // slot's component tree, a card's decoration, palette commands, a played effect, the student's settings record for a
 // mod and the values its settings schema gives. Everything here arrives from a mod's code, so a cleaner refuses (null)

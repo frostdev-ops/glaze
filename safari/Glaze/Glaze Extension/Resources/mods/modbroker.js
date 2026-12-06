@@ -1,4 +1,4 @@
-// Code mods' permission broker. Every call a mod makes reaches the service worker as
+﻿// Code mods' permission broker. Every call a mod makes reaches the service worker as
 // { type: 'glaze:mod', mod, call, args, via } from Glaze's content script (mods/page/mods.js), and this is the one place it is
 // checked: the sender is Glaze in an LMS tab (background/background.js resolves it to env.site) or the Documents page (env.site
 // 'documents', which has its own calls), the mod is installed, on and not

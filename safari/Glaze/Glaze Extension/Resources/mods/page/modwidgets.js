@@ -1,4 +1,4 @@
-// Declarative widgets on the page: mods with no code whose tiles and rail widgets are blocks in their mod.json (mods/modwidget.js).
+﻿// Declarative widgets on the page: mods with no code whose tiles and rail widgets are blocks in their mod.json (mods/modwidget.js).
 // Unlike mods/page/mods.js this runs wherever Glaze does, Firefox and Safari too, since it starts no frame, Worker or sandbox.
 // content.js loads it when the worker's list names such a mod that is on, in the top frame of a page Glaze is on. For each of
 // their tiles on the widget boards (core/page/widgets.js declare) and rail widgets on the nav (navigation/page/nav.js) it asks the

@@ -1,4 +1,4 @@
-// Hidden folders: Ultra's folders and learning modules in a course outline, Canvas's modules on a course's Modules page (or
+﻿// Hidden folders: Ultra's folders and learning modules in a course outline, Canvas's modules on a course's Modules page (or
 // its home, when that is the modules). DOM only, never a reader or a request. Unknown identity leaves the page untouched.
 var GZ_FOLDER_UI = globalThis.GZ_FOLDER_UI || (() => {
   const ctx = globalThis.GZ_CTX, { t, toggleOf } = ctx;

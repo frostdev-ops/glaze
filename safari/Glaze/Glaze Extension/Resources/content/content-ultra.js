@@ -1,4 +1,4 @@
-// Glaze — Blackboard Ultra's part of the first content script: what only Ultra does, so Canvas and Moodle don't parse it.
+﻿// Glaze — Blackboard Ultra's part of the first content script: what only Ultra does, so Canvas and Moodle don't parse it.
 // Listed before content.js for /ultra pages (and in the options preview); content.js calls it with its helpers and live
 // state (I) and puts what it returns over its defaults (X). A second copy keeps the first; it ends on its value (loadable).
 var GZ_SITE_ULTRA = globalThis.GZ_SITE_ULTRA || ((I) => {

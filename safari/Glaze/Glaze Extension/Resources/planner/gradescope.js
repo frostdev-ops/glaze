@@ -1,4 +1,4 @@
-// Gradescope in Better To Do (W10, enhance.gradescope, off by default). Gradescope has no API for students, so its
+﻿// Gradescope in Better To Do (W10, enhance.gradescope, off by default). Gradescope has no API for students, so its
 // course pages are read: on www.gradescope.com while the student is there (planner/page/gradescope.js), and, with
 // todo.gsDaily on, at most once a day from a Canvas page through the background worker. Either way with the student's
 // own Gradescope session, as plain GETs, and nothing goes anywhere but this device (storage.local `gradescope`, written

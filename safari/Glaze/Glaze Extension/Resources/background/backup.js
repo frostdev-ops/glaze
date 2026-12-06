@@ -1,4 +1,4 @@
-// One backup file (Settings → Privacy and data → Backup and reset, options.js): a zip of glaze-backup.json (the categories
+﻿// One backup file (Settings → Privacy and data → Backup and reset, options.js): a zip of glaze-backup.json (the categories
 // below), share-keys.json and each Notes account's own export (planner/notes.js exportZip) under notes/<n>/. A PDF's or deck's
 // file (documents/doc-files.js) goes beside its record as papers/<n>.bin. Restore also takes
 // a settings file (glaze-settings.json) and a Notes zip from before. All of a file is read and checked before anything is

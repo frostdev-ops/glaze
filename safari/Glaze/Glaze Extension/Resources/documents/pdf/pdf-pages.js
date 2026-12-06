@@ -1,4 +1,4 @@
-// The PDF viewer's pages panel (pdf-kind.js): the pages as tiles to move (drag, or Move up and Move down), turn, delete,
+﻿// The PDF viewer's pages panel (pdf-kind.js): the pages as tiles to move (drag, or Move up and Move down), turn, delete,
 // a blank page and another PDF's pages to add; Done applies them all at once (documents/pdf/pdf-doc.js bake: pdf.js's
 // extractPages with the rotations patch) as one step a single Undo takes back. The reducer is pure: what the student
 // does (reduce) → the state's tiles → one list of bake's page operations (toOps).

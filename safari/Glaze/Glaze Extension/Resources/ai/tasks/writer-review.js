@@ -1,4 +1,4 @@
-// writer.review (docs/ai-harness.md, Writer): "Check with AI" in Glaze Writer (writer-ai.js) — grammar, spelling,
+﻿// writer.review (docs/ai-harness.md, Writer): "Check with AI" in Glaze Writer (writer-ai.js) — grammar, spelling,
 // punctuation, style and clarity problems in the student's draft, each anchored to the exact words it is about
 // (ai/text.js anchor: the quote and the words around it) so the frame can underline them (GZ_WRITER_ISSUES source 'ai').
 // Suggestions replace the quoted words only; one that rewrites more than the quote is dropped, and an issue whose words aren't

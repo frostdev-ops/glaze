@@ -1,4 +1,4 @@
-// A spreadsheet as Documents keeps it (sheet-kind.js, sheet-grid.js): the one module that knows its storage. The record
+﻿// A spreadsheet as Documents keeps it (sheet-kind.js, sheet-grid.js): the one module that knows its storage. The record
 // (writerPaper:<key>, writer/writer-papers.js) holds the book, everything of the workbook but its cells; the cells go in parts,
 // one per sheet per 1,000-row band (writerSheet:<key>:<sheet id>:<band>), each stamped with the record revision that wrote it
 // (the record's parts: name → revision), so a read that meets a part of another write knows it is torn. A save writes only

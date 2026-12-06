@@ -1,4 +1,4 @@
-// Glaze — LMS detector. GZ_DETECT: which LMS a page is, by its own markup, as content.js knows each. Canvas: a stylesheet
+﻿// Glaze — LMS detector. GZ_DETECT: which LMS a page is, by its own markup, as content.js knows each. Canvas: a stylesheet
 // under /dist/brandable_css/ in its <head>. Moodle: its core's keywords meta ("moodle, <title>") and, as a page about Moodle
 // may say that too, the page id and layout on <body>. Ultra: its <base> under /ultra/, on an /ultra page. → 'canvas',
 // 'moodle', 'ultra', null (none, or Glaze is in the page), or undefined (not parsed far enough). Self-contained: the popup

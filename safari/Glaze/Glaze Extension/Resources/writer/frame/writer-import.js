@@ -1,4 +1,4 @@
-// Glaze Writer's import card (glaze-plans/writer/mockups/settings-ai/import.html), in an assignment's paper frame. A file
+﻿// Glaze Writer's import card (glaze-plans/writer/mockups/settings-ai/import.html), in an assignment's paper frame. A file
 // the student brings (dropped on the paper, ⋯ → Import…, or Ultra's own file area, which the page hands over before Ultra
 // hears it: writer/page/writer-submit.js) is routed by writer/writer-submit.js: a .docx asks Open in Writer (the default, Enter)
 // or Submit as is, and a .pdf, .pptx or .ppsx Open in Glaze or Submit as is while its kind opens here (writer-kinds.js:

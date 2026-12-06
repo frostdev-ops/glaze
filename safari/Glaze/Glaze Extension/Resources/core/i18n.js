@@ -1,4 +1,4 @@
-// Glaze's own words in other languages. Classic script; module.exports for node.
+﻿// Glaze's own words in other languages. Classic script; module.exports for node.
 //
 // The English text is the key: t('Restore') is English as written, and each i18n/<lang>.js maps it
 // to that language. A value is a string or, for a count, CLDR plural forms ({ one, other, … }) picked

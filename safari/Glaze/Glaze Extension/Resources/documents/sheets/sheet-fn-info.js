@@ -1,4 +1,4 @@
-// Glaze Sheets' information functions, registered with the calc engine (sheet-calc.js define): ISBLANK ISERR ISERROR
+﻿// Glaze Sheets' information functions, registered with the calc engine (sheet-calc.js define): ISBLANK ISERR ISERROR
 // ISNA ISNUMBER ISTEXT ISNONTEXT ISLOGICAL ISREF ISEVEN ISODD ISFORMULA N T TYPE ERROR.TYPE NA CELL INFO SHEET SHEETS
 // FORMULATEXT (ROW, ROWS, COLUMN and COLUMNS are sheet-fn-lookup.js's). The IS functions take a value as it is: "19"
 // is text. CELL answers "address", "col", "row", "contents", "type" and "format", and without a reference answers for

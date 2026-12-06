@@ -1,4 +1,4 @@
-// Glaze Writer's documents: standalone doc:<uuid> keys and one per assignment, on this device, with versions and the
+﻿// Glaze Writer's documents: standalone doc:<uuid> keys and one per assignment, on this device, with versions and the
 // student's own format presets. In chrome.storage.local (the manifest's unlimitedStorage lifts its
 // quota), which the editor frame (an extension page inside the LMS) and papers.html (a tab of its own) both see as the
 // same store, where a framed page's IndexedDB can be partitioned by the site around it. Versions are the worker's IndexedDB's

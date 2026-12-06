@@ -1,4 +1,4 @@
-// The course menu's popover (enhance.coursemenu), loaded on demand: content.js puts the button on each course card
+﻿// The course menu's popover (enhance.coursemenu), loaded on demand: content.js puts the button on each course card
 // (syncCourseMenu) and loads this when one is first pointed at, focused or pressed; a press then opens it (toggle).
 // The popover holds the course's nickname, color, tint and look: the editor's course row (options.js renderCourses)
 // written to the same settings.courses keys, so the card and the editor always agree, and every card and page repaints

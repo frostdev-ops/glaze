@@ -1,4 +1,4 @@
-// Course tabs on Canvas and Blackboard Ultra (enhance.tabs), loaded on demand: each site loads this (after
+﻿// Course tabs on Canvas and Blackboard Ultra (enhance.tabs), loaded on demand: each site loads this (after
 // navigation/coursetabs.js) in the top frame, and in each tab's own frame, while the switch is on, calls sync() from its passes,
 // and held() from its mutation callback so the strip is back in a top bar Ultra has just drawn before that bar is painted.
 // Each course the student opens gets a tab, as a browser's pages do: closed, pinned and reordered with the mouse or the

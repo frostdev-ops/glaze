@@ -1,4 +1,4 @@
-// Google sign-in for Drive, in the worker only (background/background.js 'glaze:google'), optional: nothing runs until the student
+﻿// Google sign-in for Drive, in the worker only (background/background.js 'glaze:google'), optional: nothing runs until the student
 // presses Connect in Settings → Writer → Papers, whose click asks the browser for the identity permission first. Scopes:
 // drive.file, openid and email (background/google-config.js). The access token never leaves the worker and is never stored:
 // Chrome's own cache (getAuthToken) or this worker's memory (launchWebAuthFlow). storage.local google holds { email, sub, flow,

@@ -1,4 +1,4 @@
-// Glaze Sheets' XOR and SWITCH, registered with the calc engine (sheet-calc.js define). XOR reads its values as AND
+﻿// Glaze Sheets' XOR and SWITCH, registered with the calc engine (sheet-calc.js define). XOR reads its values as AND
 // and OR do. SWITCH compares its values in order, evaluating each only when the ones before it missed and only the
 // matching result: a value matches when it is of the expression's kind and equal (text without case), a blank reading
 // as 0 (Excel 16.114.1).

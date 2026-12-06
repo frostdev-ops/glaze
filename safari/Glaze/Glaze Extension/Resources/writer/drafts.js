@@ -1,4 +1,4 @@
-// Backing up Ultra editors, Canvas new Inbox messages and what Glaze Writer holds of a Canvas Rich Content Editor's box: the
+﻿// Backing up Ultra editors, Canvas new Inbox messages and what Glaze Writer holds of a Canvas Rich Content Editor's box: the
 // parts that don't touch the page, so node can test them.
 // Classic script for the content script; module.exports for node.
 // Loaded on demand (content.js need()): a second injection into the same frame keeps the first.

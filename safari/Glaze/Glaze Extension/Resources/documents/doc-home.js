@@ -1,4 +1,4 @@
-// The Documents home's pure rules (papers.html, papers.js): a row's shown title, what a search matches, the orders and
+﻿// The Documents home's pure rules (papers.html, papers.js): a row's shown title, what a search matches, the orders and
 // course choices, what the Trash holds, which dropped files become documents, a document's flat text, where an arrow key
 // moves focus in the grid or the list, and a row's public summary. No DOM, no storage.
 // Classic script; module.exports for node.

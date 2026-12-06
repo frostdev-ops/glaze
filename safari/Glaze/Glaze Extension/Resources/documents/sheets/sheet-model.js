@@ -1,4 +1,4 @@
-// Glaze Sheets' workbook model. A workbook is { v, date1904, sheets[], styles[] (shared, a cell's s indexes it),
+﻿// Glaze Sheets' workbook model. A workbook is { v, date1904, sheets[], styles[] (shared, a cell's s indexes it),
 // names[] ({ name, ref, sheet? }: ref is formula text, sheet the id of the sheet it is scoped to), keep { parts } (package
 // parts kept byte for byte), active (an index into sheets) }. A sheet is { id, name, rows: Map r → Map c → cell, colW and
 // rowH: Map index → size, hidden { rows, cols }: Set, merges[] ({ r0, c0, r1, c1 }), freeze ({ rows, cols } frozen),

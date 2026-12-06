@@ -1,4 +1,4 @@
-// Shared by the content script, the popup, the options page and the tests: the one place a default
+﻿// Shared by the content script, the popup, the options page and the tests: the one place a default
 // lives. Classic script (the extension loads it after core/color.js); node loads it via module.exports.
 const GZC = typeof GZ_COLOR !== 'undefined' ? GZ_COLOR : require('../core/color.js');
 const GZS = typeof GZ_SURFACES !== 'undefined' ? GZ_SURFACES : require('../looks/surfaces.js');

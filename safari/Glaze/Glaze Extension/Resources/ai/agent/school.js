@@ -1,4 +1,4 @@
-// Ask Rime's reads of the student's school site (docs/ai-harness.md "Rime's own tools"): announcements, a course's content,
+﻿// Ask Rime's reads of the student's school site (docs/ai-harness.md "Rime's own tools"): announcements, a course's content,
 // its syllabus as Glaze imported it, and its discussions, each read the way Glaze's own features read them. Canvas's
 // announcements across courses come from the to-do list Glaze keeps (storage.local todoCache, planner items of type
 // announcement); everything else is read in an open tab of the student's school, signed in as this account (agents/tab.js

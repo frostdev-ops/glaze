@@ -1,4 +1,4 @@
-// Mod channels: an author's signed .glazemod carried by a share session (sharing/sharing.js) of its own kind, 'modchannel',
+﻿// Mod channels: an author's signed .glazemod carried by a share session (sharing/sharing.js) of its own kind, 'modchannel',
 // with one entity 'm' whose 'bundle' field is the encrypted file's reference. Links, sealing and the relay are the share
 // sessions' own. The relay's sealing only says the file came from whoever holds the
 // channel's edit key: a bundle is taken only as mods/modbundle.js would take a file installed by hand (its own author

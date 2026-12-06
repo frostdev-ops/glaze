@@ -1,4 +1,4 @@
-// A school's site, as a student names it: what they type or paste becomes the one host Glaze asks the browser for
+﻿// A school's site, as a student names it: what they type or paste becomes the one host Glaze asks the browser for
 // (address), and once that host is held, whether it really is Blackboard, Canvas or Moodle (probe). A host that isn't one
 // gets suggestions for the one that is (nearby): course-site links on its own homepage, and the course-site names schools
 // use that exist on its domain. Allowing one from a click (allow) and handing its grant back (handBack) are here too, for

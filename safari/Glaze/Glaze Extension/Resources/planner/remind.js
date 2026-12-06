@@ -1,4 +1,4 @@
-// Reminders and streaks (Canvas, W11): the parts that don't touch the page, so node can test them. Every category is
+﻿// Reminders and streaks (Canvas, W11): the parts that don't touch the page, so node can test them. Every category is
 // the student's own opt-in and off by default (defaults.js enhance.remind, remindPlan, remindExam, streak). Days and
 // "a day before" are counted in the student's Canvas time zone through planner/todo.js, which is loaded first.
 // Classic script; module.exports for node. Loaded on demand (planner/page/reminders.js asks for it): a second injection keeps the first.

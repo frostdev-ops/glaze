@@ -1,4 +1,4 @@
-// Glaze Writer's issues: what proofing (Harper), the AI review, the format checks and citations flag, in one place, drawn
+﻿// Glaze Writer's issues: what proofing (Harper), the AI review, the format checks and citations flag, in one place, drawn
 // as underlines (spelling red wavy, grammar and style amber wavy, format and citations blue dashed). Issues live in a
 // ProseMirror plugin's state, so their positions are mapped through every transaction; one whose text changes is dropped.
 //   issue = { from, to, source: 'harper'|'ai'|'format'|'cite', kind: 'spelling'|'grammar'|'style'|'format'|'citation',

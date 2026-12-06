@@ -1,4 +1,4 @@
-// Keyboard shortcuts (enhance.keys), loaded on demand: content.js loads this on the first key that starts one while the
+﻿// Keyboard shortcuts (enhance.keys), loaded on demand: content.js loads this on the first key that starts one while the
 // switch is on (`g`; on Ultra also `/` and `?`), hands it that key, then every keydown of the top frame (key).
 // "g" then a letter goes somewhere, "/" searches, "?" lists them. Never while typing, never with a modifier.
 // Classic script, through GZ_CTX; a second injection keeps the first.

@@ -1,4 +1,4 @@
-// Media a Look or a mod brings: a looping video, an animated picture or a Lottie animation behind the page (bg.kind
+﻿// Media a Look or a mod brings: a looping video, an animated picture or a Lottie animation behind the page (bg.kind
 // "media", cleaned in looks/lookparts.js, drawn by looks/scene-media.js), and the stickers a mod carries. Everything here is
 // someone else's bytes, so nothing is trusted until it has been read within hard limits: the container is walked (never
 // decoded), its size, frames and pixels are capped, and a file Glaze keeps is the cleaned one (a WebP rebuilt from the

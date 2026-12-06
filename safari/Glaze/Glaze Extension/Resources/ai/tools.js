@@ -1,4 +1,4 @@
-// Ported from Rimeward src/lib/agent/tools.ts (ToolKind, ToolDef, aiTools, invokeReadTool) and tasks.ts (toolFailure) (MIT).
+﻿// Ported from Rimeward src/lib/agent/tools.ts (ToolKind, ToolDef, aiTools, invokeReadTool) and tasks.ts (toolFailure) (MIT).
 // The AI harness's tools (docs/ai-harness.md): what a model may call while a task runs (ai/loop.js). A tool:
 //   { name: 'courses_list' (snake_case), kind: 'read' | 'write' | 'confirm', description, parameters (ai/schema.js, an
 //     object at the root), run(args, ctx) → data, summarize?(args, ctx) → the sentence a confirm shows, built from data }

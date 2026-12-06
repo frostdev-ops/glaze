@@ -1,4 +1,4 @@
-// Announcements in Glaze's pop-up (courses/page/popup.js) over the page, and their preview on hover or focus. Loaded on
+﻿// Announcements in Glaze's pop-up (courses/page/popup.js) over the page, and their preview on hover or focus. Loaded on
 // demand, through GZ_CTX; what node tests is courses/announce.js. A second injection keeps the first.
 //
 // A reference is { site: 'canvas' | 'ultra' | 'moodle', courseId (Moodle: optional), id (the discussion topic, Ultra's

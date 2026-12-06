@@ -1,4 +1,4 @@
-// run_js (docs/ai-harness.md "Rime's own tools"): one line of JavaScript for arithmetic, unit conversions, statistics,
+﻿// run_js (docs/ai-harness.md "Rime's own tools"): one line of JavaScript for arithmetic, unit conversions, statistics,
 // dates and small tables, run by QuickJS compiled to WebAssembly (extension/vendor/quickjs/, PROVENANCE.md) in the
 // extension's background: Chrome's service worker, Firefox's event page and Safari's worker alike, under the extension
 // pages' CSP ('wasm-unsafe-eval'). The code sees ECMAScript's own builtins and the console Glaze hands it, nothing else:

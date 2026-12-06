@@ -1,4 +1,4 @@
-// The MCP view of the tools: Glaze's own (a GZ_AI_TOOLS registry; only those with a group) and the tools of the mods that can
+﻿// The MCP view of the tools: Glaze's own (a GZ_AI_TOOLS registry; only those with a group) and the tools of the mods that can
 // run (mods/modtools.js defs, defined with ai/tools.js's keys), as MCP Tool descriptors. The list is the same for every
 // connection, as the spec asks (clientInfo is self-reported); grants are checked when a tool is called (agents/calls.js).
 // state: { tools (a GZ_AI_TOOLS registry), mods: [the installed records, as background/background.js modRead keeps them, with name and

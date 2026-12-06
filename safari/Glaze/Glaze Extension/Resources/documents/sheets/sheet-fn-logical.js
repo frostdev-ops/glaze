@@ -1,4 +1,4 @@
-// Glaze Sheets' logical functions: IF IFS AND OR NOT IFERROR IFNA TRUE FALSE LET, registered with the calc engine
+﻿// Glaze Sheets' logical functions: IF IFS AND OR NOT IFERROR IFNA TRUE FALSE LET, registered with the calc engine
 // (sheet-calc.js define). IF and IFS evaluate only the branch they take, unless IF's condition is an array.
 // Classic script; module.exports for node.
 var GZ_SHEET_FN_LOGICAL = globalThis.GZ_SHEET_FN_LOGICAL || (() => {

@@ -1,4 +1,4 @@
-// Glaze Writer's submit sheet (glaze-plans/writer/mockups D), in an assignment's paper frame: the first two pages as
+﻿// Glaze Writer's submit sheet (glaze-plans/writer/mockups D), in an assignment's paper frame: the first two pages as
 // they're laid out and the .docx it makes, a note to the instructor, "Also paste the text in the text box", the open
 // checks, Cancel and Submit. It opens from the paper's Submit… and from Ultra's own Submit (writer/page/writer-submit.js
 // catches it). Its Submit, the student's click, runs the steps in order (writer/writer-submit.js): the paper saved as a

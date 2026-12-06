@@ -1,4 +1,4 @@
-// Glaze's own errors and warnings in this context, for a diagnostic report; the worker stores them (diagnostics/store.js).
+﻿// Glaze's own errors and warnings in this context, for a diagnostic report; the worker stores them (diagnostics/store.js).
 var GZ_DIAG = globalThis.GZ_DIAG || (() => {
   const root = globalThis, C = root.chrome, loc = root.location;
   let own;

@@ -1,4 +1,4 @@
-// Reminders and streak (W11), on Canvas and Blackboard Ultra: the student's own opt-in, every part off by default
+﻿// Reminders and streak (W11), on Canvas and Blackboard Ultra: the student's own opt-in, every part off by default
 // (enhance.remind, remindExam, remindPlan, remindClass, streak). The site's part loads this (need) in the top frame of its
 // pages only while one of them is on, and calls sync(on) from content.js's passes; the logic is planner/remind.js. Nothing
 // leaves the page: no notifications permission, no badge, no sound. A reminder is a toast in the page's corner (one at a

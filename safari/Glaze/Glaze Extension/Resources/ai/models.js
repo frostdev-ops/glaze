@@ -1,4 +1,4 @@
-// Ported from Rimeward src/lib/agent/openrouter.ts (listCompatModels, listOpenRouterCatalog), context.ts (openrouterContext)
+﻿// Ported from Rimeward src/lib/agent/openrouter.ts (listCompatModels, listOpenRouterCatalog), context.ts (openrouterContext)
 // and models.ts (validateSelection) (MIT). The AI harness's model catalog (docs/ai-harness.md): which models a connection
 // serves and, where the catalog says, what each takes. An OpenAI-compatible server's GET <base>/models gives ids only, and
 // nothing about capabilities is invented; OpenRouter's public catalog (no key sent) says tools, pictures, JSON output and

@@ -1,4 +1,4 @@
-// Glaze Writer's objects in a .docx, as two passes writer/writer-docx.js makes around its own work, so that file stays as it
+﻿// Glaze Writer's objects in a .docx, as two passes writer/writer-docx.js makes around its own work, so that file stays as it
 // is: exportParts(doc, parts, { format }) after it has written the parts and before it zips them, and
 // importHTML(html, { numbering, styles }) on the HTML it read, with the trees it parsed (its xml() shape:
 // { local, a, kids }); writer-docx marks each list item it read with its w:numId (data-w-num). Both take the document

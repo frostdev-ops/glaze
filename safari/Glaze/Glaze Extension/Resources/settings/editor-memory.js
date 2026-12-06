@@ -1,4 +1,4 @@
-// Settings → AI → Memory. All record reads and writes go through the checked worker broker. Settings may manage stored
+﻿// Settings → AI → Memory. All record reads and writes go through the checked worker broker. Settings may manage stored
 // accounts after logout; model tools have a separate live-account scope. Never consume record content from storage events.
 // Memory off pauses Ask Rime recall, automatic saves and course ingestion; it does not hide these controls.
 var GZ_MEMORYEDIT = globalThis.GZ_MEMORYEDIT || (() => {

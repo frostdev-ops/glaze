@@ -1,4 +1,4 @@
-// Glaze's pop-up (courses/page/popup.js), the parts that don't touch the page, so node can test them: how it comes and
+﻿// Glaze's pop-up (courses/page/popup.js), the parts that don't touch the page, so node can test them: how it comes and
 // goes (the motion each setting and motion level gets, the genie's keyframes), where a preview beside a link
 // goes, and the safe path for a site's HTML: planner/notes.js's sanitizer (GZ_NOTES.parse) into elements made one by one.
 // Announcements (courses/page/announce.js) and rubrics use it. Classic script; module.exports for node. Loaded on demand: a

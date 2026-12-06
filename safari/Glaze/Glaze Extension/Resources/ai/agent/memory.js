@@ -1,4 +1,4 @@
-// Ask Rime's private memory tools. SPECS is the one schema source for agent.tools; tools(env) adds the worker's runs.
+﻿// Ask Rime's private memory tools. SPECS is the one schema source for agent.tools; tools(env) adds the worker's runs.
 // env: { store (ai/memory.js open), on() -> boolean, context(ctx) -> { account, question?, explicitCorrection?, lease? },
 // now? }. context is trusted worker code: a freshly verified active account, and only this turn's direct user question
 // (never a fired reminder, page text, history, summary or model reply). No tool argument selects account or authority.

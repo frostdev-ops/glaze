@@ -1,4 +1,4 @@
-// Glaze Writer's citations, written out by hand for MLA 9, APA 7 and Chicago 17 (notes and bibliography) from each
+﻿// Glaze Writer's citations, written out by hand for MLA 9, APA 7 and Chicago 17 (notes and bibliography) from each
 // guide's own rules and checked against its own published examples (test/writer-cite.test.js); citeproc-js and CSL style
 // files are AGPL/CPAL, so neither is used. Sources are writer/writer-sources.js's CSL-JSON subset.
 //   format(source, style) → { entry, inText(page), narrative(page), note(page), short(page) }, all HTML holding only <i>

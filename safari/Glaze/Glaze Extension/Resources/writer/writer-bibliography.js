@@ -1,4 +1,4 @@
-// Recover typed/imported bibliography entries locally. Uncertain entries retain their original text for review.
+﻿// Recover typed/imported bibliography entries locally. Uncertain entries retain their original text for review.
 var GZ_WRITER_BIBLIOGRAPHY = globalThis.GZ_WRITER_BIBLIOGRAPHY || (() => {
   const S = typeof GZ_WRITER_SOURCES !== 'undefined' ? GZ_WRITER_SOURCES : require('./writer-sources.js');
   const HEADING = /^(?:works cited|works consulted|references|bibliography|bibliographie|références|referencias|referências|literaturverzeichnis)\s*:?$/i;

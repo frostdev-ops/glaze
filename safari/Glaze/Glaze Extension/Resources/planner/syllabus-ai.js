@@ -1,4 +1,4 @@
-// Syllabus import (W15) with AI: what a model read (ai/tasks/syllabus-read.js, every value as the syllabus writes it,
+﻿// Syllabus import (W15) with AI: what a model read (ai/tasks/syllabus-read.js, every value as the syllabus writes it,
 // with its quote, already grounded) turned into planner/syllabus.js extract()'s shape by Glaze's own readers, and put beside what
 // extract() found. The model never works out a date or a number: each value goes through extract() on a line made of it
 // ("Due: Friday of week 3", "Office hours: Tue/Thu 2-3:30 PM", "Grading scale" and its rows), so dates fall in the term's

@@ -1,4 +1,4 @@
-// Glaze Writer's editor: a ProseMirror view over GZ_WRITER_SCHEMA in compose or paper mode (compose in Canvas's dialect or
+﻿// Glaze Writer's editor: a ProseMirror view over GZ_WRITER_SCHEMA in compose or paper mode (compose in Canvas's dialect or
 // plain text where the frame says so: opts.dialect 'canvas' or 'plain'), with history, the keymap,
 // Markdown and typography input rules, and the commands a toolbar runs by name. The frame draws the UI around it;
 // proofing and ghost text come in as plugins, ahead of these so their keys win. Commands, keys and input rules work on an

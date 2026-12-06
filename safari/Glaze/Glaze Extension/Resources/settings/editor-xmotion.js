@@ -1,4 +1,4 @@
-// The editor's motion builders: per moment, a ready animation or one
+﻿// The editor's motion builders: per moment, a ready animation or one
 // built from 2–8 stops (x.anim); per event, an effect (x.fx); and a typing effect (x.type). The Look's pointer (x.pointer)
 // and its animation (x.cursor) are under Look › Pointer (settings/editor-pointer.js). Names, limits and what an
 // absent value means are looks/motionx.js's (GZ_MX), which draws them. Shared controls and the save path are in

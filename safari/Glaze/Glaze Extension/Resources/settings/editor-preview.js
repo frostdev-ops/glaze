@@ -1,4 +1,4 @@
-// Extension-only synthetic preview. Ultra uses its real runtime; Canvas/Moodle reuse their CSS, painters and motion.
+﻿// Extension-only synthetic preview. Ultra uses its real runtime; Canvas/Moodle reuse their CSS, painters and motion.
 (async () => {
   const html = document.documentElement, params = new URLSearchParams(location.search), requested = params.get('site');
   // The settings page's own background (options.html #backdrop): the Look's background as the Canvas mock paints it, and

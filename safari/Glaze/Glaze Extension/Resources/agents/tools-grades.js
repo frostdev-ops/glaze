@@ -1,4 +1,4 @@
-// The grades group's tools for agent apps (agents/*.js): an account's latest grade in each course, and one course's grade
+﻿// The grades group's tools for agent apps (agents/*.js): an account's latest grade in each course, and one course's grade
 // over the term and its work, from Insights' record for that account (storage.local insights:<origin>/<uid>,
 // planner/insights.js), which Glaze keeps once the student opens Insights. grades_list is mods/modbroker.js's grades, so an app
 // gets the shape a mod gets. Accounts, run, ctx and what they answer as agents/tools-study.js's. A course whose teacher

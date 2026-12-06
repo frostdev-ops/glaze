@@ -1,4 +1,4 @@
-// The Documents page in motion (papers.html): Glaze's motion (core/motion.js on motion.css's knobs) and its pop-up's genie
+﻿// The Documents page in motion (papers.html): Glaze's motion (core/motion.js on motion.css's knobs) and its pop-up's genie
 // (core/popup.js) on the list and between the list and a document. Cards glide to their new places when the search, the
 // filters, the order or the view change; a deleted one fades where it was while the rest close up; imported, copied and
 // restored ones settle in. The ⋯ menu genies out of its button (Expressive) or settles in, as the rename field and the Undo

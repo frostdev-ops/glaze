@@ -1,4 +1,4 @@
-// The school step of Glaze's first screen (settings/welcome.html; settings/setup.js runs the rest of the wizard and wears the
+﻿// The school step of Glaze's first screen (settings/welcome.html; settings/setup.js runs the rest of the wizard and wears the
 // Look), opened once when Glaze is installed on a browser that asks for each site (background/background.js): a school on its
 // own address needs its host granted before Glaze can reach it. The student types or pastes it (core/site.js); Allow asks the
 // browser for exactly that host, then checks that it is Blackboard, Canvas or Moodle before Glaze takes it: anything else has

@@ -1,4 +1,4 @@
-// What's new: a few hand-written lines per version, shown once at the top of the editor after an
+﻿// What's new: a few hand-written lines per version, shown once at the top of the editor after an
 // update. Classic script; module.exports for node.
 //
 // Release step: notes key on the version that ships. '2.1' shows once manifest.json says 2.1 or

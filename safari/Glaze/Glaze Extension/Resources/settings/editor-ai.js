@@ -1,4 +1,4 @@
-// Settings → AI (docs/ai-harness.md): the switch, Simple or Advanced, the providers (a model on this device: Apple
+﻿// Settings → AI (docs/ai-harness.md): the switch, Simple or Advanced, the providers (a model on this device: Apple
 // Intelligence where the Mac has it, else the browser's; the providers Glaze knows by name, each with only a key; in
 // Advanced, endpoints the student adds), the overall model and each feature's own (provider, model and the effort a model
 // takes), Advanced's tuning, and the record of recent calls. storage.local `ai` (ai/settings.js) holds the switches and

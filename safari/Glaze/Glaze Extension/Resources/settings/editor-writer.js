@@ -1,4 +1,4 @@
-// Settings → Writer: the choices its selects offer (a new paper's format, zoom, versions kept, the dialect), the papers saved
+﻿// Settings → Writer: the choices its selects offer (a new paper's format, zoom, versions kept, the dialect), the papers saved
 // on this device by course with Clear… for a course and Clear all papers and documents (every one of every kind, in Trash too) behind one
 // question (writer/writer-papers.js: the list from storage.local, each removal through the worker, which keeps every paper
 // write in one queue), and the personal dictionary (storage.local writerWords, the frames' and Harper's) with a remove for

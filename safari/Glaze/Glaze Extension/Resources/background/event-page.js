@@ -1,4 +1,4 @@
-// Safari and Firefox run the background as an event page (tools/build/event-page.js): the manifest loads what every wake
+﻿// Safari and Firefox run the background as an event page (tools/build/event-page.js): the manifest loads what every wake
 // needs, in order, before background/background.js, and the rest (background/lazy-routes.js) loads when a wake asks for it.
 // GZ_LAZY.need(...names) → a promise once each group, bundle ('@…') or 'i18n:<tag>' catalogue has run: each file once, in
 // order, as <script async=false>. importScripts runs nothing: a file the page holds is a no-op, any other starts loading and

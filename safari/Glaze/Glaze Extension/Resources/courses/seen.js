@@ -1,4 +1,4 @@
-// What the sites' pages have seen, in storage.local keys the tabs of every site share: the course list (seenCourses), Ultra's
+﻿// What the sites' pages have seen, in storage.local keys the tabs of every site share: the course list (seenCourses), Ultra's
 // color slots (courseSlots), and Ultra's seen grades and content (seenGrades, seenContent). A page sends its patch
 // ('glaze:seen', background/background.js) and the worker merges one at a time over what is stored: two sites' tabs, whose
 // Web Locks never meet, keep each other's entries. Pure, so node can test it.

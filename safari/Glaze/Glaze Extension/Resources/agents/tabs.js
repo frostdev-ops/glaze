@@ -1,4 +1,4 @@
-// Agent apps' reads through an open LMS tab (agents/calls.js refresh, and the tools that need a tab): the account's own tab,
+﻿// Agent apps' reads through an open LMS tab (agents/calls.js refresh, and the tools that need a tab): the account's own tab,
 // found by its school's origin and the account Glaze's own content script there reads (GZ_CTX.account, in the top frame, as
 // background/background.js modAccount asks it), never a quiz's, a test's or a tool's page (quiet: background/background.js modQuiet) nor a
 // discarded or frozen tab (spike S5: a discarded tab "answers" from an empty document). Then agents/tab.js goes into the

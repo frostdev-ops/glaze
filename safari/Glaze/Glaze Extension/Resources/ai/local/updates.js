@@ -1,4 +1,4 @@
-// Background updates of Rime, Glaze's own model (docs/ai-harness.md "Model updates"). Frostdev publishes a signed model list
+﻿// Background updates of Rime, Glaze's own model (docs/ai-harness.md "Model updates"). Frostdev publishes a signed model list
 // beside the weights on Hugging Face (LIST): { list: { v: 1, serial, issued, models: [models.json entries, each with tools,
 // minGlaze and version] }, sig }, sig Ed25519 over utf8('glaze-models-1|' + canon(list)) by the key whose public half is
 // KEY (tools/vendor/model-manifest.js --sign; the owner approves every publish). A list counts only if it verifies, its

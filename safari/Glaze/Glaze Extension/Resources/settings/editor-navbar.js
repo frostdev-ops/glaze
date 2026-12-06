@@ -1,4 +1,4 @@
-// The editor's Navigation items (the Navigation tab): every item of Glaze's own bar with its name, icon, group and order,
+﻿// The editor's Navigation items (the Navigation tab): every item of Glaze's own bar with its name, icon, group and order,
 // whether it shows, the four on a phone's bar, Glaze's own items (opt-in), its widgets and the student's links. It edits sync
 // navbarItems, cleaned by navigation/navbar.js exactly as the bar cleans it, and shows the bar's own grouping (GZ_NAVBAR.build),
 // so what is listed here is what the bar draws. Extension options page only (mount); `rows` is for node tests.

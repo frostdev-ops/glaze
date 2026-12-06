@@ -1,4 +1,4 @@
-// Glaze's OCR worker (W23), started by the reader (reader.js) for a picture or a scanned PDF page: the Tesseract
+﻿// Glaze's OCR worker (W23), started by the reader (reader.js) for a picture or a scanned PDF page: the Tesseract
 // engine (vendor/tesseract/, WebAssembly), its models bundled and read from the extension's own files, never fetched
 // from anywhere else. Messages: { type: 'start', langs } → 'ready'; { type: 'read', image: PGM bytes } → 'progress'
 // (p, 0–1) then 'done' (the engine's JSON, as text); any failure → 'error'. The reader terminates it when the file is read.

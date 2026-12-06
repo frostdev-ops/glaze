@@ -1,4 +1,4 @@
-// The mod blocklist: a list of mods, bundles and authors the owner has signed as harmful. While at least
+﻿// The mod blocklist: a list of mods, bundles and authors the owner has signed as harmful. While at least
 // one code mod is installed on Chrome and the student hasn't turned the setting off, the worker asks frostdev.io for it at most daily and
 // sends nothing about the student. A list counts only if the owner's key signed it, its `seq` is higher than any seen and
 // it hasn't expired. Every installed mod it names is stopped at once and can't be turned on or installed again.

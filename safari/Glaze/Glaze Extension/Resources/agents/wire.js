@@ -1,4 +1,4 @@
-// The MCP protocol engine: JSON-RPC lines in and out for each agent app's connection, in both eras of the spec
+﻿// The MCP protocol engine: JSON-RPC lines in and out for each agent app's connection, in both eras of the spec
 // (https://modelcontextprotocol.io/specification/2026-07-28, and 2025-11-25 / 2025-06-18 for clients that send initialize).
 // - Modern (2026-07-28) is stateless: every request names its version and client capabilities in _meta. server/discover,
 //   tools/list (sorted by name, 50 a page, cached privately), tools/call, and subscriptions/listen for toolsListChanged.

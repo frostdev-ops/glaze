@@ -1,4 +1,4 @@
-// Glaze Writer's citations in the editor frame (writer.html, after writer.js and writer/writer-{sources,cite,lookup}.js):
+﻿// Glaze Writer's citations in the editor frame (writer.html, after writer.js and writer/writer-{sources,cite,lookup}.js):
 // the selection toolbar's Cite button (slot 'cite') and its popover (look up a DOI, ISBN or address, pick a saved source,
 // or add one by hand; the style's citation goes in at the caret, or a footnote in a Chicago paper), the paper side panel's
 // Sources view, ⋯ Add references in compose mode (the list as plain paragraphs Quill keeps), and the cite issues

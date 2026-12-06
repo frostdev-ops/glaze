@@ -1,4 +1,4 @@
-// Activity Stream display and a Glaze section beside Blackboard's own Stream notification controls.
+﻿// Activity Stream display and a Glaze section beside Blackboard's own Stream notification controls.
 var GZ_STREAM_UI = globalThis.GZ_STREAM_UI || (() => {
   if (!globalThis.GZ_CTX) return;
   const C = globalThis.GZ_CTX, html = document.documentElement, preview = /-extension:$/.test(location.protocol);

@@ -1,4 +1,4 @@
-// Notes (Canvas, enhance.notes): the parts that don't touch the page, so node can test them. The rich-text sanitizer
+﻿// Notes (Canvas, enhance.notes): the parts that don't touch the page, so node can test them. The rich-text sanitizer
 // (an allowlist, run on paste, on save and on load), plain text and Markdown out of a note, the library's sort, filter
 // and search, the export zip and its import, and every change to the library, applied in the service worker's queue
 // (background/background.js 'glaze:notesapp', run). Where things live: a small index per Canvas site and user in storage.local

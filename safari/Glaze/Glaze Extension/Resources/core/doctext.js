@@ -1,4 +1,4 @@
-// Plain text out of the documents students import (syllabi, schedules, transcripts, slides), on the device.
+﻿// Plain text out of the documents students import (syllabi, schedules, transcripts, slides), on the device.
 // DOCX and PPTX are zip archives of XML; HTML is a page. All of it goes through one small tokenizer instead
 // of DOMParser, so it runs anywhere: the service worker, an extension page, a content script, and node.
 // Classic script, also loaded on demand (content.js need()); module.exports for node.

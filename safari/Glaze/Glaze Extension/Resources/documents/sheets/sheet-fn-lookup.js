@@ -1,4 +1,4 @@
-// Glaze Sheets' lookup and reference functions: VLOOKUP HLOOKUP XLOOKUP XMATCH MATCH INDEX LOOKUP OFFSET INDIRECT CHOOSE
+﻿// Glaze Sheets' lookup and reference functions: VLOOKUP HLOOKUP XLOOKUP XMATCH MATCH INDEX LOOKUP OFFSET INDIRECT CHOOSE
 // ROW ROWS COLUMN COLUMNS ADDRESS TRANSPOSE UNIQUE SORT SORTBY FILTER SEQUENCE HYPERLINK, registered with the calc engine
 // (sheet-calc.js define). A lookup matches only a value of its own kind (number, text, boolean), text without case, and
 // never a blank cell. Classic approximate matches search by halves over data they take to be sorted, stepping over

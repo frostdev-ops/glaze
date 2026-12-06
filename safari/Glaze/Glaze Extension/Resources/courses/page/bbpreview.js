@@ -1,4 +1,4 @@
-// Blackboard Ultra's file previews in Glaze's PDF viewer (enhance.bbPreviews, and only with Settings → Writer → PDFs on),
+﻿// Blackboard Ultra's file previews in Glaze's PDF viewer (enhance.bbPreviews, and only with Settings → Writer → PDFs on),
 // loaded on demand: content.js loads this for attachments on an Ultra page and hands it each pass. Ultra converts
 // attachments to PDFs for its own viewer, a frame at the attachment's data-bbfile viewerUrl (live probe,
 // 2026-10-30; the shapes: checks/mocks/ultra-mock.js PREVIEW). Expanded, or open already, the worker is asked for that PDF

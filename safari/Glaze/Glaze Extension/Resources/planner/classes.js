@@ -1,4 +1,4 @@
-// Class schedule import (Canvas, W14): the parts that don't touch the page, so node can test them. A schedule is read on
+﻿// Class schedule import (Canvas, W14): the parts that don't touch the page, so node can test them. A schedule is read on
 // the device, from an .ics calendar (planner/ics.js), a registrar's page or document (core/doctext.js gives its text) or
 // pasted text, then shown for review; only what the student saves is kept (storage.local classes:<site>/<user>, through
 // the worker's queue, background/background.js 'glaze:classes'). Times are wall-clock times in the student's Canvas time zone.

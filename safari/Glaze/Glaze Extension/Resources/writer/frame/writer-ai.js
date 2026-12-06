@@ -1,4 +1,4 @@
-// Glaze Writer's AI in its frame (writer.html, after writer.js): the gray text that finishes the sentence being typed
+﻿// Glaze Writer's AI in its frame (writer.html, after writer.js): the gray text that finishes the sentence being typed
 // (writer.complete), the AI chip in the bar with "Check with AI" (writer.review → GZ_WRITER_ISSUES 'ai') and, for an
 // assignment, Feedback (writer.feedback; feedbackView(container) is what the paper's Feedback tab mounts, compose shows it
 // over the chip), and the autocorrect's ambiguous calls (GZ_WRITER_PROOF.decide → writer.decide). Glaze never drafts: the

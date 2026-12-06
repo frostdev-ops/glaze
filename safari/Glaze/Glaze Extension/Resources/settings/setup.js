@@ -1,4 +1,4 @@
-// Glaze's first screen as a setup wizard (settings/welcome.html): the student picks a theme, how much motion, their
+﻿// Glaze's first screen as a setup wizard (settings/welcome.html): the student picks a theme, how much motion, their
 // navigation (settings/setup-nav.js), which features to keep and their AI (settings/setup-ai.js), then names their school
 // (settings/welcome.js). Each step is the address's hash (#/theme,
 // #/features/notes: no element's id, which Chrome would scroll to and take focus from), so the browser's back and forward

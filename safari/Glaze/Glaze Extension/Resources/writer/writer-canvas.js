@@ -1,4 +1,4 @@
-// Glaze Writer's Canvas adapter: which of Canvas's editor boxes Glaze's editor stands in for, as what, and what goes with
+﻿// Glaze Writer's Canvas adapter: which of Canvas's editor boxes Glaze's editor stands in for, as what, and what goes with
 // each one (its send button, what it answers), answering what writer/page/writer.js asks of a site as
 // writer/writer-ultra.js does for Ultra. Pure: elements in, values out. Shapes from the local Canvas 1c9f0bb8
 // (test/fixtures/canvas-writer-*.html and canvas-writer-rce.json, captured 2026-11-09): the Rich Content Editor (TinyMCE 5) is

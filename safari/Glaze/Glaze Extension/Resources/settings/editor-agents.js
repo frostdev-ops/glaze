@@ -1,4 +1,4 @@
-// Settings → Agents: agent access's switch, the glaze-mcp helper's link, the apps the student paired with the groups each may
+﻿// Settings → Agents: agent access's switch, the glaze-mcp helper's link, the apps the student paired with the groups each may
 // use, and the activity list. The worker keeps all of it (background/background.js 'glaze:mcp-config': state once as the page
 // opens, set, apps, grant, revoke, forget; from this top frame only), and the student's consent in its own database. The link
 // is storage.session mcpLink (agents/agent-link.js status), read here and followed through storage.onChanged. The worker hears

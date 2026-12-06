@@ -1,4 +1,4 @@
-// The AI harness's `device` provider (docs/ai-harness.md): Chrome's Prompt API (LanguageModel), on this
+﻿// The AI harness's `device` provider (docs/ai-harness.md): Chrome's Prompt API (LanguageModel), on this
 // computer, in the worker itself. Nothing goes over the network and there is no key.
 // What it rests on (checked 2026-10-26):
 // - Chrome 138 ships the Prompt API to extensions only (developer.chrome.com/docs/ai/built-in-apis). Chrome's renderer turns

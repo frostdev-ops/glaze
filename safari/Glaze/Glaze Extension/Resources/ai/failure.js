@@ -1,4 +1,4 @@
-// Ported from Rimeward src/lib/agent/diagnostics.ts (modelFailure), decisions.ts (bounded) and provider.ts (isTransient,
+﻿// Ported from Rimeward src/lib/agent/diagnostics.ts (modelFailure), decisions.ts (bounded) and provider.ts (isTransient,
 // recordModelCall, runModel's deadline) (MIT). The AI harness's failures and call record (docs/ai-harness.md): a model
 // request that fails is one of CATEGORIES, with its HTTP status when there was one and a reference id the student can quote;
 // never the server's words, the prompt or a key. The record of calls keeps the last LIMIT.calls, metadata only.

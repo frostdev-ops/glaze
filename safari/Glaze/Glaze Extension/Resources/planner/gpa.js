@@ -1,4 +1,4 @@
-// Past terms, GPA trends and a GPA goal for the Dashboard's GPA (planner/page/grades.js, planner/page/gpaterms.js), all on the
+﻿// Past terms, GPA trends and a GPA goal for the Dashboard's GPA (planner/page/grades.js, planner/page/gpaterms.js), all on the
 // device. Past terms are typed in, or read from a transcript's text (pasted, or an HTML or Word file through
 // core/doctext.js) and always reviewed before they are kept. Grade points come from planner/gradecalc.js, the scale the
 // current term's GPA uses. Classic script, loaded on demand and by the service worker (its write queue); module.exports

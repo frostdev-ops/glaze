@@ -1,4 +1,4 @@
-// Glaze Sheets' financial functions: PMT IPMT PPMT NPER RATE PV FV NPV IRR XNPV XIRR MIRR SLN SYD DB DDB EFFECT
+﻿// Glaze Sheets' financial functions: PMT IPMT PPMT NPER RATE PV FV NPV IRR XNPV XIRR MIRR SLN SYD DB DDB EFFECT
 // NOMINAL CUMIPMT CUMPRINC RRI PDURATION FVSCHEDULE, registered with the calc engine (sheet-calc.js define).
 // Excel's conventions: cash paid out is negative, cash received positive; type 0 pays at the end of each period, any
 // other number at the start; with rate 0 the annuity is pmt * nper + pv + fv = 0. RATE, IRR and XIRR are Newton's

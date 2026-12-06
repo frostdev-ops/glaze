@@ -1,4 +1,4 @@
-// writer.requirements (docs/ai-harness.md, Writer): a discussion's or assignment's targets read from its prompt, for the
+﻿// writer.requirements (docs/ai-harness.md, Writer): a discussion's or assignment's targets read from its prompt, for the
 // compose bar's target ring — the fewest and most words, sources to cite and classmates to reply to — when AI is on (else
 // writer/writer-target.js reads them locally). check() keeps a number only when the prompt says it, in digits ("250", "1,500")
 // or words ("two", "two hundred and fifty"), and drops numbers out of range.

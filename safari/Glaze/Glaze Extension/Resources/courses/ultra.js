@@ -1,4 +1,4 @@
-// Blackboard Ultra's answers, in the shapes Glaze's Canvas features already use: courses and terms as the editor and
+﻿// Blackboard Ultra's answers, in the shapes Glaze's Canvas features already use: courses and terms as the editor and
 // GZ_COURSES have them, due items as planner/todo.js's planner items (which planner/remind.js and planner/calexport.js read), work as
 // planner/insights.js's items, and gradebook rows as planner/gradecalc.js's model() takes them. Pure apart from read(), which
 // asks the student's own Ultra. Shapes and rules come from the B0 spike; a rule B0 inferred rather

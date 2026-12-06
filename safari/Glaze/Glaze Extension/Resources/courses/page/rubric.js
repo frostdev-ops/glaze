@@ -1,4 +1,4 @@
-// Assignment and discussion rubrics, read with the student's session. The site's controls stay in place and work until a complete
+﻿// Assignment and discussion rubrics, read with the student's session. The site's controls stay in place and work until a complete
 // rubric is ready; the same read-only table goes inline or into Glaze's shared pop-up. Loaded by content/routes.js.
 var GZ_RUBRIC_UI = globalThis.GZ_RUBRIC_UI || (() => {
   const ctx = globalThis.GZ_CTX;

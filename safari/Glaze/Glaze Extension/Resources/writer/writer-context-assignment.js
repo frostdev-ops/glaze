@@ -1,4 +1,4 @@
-// Glaze Writer's context for an assignment's paper, read on the content side and sent to the frame (`context`): the
+﻿// Glaze Writer's context for an assignment's paper, read on the content side and sent to the frame (`context`): the
 // paper's key (school, student, course, assignment), the student's name (/users/me), the course's name (the student's
 // memberships), the assignment's title and due date (the course's gradebook column), its instructions (the attempt page's
 // read-only editor, else the content item's), its description (the content item's and its assessment's) and its rubric

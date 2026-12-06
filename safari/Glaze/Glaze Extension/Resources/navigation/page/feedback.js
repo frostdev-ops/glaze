@@ -1,4 +1,4 @@
-// A click on Blackboard Ultra answers within its frame (enhance.feedback, on by default). Glaze's bar's links and course tabs,
+﻿// A click on Blackboard Ultra answers within its frame (enhance.feedback, on by default). Glaze's bar's links and course tabs,
 // the course-tab strip, a course's own tabs (Content, Calendar, Announcements…) and course cards look current from the press
 // (data-gz-press), until the press is cancelled, the page doesn't change, or the site's own mark takes over. A page they open
 // shows a skeleton in the Look's surfaces over Ultra's main area (#gz-skel), in place of Ultra's spinners, until that page's

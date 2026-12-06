@@ -1,4 +1,4 @@
-// The wording rules Glaze's tasks share (docs/ai-harness.md): whether a model's words offer the student wording for their
+﻿// The wording rules Glaze's tasks share (docs/ai-harness.md): whether a model's words offer the student wording for their
 // paper (an example sentence, a quoted suggestion, "try writing…", "you could open with…"), in Glaze's six locales, and
 // whether they speak to the student or about their work. Copied verbatim from ai/tasks/writer-feedback.js at main 27942c14
 // (its OFFERS, LOCALES, quotedRanges and ABOUT); feature/local-ai's writer-feedback.js predates them. When the branches

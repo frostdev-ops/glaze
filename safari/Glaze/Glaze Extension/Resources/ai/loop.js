@@ -1,4 +1,4 @@
-// Ported from Rimeward src/lib/agent/core.ts (runLoop's rounds and batch triage, pushOutput, parkConfirm, claimConfirm,
+﻿// Ported from Rimeward src/lib/agent/core.ts (runLoop's rounds and batch triage, pushOutput, parkConfirm, claimConfirm,
 // pauses, currentToolPolicy) and openrouter.ts (repairChatItems) (MIT), cut to what a Glaze task needs: no workspace,
 // monitors, steering, children, compaction or voice. The AI harness's agent loop (docs/ai-harness.md): a model and its
 // tools, round by round, until the model answers without calling one.

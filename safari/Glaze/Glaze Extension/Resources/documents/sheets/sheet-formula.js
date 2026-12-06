@@ -1,4 +1,4 @@
-// Excel formulas: a tokenizer, a parser to an AST, and the text rewrites the model's operations, the grid's fill and
+﻿// Excel formulas: a tokenizer, a parser to an AST, and the text rewrites the model's operations, the grid's fill and
 // paste, and the .xlsx reader and writer need. Formula text is en-US (',' between arguments, ';' between array rows)
 // and carries no leading '='.
 // AST nodes: num/str/bool/err { v }; ref { sheet, sheet2 (a 3-D span's last sheet), r0, c0, r1, c1, abs: [r0, c0, r1,

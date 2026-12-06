@@ -1,4 +1,4 @@
-// School access: grant, check, list and remove through the shared site API and worker. No settings-page state is owned here.
+﻿// School access: grant, check, list and remove through the shared site API and worker. No settings-page state is owned here.
 var GZ_SETTINGS_SITES = (() => {
   const mount = ({ t, $ = (q) => document.querySelector(q) }) => {
     // ---- Sites: the sites the student said yes to (background/background.js approved), each with Remove, which only the worker does.

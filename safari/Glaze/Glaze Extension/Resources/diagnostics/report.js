@@ -1,4 +1,4 @@
-// A diagnostic report (docs/diagnostics.md; schema 1), built in the worker for Settings → About → Report a problem
+﻿// A diagnostic report (docs/diagnostics.md; schema 1), built in the worker for Settings → About → Report a problem
 // (settings/editor-report.js, background.js 'glaze:diag-report'). Settings asks twice: context (which school page the report
 // is about: the page Settings is framed in, or else the school tab the student came from) and build. Everything here reads
 // status, counts and sizes, never a secret or the student's text: what the store holds of those goes to redact.js as known

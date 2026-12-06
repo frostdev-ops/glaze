@@ -1,4 +1,4 @@
-// Glaze Writer's ruler (writer.html, after writer-paper.js): a strip above a paper's pages, the page's width at the zoom,
+﻿// Glaze Writer's ruler (writer.html, after writer-paper.js): a strip above a paper's pages, the page's width at the zoom,
 // numbered in inches from the left margin with eighth-inch ticks, the margins shaded. Its markers are the caret's
 // paragraph: first-line indent (the top triangle), hanging indent (the bottom triangle: the left indent, the first line
 // staying where it is), left indent (the box under it: both together), right indent, and the paragraph's own tab stops

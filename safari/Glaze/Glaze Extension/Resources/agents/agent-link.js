@@ -1,4 +1,4 @@
-// The worker's end of the glaze-mcp pipe, and the only code that calls connectNative (test/agent-link.test.js). One native
+﻿// The worker's end of the glaze-mcp pipe, and the only code that calls connectNative (test/agent-link.test.js). One native
 // port to the helper (io.frostdev.glaze_mcp; on Safari the Glaze app) carries every agent app's connection as
 // agents/agent-frames.js frames; the worker glue attaches the MCP engine to open, line and close.
 //

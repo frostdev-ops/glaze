@@ -1,4 +1,4 @@
-// Insights (Canvas, enhance.insights, off by default): your term in numbers, worked out on this device. A button on the
+﻿// Insights (Canvas, enhance.insights, off by default): your term in numbers, worked out on this device. A button on the
 // Dashboard's header and the command palette open it. It reads, read-only and with the student's own session, this
 // term's courses' work and grades from their own Canvas (each course's assignment groups with their submissions, and its
 // grading periods where it has them), plus Better To Do's plans and the streak's best (W11, when that is on) from this

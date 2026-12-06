@@ -1,4 +1,4 @@
-// A zip archive in the store method (course files are PDFs, slides and pictures: already compressed),
+﻿// A zip archive in the store method (course files are PDFs, slides and pictures: already compressed),
 // with UTF-8 names; zipAsync also deflates (an .xlsx is XML). Pure, so node can test it. Classic script for the content
 // script; module.exports for node.
 // Loaded on demand (content.js need()): a second injection into the same frame keeps the first.

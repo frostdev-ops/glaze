@@ -1,4 +1,4 @@
-// Popup: the quick controls, as tiles. Every change saves at once (the popup closes the moment focus
+﻿// Popup: the quick controls, as tiles. Every change saves at once (the popup closes the moment focus
 // leaves it, so a pending timer would die with it); the content script listens for the change.
 const $ = (sel) => document.querySelector(sel);
 // In the browser's language (core/i18n.js).

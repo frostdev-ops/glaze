@@ -1,4 +1,4 @@
-// The editor's Look parts builders: what settings/editor-xbg.js (backgrounds) and
+﻿// The editor's Look parts builders: what settings/editor-xbg.js (backgrounds) and
 // settings/editor-xmotion.js (animations, event effects, the cursor) share. They edit s.parts ({ x, m }, ui.js) and save it
 // through the editor's own save path, so a Look's parts are written with the Look (looks/lookparts.js write) and a theme
 // code carries the active parts (glaze2). Every change goes through GZ_XPARTS.bundle first; inactive background drafts stay

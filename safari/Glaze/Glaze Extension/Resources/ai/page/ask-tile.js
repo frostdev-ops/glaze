@@ -1,4 +1,4 @@
-// Ask Rime as a widget (core/page/widgets.js MORE 'ask', docs/ai-harness.md "Ask Rime"): the chat (ai/page/ask-chat.js
+﻿// Ask Rime as a widget (core/page/widgets.js MORE 'ask', docs/ai-harness.md "Ask Rime"): the chat (ai/page/ask-chat.js
 // GZ_ASK_CHAT) mounted in a tile's body, on any surface Glaze has tiles: Ultra's Dashboard and Courses boards, Canvas's
 // Dashboard, floating over every page, and the sidebar's dock. The widget system offers and draws it only while AI and Ask
 // Rime are on, and loads this file only while the tile is on. The chat comes in first, so the tile is drawn with it whole.

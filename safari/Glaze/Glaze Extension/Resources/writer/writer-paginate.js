@@ -1,4 +1,4 @@
-// Glaze Writer's pages: the paper's text flows across real Letter pages. The editor is one column as wide as the page's
+﻿// Glaze Writer's pages: the paper's text flows across real Letter pages. The editor is one column as wide as the page's
 // text; this measures its line boxes and puts page-gap widgets where a page ends (between blocks, or at the start of a
 // line inside one), so the next line starts at the next page's top margin. It works as Word does: a line fits while its
 // text is inside the page's text area (multiple spacing's extra space below it may hang into the margin, slack), 2-line widow and orphan control (unless a paragraph turns it off), headings and

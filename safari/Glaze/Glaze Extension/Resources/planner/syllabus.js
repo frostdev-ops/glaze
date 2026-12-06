@@ -1,4 +1,4 @@
-// Syllabus import (W15): the facts a student wants from a syllabus, read out of its plain text on the device. The
+﻿// Syllabus import (W15): the facts a student wants from a syllabus, read out of its plain text on the device. The
 // text comes from core/doctext.js (DOCX, PPTX, HTML, Canvas's own Syllabus page) or is pasted; a PDF text layer or an
 // on-device model can later feed extract() the same way, or fill in what it left empty: every field says how sure it
 // is (conf 'sure' or 'check') and which line it came from (src), and planner/page/syllabus.js shows all of it for review

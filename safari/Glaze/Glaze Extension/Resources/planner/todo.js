@@ -1,4 +1,4 @@
-// Better To Do (Canvas): the parts that don't touch the page, so node can test them. Days are counted in the student's
+﻿// Better To Do (Canvas): the parts that don't touch the page, so node can test them. Days are counted in the student's
 // Canvas time zone (their profile's), not the browser's, and only through Intl: nothing parses English.
 // Classic script; module.exports for node. Loaded on demand (planner/page/todo.js asks for it): a second injection keeps the first.
 var GZ_TODO = globalThis.GZ_TODO || (() => {

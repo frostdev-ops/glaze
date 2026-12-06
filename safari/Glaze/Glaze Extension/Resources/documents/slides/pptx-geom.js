@@ -1,4 +1,4 @@
-// DrawingML shape geometry for Slides: a preset shape (prstGeom) or a custom one (custGeom) as SVG path data, with its
+﻿// DrawingML shape geometry for Slides: a preset shape (prstGeom) or a custom one (custGeom) as SVG path data, with its
 // connection sites and text box. Formulas, built-in guides, arcTo and paths follow ECMA-376 Part 1, 5th edition (2016),
 // §20.1.9 and §20.1.10.56; the presets are transcribed from its addendum presetShapeDefinitions.xml (in
 // OfficeOpenXML-DrawingMLGeometries.zip), less the adjust handles and extrusionOk, which Slides doesn't use.

@@ -1,4 +1,4 @@
-// Canvas's files in Glaze's viewers (enhance.bbPreviews, Settings → Documents → Previews in Glaze; each kind only while its
+﻿// Canvas's files in Glaze's viewers (enhance.bbPreviews, Settings → Documents → Previews in Glaze; each kind only while its
 // Settings → Writer switch is on: writer.pdf, writer.slides, writer.sheets), loaded on demand: courses/page/docs.js loads this on a
 // Canvas page with a file preview or a file link and hands it each pass. A .pdf, .pptx, .ppsx, .xlsx or .csv file's preview (the file page's
 // #doc_preview, Files' preview at ?preview=) gets Open in Glaze among the document buttons; a link to one (a module's File

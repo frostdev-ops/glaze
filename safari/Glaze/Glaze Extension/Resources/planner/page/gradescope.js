@@ -1,4 +1,4 @@
-// Gradescope in Better To Do (W10), on www.gradescope.com: background/background.js registers this only while Glaze (enabled)
+﻿// Gradescope in Better To Do (W10), on www.gradescope.com: background/background.js registers this only while Glaze (enabled)
 // and enhance.gradescope are on (and it checks both again here). Two things, top frame only:
 // - Whenever the student visits Gradescope, every Gradescope course they've put with a Canvas course is read again: the
 //   page itself when it's that course's page, else its course page fetched from this same site with their own session

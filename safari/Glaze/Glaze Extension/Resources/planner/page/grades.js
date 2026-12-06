@@ -1,4 +1,4 @@
-// Canvas extras for grades, loaded on demand (content.js canvasGrades) where one is switched on:
+﻿// Canvas extras for grades, loaded on demand (content.js canvasGrades) where one is switched on:
 // - The what-if calculator on a course's Grades page (enhance.calc): scores for work not graded yet, changes to real
 //   scores, work left out, pretend assignments, and what you'd need for a target. It sits above Canvas's own table and
 //   never writes to Canvas: what you change is kept on this device (storage.local, whatIf:<origin>:<user>, by course

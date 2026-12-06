@@ -1,4 +1,4 @@
-// Declarative widgets: a mod without code whose tiles and rail widgets are lists of blocks in its mod.json. Glaze draws them
+﻿// Declarative widgets: a mod without code whose tiles and rail widgets are lists of blocks in its mod.json. Glaze draws them
 // itself, from the blocks and the student's own data on this device; nothing a mod supplies ever runs, and a block can name
 // only what the allowlists below hold: data paths, Glaze's own button actions and the mod's own pictures. blocks() is a
 // strict cleaner like the others (mods/modapi.js): an unknown key, a wrong type or a value over a limit refuses the whole

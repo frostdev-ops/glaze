@@ -1,4 +1,4 @@
-// Ultra's sticky bands over what is read under them: a test attempt's progress band (the bar, "N of M questions
+﻿// Ultra's sticky bands over what is read under them: a test attempt's progress band (the bar, "N of M questions
 // remaining") and a course's top bar (its header and tools). In its place each stays as it is; FOLD px past it, it is marked
 // data-gz-stuck and theme.css folds it into a small pill, without moving anything under it, until it is back in its place.
 // At its scroller's top it is whole: a trackpad's last pixels there, or Safari's bounce, never flip it. Off with the

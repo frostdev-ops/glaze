@@ -1,4 +1,4 @@
-// Look parts: what a theme code can carry beyond palette, look and background, as data
+﻿// Look parts: what a theme code can carry beyond palette, look and background, as data
 // Glaze interprets along fixed paths: custom backgrounds, animations, event effects, a pointer and its animation (a cursor
 // effect), a typing effect, a nav layout and restyle rules. `x` holds the parts and `m` the mods a Look works with. Both arrive from other people, so every value
 // is cleaned here before anything reads it, and a code whose parts don't come back unchanged is refused whole.

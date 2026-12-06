@@ -1,4 +1,4 @@
-// The sidebar's state (the page's own sidebar content, then the widgets docked under it), the parts that don't touch
+﻿// The sidebar's state (the page's own sidebar content, then the widgets docked under it), the parts that don't touch
 // the page, so node can test them. Classic script; module.exports for node. Loaded by the background worker for its
 // writes ('glaze:sidebar') and on demand by the pages, after core/widgets.js. A second injection keeps the first.
 //

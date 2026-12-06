@@ -1,4 +1,4 @@
-// Mod bundles: a .glazemod zip holding mod.json, the mod's files
+﻿// Mod bundles: a .glazemod zip holding mod.json, the mod's files
 // and mod.sig, the author's Ed25519 signature over all of them. Every byte here is someone else's: the zip is read within
 // hard limits before anything is inflated, every path and file type is checked, mod.json must pass a strict check
 // unchanged, and the signature covers every file. Nothing here runs a mod's code.

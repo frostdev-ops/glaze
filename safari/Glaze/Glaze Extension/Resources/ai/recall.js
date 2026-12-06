@@ -1,4 +1,4 @@
-// Ask Rime's small prompt-only memory contract. Records are untrusted reference data, never instructions, consent or
+﻿// Ask Rime's small prompt-only memory contract. Records are untrusted reference data, never instructions, consent or
 // current school state. Kept separate from storage so a task need not load the memory database or its mutation queue.
 var GZ_AI_RECALL = globalThis.GZ_AI_RECALL || (() => {
   const X = () => (typeof GZ_AI_TEXT !== 'undefined' ? GZ_AI_TEXT : require('./text.js'));

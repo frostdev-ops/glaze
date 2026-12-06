@@ -1,4 +1,4 @@
-// Slides of a .pptx (or .ppsx) as a plain model the slides viewer draws with DOM calls: the deck's size and theme, and each
+﻿// Slides of a .pptx (or .ppsx) as a plain model the slides viewer draws with DOM calls: the deck's size and theme, and each
 // slide's background, shapes and notes with what they inherit (master → layout → slide) resolved. Lengths are EMUs (914,400
 // an inch), font sizes points, angles degrees clockwise, colours CSS hex (#rrggbb, or #rrggbbaa when see-through), except
 // geometry, which stays as documents/slides/pptx-geom.js's input straight from the XML. A picture names its media part, whose bytes

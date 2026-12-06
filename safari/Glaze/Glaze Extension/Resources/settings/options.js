@@ -1,4 +1,4 @@
-// Options page: the full editor. Every edit repaints this page and the preview frame at once.
+﻿// Options page: the full editor. Every edit repaints this page and the preview frame at once.
 // Sliders and colour drags save after the input rests (sync storage allows ~120 writes a minute);
 // everything else saves on change.
 const $ = (sel) => document.querySelector(sel);

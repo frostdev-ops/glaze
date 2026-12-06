@@ -1,4 +1,4 @@
-// A harness request as the parts Glaze's own model reads (docs/ai-harness.md "Glaze's own model"): [{ special } | { text }],
+﻿// A harness request as the parts Glaze's own model reads (docs/ai-harness.md "Glaze's own model"): [{ special } | { text }],
 // in order, for ai/local/tokenizer.js encodeWith(), which never reads a special out of a text part, so page text can't
 // make a control token. Runs in the worker; the engine host tokenizes. Two dialects:
 //   glaze: the fine-tune's format (glaze-plans/lfm-tune/FORMAT-v2.md). ChatML; the task's own token first in the system

@@ -1,4 +1,4 @@
-// chat.compact (docs/ai-harness.md, Ask Rime's conversation): an Ask Rime chat's older turns, and the summary before them,
+﻿// chat.compact (docs/ai-harness.md, Ask Rime's conversation): an Ask Rime chat's older turns, and the summary before them,
 // folded into at most LIMIT.lines markdown bullets (about 150 tokens) of what the student and Rime settled: titles, courses,
 // friendly dates, values, what the student asked to track, and an open thread. Ask Rime (ai/ask.js) runs it between turns,
 // after an answer shows, with the chat's own model, once the next request would pass about 70% of the model's window.

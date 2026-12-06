@@ -1,4 +1,4 @@
-// The spreadsheet grid of Documents (sheet-kind.js mounts it): its pure parts first (offsets, selection, the data edge,
+﻿// The spreadsheet grid of Documents (sheet-kind.js mounts it): its pure parts first (offsets, selection, the data edge,
 // fill series, the clipboard's TSV and HTML), then the grid itself (mount): a virtualized DOM of pooled cells in four
 // frozen quadrants over one native scroller, the formula bar, sheet tabs, menus, find and replace, and the status bar.
 // Every change is an operation of the workbook model (documents/sheets/sheet-model.js) applied through the calc engine

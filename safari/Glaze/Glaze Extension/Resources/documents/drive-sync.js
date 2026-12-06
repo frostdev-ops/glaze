@@ -1,4 +1,4 @@
-// Sync to Google Drive: Glaze's documents kept in step with a folder named Glaze in the student's own Google Drive, in the worker
+﻿// Sync to Google Drive: Glaze's documents kept in step with a folder named Glaze in the student's own Google Drive, in the worker
 // (background/background.js), with drive.file only (documents/drive.js; Glaze sees only the files it made); everything else
 // Glaze keeps rides the same runs (env.more: background/drive-store.js). A setting, offered only while Drive is connected
 // (settings/options.js), turned on when Drive connects unless the student turned it off (off); its state is this device's:

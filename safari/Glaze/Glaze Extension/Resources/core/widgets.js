@@ -1,4 +1,4 @@
-// Dashboard notes, widgets and the feature hub (Canvas): the parts that don't touch the page, so node can test them.
+﻿// Dashboard notes, widgets and the feature hub (Canvas): the parts that don't touch the page, so node can test them.
 // Classic script; module.exports for node. Loaded on demand (core/page/widgets.js asks for it), by the editor for its
 // settings, and by the background worker for the notes' writes: a second injection keeps the first.
 var GZ_WIDGETS = globalThis.GZ_WIDGETS || (() => {

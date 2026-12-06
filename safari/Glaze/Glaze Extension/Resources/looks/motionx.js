@@ -1,4 +1,4 @@
-// Look parts that move: the parts that don't touch the page, so node can test
+﻿// Look parts that move: the parts that don't touch the page, so node can test
 // them. x.anim becomes CSS text (a @keyframes per moment, and values for the knobs motion.css reads); x.fx, x.cursor and
 // x.type become the particles looks/page/motionx.js draws, and x.pointer names the pointer set looks/page/lookx.js shows. Everything arrives already cleaned (looks/lookparts.js), and is clamped
 // again here anyway: the CSS is built from numbers and names looked up in the tables below, never from a string of the

@@ -1,4 +1,4 @@
-// Optional extension-side adapters and broker. sharing/sharing.js remains the transport/crypto dependency; only this
+﻿// Optional extension-side adapters and broker. sharing/sharing.js remains the transport/crypto dependency; only this
 // module knows Glaze's local data. Nothing is imported until a Sessions surface or an explicit backup asks for it.
 var GZ_SESSIONS = globalThis.GZ_SESSIONS || (() => {
   const C = typeof GZ_SHARING !== 'undefined' ? GZ_SHARING : require('./sharing.js');

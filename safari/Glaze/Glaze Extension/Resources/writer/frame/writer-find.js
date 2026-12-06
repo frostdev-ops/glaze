@@ -1,4 +1,4 @@
-// Glaze Writer's Find and Replace (writer.html, after writer.js), as glaze-plans/writer/mockups/edit draws it: ⌘F (Ctrl+F)
+﻿// Glaze Writer's Find and Replace (writer.html, after writer.js), as glaze-plans/writer/mockups/edit draws it: ⌘F (Ctrl+F)
 // opens a bar over the paper or the compose box, ⌘⇧H or Ctrl+H with Replace open; the count ("3 of 12"), Enter and ⇧Enter
 // (or ⌘G and ⇧⌘G) to step, every match marked and the current one stronger, match case and whole word, Replace (the
 // current match, then on to the next) and Replace all, each one undoable step. Escape closes it with the current match

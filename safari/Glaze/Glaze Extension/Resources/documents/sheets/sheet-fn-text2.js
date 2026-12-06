@@ -1,4 +1,4 @@
-// Glaze Sheets' further text functions: TEXTBEFORE TEXTAFTER TEXTSPLIT TEXTJOIN SUBSTITUTE REPLACE REPT FIND FINDB
+﻿// Glaze Sheets' further text functions: TEXTBEFORE TEXTAFTER TEXTSPLIT TEXTJOIN SUBSTITUTE REPLACE REPT FIND FINDB
 // SEARCH SEARCHB EXACT PROPER CLEAN CHAR CODE UNICHAR UNICODE DOLLAR FIXED NUMBERVALUE VALUETOTEXT ARRAYTOTEXT,
 // registered with the calc engine (sheet-calc.js define). Text past 32,767 characters is #VALUE!. FINDB and SEARCHB
 // use UTF-16 positions in the fixed SBCS locale; FIND, SEARCH and REPLACE use compatibility-version-2 code points.

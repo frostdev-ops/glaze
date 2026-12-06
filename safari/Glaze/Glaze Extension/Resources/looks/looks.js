@@ -1,4 +1,4 @@
-// The Looks catalogue: every Look the student can pick, as one list. Built in (defaults.js GZ_LOOKS), then their own: the
+﻿// The Looks catalogue: every Look the student can pick, as one list. Built in (defaults.js GZ_LOOKS), then their own: the
 // themes they saved and the gallery's they installed or saved, kept on this device in storage.local `lookFavorites`
 // ({ code, name, author, at, id, from }; looks/history.js favor). A Look is known by its id, never by its name, which two can
 // share: a built-in Look's id is its name (never translated, and what an older Glaze on another device reads in the synced

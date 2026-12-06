@@ -141,7 +141,7 @@ test('direct Xcode Safari resources contain the same refusal checks', () => {
   for (const name of ['agent-tools.js', 'study-help.js']) {
     const source = path.join(__dirname, '../../extension/ai/tasks', name);
     const safari = path.join(__dirname, '../../safari/Glaze/Glaze Extension/Resources/ai/tasks', name);
-    assert.equal(fs.readFileSync(safari, 'utf8'), fs.readFileSync(source, 'utf8'), name);
+    assert.equal(fs.readFileSync(safari, 'utf8').replace(/^\uFEFF/, ''), fs.readFileSync(source, 'utf8'), name); // tools/build/safari-utf8.js
   }
 });
 

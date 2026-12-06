@@ -1,4 +1,4 @@
-// The AI harness's text helpers for tasks (docs/ai-harness.md). Ported from Rimeward (MIT): the data fence and the trust
+﻿// The AI harness's text helpers for tasks (docs/ai-harness.md). Ported from Rimeward (MIT): the data fence and the trust
 // rule (src/lib/agent/core.ts TRUST_BLOCK and its <<< >>> markers), estimateTokens (context.ts), and PAGE_MARK,
 // paginateText and searchPages (docs.ts). Glaze's own: grounding (a value counts only when the quote it carries is in the
 // text it was read from, checked in code) and parts of a long text within a budget.

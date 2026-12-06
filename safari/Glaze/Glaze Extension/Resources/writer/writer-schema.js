@@ -1,4 +1,4 @@
-// Glaze Writer's documents: the compose, paper, canvas and plain schemas, HTML in and out, Quill ops out, and the text that
+﻿// Glaze Writer's documents: the compose, paper, canvas and plain schemas, HTML in and out, Quill ops out, and the text that
 // proofing and AI anchor issues to. compose holds only what Ultra's Quill 1.x keeps, and serialize writes the HTML Quill
 // renders back unchanged (checked against quill@1.3.7). canvas is compose with a real blockquote, in the dialect Canvas's
 // Rich Content Editor (TinyMCE 5) keeps: alignment and 40px indents as styles, nested lists, no Quill classes; it reads

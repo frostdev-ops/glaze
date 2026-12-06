@@ -1,4 +1,4 @@
-// agent.tools (docs/ai-harness.md, Agent tools): a small model on this computer answers a student's question about their
+﻿// agent.tools (docs/ai-harness.md, Agent tools): a small model on this computer answers a student's question about their
 // courses with Glaze's own Agents tools (agents/*.js), one turn at a time: each run either calls one tool or gives the final
 // answer. Ask Glaze runs it (ai/ask.js), one run a step.
 // input: { question, tools: [names from SPECS], steps: [{ call: { name, arguments }, result }], now (ms), zone (IANA),

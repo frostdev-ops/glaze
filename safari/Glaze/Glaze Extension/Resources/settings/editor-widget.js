@@ -1,4 +1,4 @@
-// The editor's widget builder (the Mods tab): a widget with no code, made from blocks (mods/modwidget.js) bound to the data
+﻿// The editor's widget builder (the Mods tab): a widget with no code, made from blocks (mods/modwidget.js) bound to the data
 // Glaze already has, with a live preview from the student's own data on this device (or example data until there is any).
 // Saving signs it with the student's author key (mods/modbundle.js, the same key export uses) and installs it as a local mod
 // of source 'builder'; exporting or copying a code is the same signed bundle. The widget is checked by the same cleaner the

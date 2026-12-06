@@ -1,4 +1,4 @@
-// Glaze Writer's editor frame (writer.html): Glaze's editor where Ultra shows an editor box, which writer/page/writer.js
+﻿// Glaze Writer's editor frame (writer.html): Glaze's editor where Ultra shows an editor box, which writer/page/writer.js
 // opens in the box's place. An extension page, so the editor has the workers and WebAssembly the LMS page's CSP keeps from
 // a content script (proofing needs both), its own fonts and styles. It opens only with a one-use pass from the worker
 // (background/background.js 'glaze:writer'). After a public boot signal, it talks to the page over that job's MessageChannel:

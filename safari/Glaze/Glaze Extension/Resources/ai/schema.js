@@ -1,4 +1,4 @@
-// The AI harness's JSON Schema (docs/ai-harness.md): the subset its tasks' outputs and its tools' arguments are written in,
+﻿// The AI harness's JSON Schema (docs/ai-harness.md): the subset its tasks' outputs and its tools' arguments are written in,
 // and the check every model answer goes through, whatever a provider promised. clean(schema) takes a schema only when every
 // keyword is one validate() reads, so nothing a task or a tool declares is quietly ignored: type (one or a list), properties,
 // required, additionalProperties (a boolean), items, enum, const, anyOf, minLength, maxLength, pattern, minimum, maximum,

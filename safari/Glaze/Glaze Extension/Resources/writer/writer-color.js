@@ -1,4 +1,4 @@
-// Glaze Writer's legible run colours, for rich paste (writer-paste.js) and .docx import (writer/writer-docx.js): a run's
+﻿// Glaze Writer's legible run colours, for rich paste (writer-paste.js) and .docx import (writer/writer-docx.js): a run's
 // colour stays only where the paper shows it, on the highlight it gets or else the white page, at 1.6:1 (WCAG contrast) or
 // more, so light text from a dark shading, cell or page (and text already invisible in Word) takes the paper's ink. Word's
 // theme text and page colours (text1/2, background1/2, dark1/2, light1/2) untinted are the document's own: the paper's ink

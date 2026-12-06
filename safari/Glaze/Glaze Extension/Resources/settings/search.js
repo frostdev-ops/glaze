@@ -1,4 +1,4 @@
-// Settings search: each query word, or one of its synonyms, must appear in the text. Classic
+﻿// Settings search: each query word, or one of its synonyms, must appear in the text. Classic
 // script; module.exports for node.
 const GZ_FIND = (() => {
   // Query word -> other words that count for it. 'h:' ones count only in a section or group heading,

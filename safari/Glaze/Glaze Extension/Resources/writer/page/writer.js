@@ -1,4 +1,4 @@
-// Glaze Writer (enhance.writer), loaded on demand: content.js loads this once an Ultra editor box is on the page or
+﻿// Glaze Writer (enhance.writer), loaded on demand: content.js loads this once an Ultra editor box is on the page or
 // written in, and hands it each pass. Every box writer/writer-ultra.js knows gets Glaze's editor (writer.html) in a frame in
 // its place. Ultra's own editor stays in the page, hidden, and is kept in step through writer/writer-main.js in the page's
 // world (the frame's Quill ops, written as they are), so Ultra's Post, Reply, Send and Submit send what was written and

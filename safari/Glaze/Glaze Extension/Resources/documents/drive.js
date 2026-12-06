@@ -1,4 +1,4 @@
-// Google Drive's files for Documents and Writer, with drive.file only: Glaze reaches the files it made and the ones the
+﻿// Google Drive's files for Documents and Writer, with drive.file only: Glaze reaches the files it made and the ones the
 // student picks in Google's Picker (background/google.js pick), nothing else. Open from Drive brings a picked file in as its
 // kind's import does (a Google Doc, Sheet or Slides deck exported as .docx, .xlsx or .pptx); Save to Drive puts a
 // document's exported file in My Drive, or a paper as a Google Doc, and remembers it on the record (drive: { id, as, rev, mod })

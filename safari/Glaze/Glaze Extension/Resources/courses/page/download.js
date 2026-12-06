@@ -1,4 +1,4 @@
-// Download all (enhance.download), loaded on demand: content.js loads this on a course page with a folder or learning
+﻿// Download all (enhance.download), loaded on demand: content.js loads this on a course page with a folder or learning
 // module (Ultra) or a course's modules (Canvas) while the switch is on, and calls sync() from its passes.
 // A button on each folder and learning module in course content saves the files inside, subfolders
 // included, as one zip named after it. Listed with the content API, fetched from the site you are on

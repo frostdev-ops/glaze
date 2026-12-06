@@ -1,4 +1,4 @@
-// Slide decks on the Documents page (papers.html). Settings → Writer → Slides (writer.slides, its default in defaults.js) permits
+﻿// Slide decks on the Documents page (papers.html). Settings → Writer → Slides (writer.slides, its default in defaults.js) permits
 // importing .pptx and .ppsx files; existing decks always remain available for viewing. Documents of the slides kind
 // (documents/doc-kinds.js), each card showing slide 1, and open in a viewer: a rail of thumbnails, the slide (documents/slides/slides-render.js
 // on documents/slides/pptx.js's model), zoom, find in the slides' and notes' text, the speaker notes, Present (a dialog, full screen

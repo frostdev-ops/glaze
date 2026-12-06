@@ -1,4 +1,4 @@
-// Canvas's rail uses CSS at first paint.
+﻿// Canvas's rail uses CSS at first paint.
 // shortcut: cold local pictures start with their fill; revisit if their first paint must block.
 var GZ_NAV_UI = globalThis.GZ_NAV_UI || (() => {
   const X = globalThis.GZ_CTX;

@@ -1,4 +1,4 @@
-// Moodle's data, read: what its own dashboard asks of /lib/ajax/service.php, and its server-rendered grades overview.
+﻿// Moodle's data, read: what its own dashboard asks of /lib/ajax/service.php, and its server-rendered grades overview.
 // Pure, so node can test it. Classic script for the content script; module.exports for node.
 // Loaded on demand (content.js moodleIn), before courses/page/moodle.js: a second injection into the same frame keeps the first.
 var GZ_MOODLE = globalThis.GZ_MOODLE || (() => {

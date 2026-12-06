@@ -1,4 +1,4 @@
-// What Glaze Writer's tasks (ai/tasks/writer-*.js) read about the box a student writes in: the page's context
+﻿// What Glaze Writer's tasks (ai/tasks/writer-*.js) read about the box a student writes in: the page's context
 // (interfaces: { kind, course, prompt, thread, replyTo, assignment: { title, description, instructions, rubric, files },
 // style }; files: what the page read of the assignment's attached files, writer/writer-context-assignment.js read())
 // cleaned and bounded, and written as the request's reusable context blocks (ai/text.js request: fenced as data, the

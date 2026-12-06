@@ -1,4 +1,4 @@
-// The AI harness's broker (docs/ai-harness.md), in the worker: the one place a model is asked, and the only one that holds
+﻿// The AI harness's broker (docs/ai-harness.md), in the worker: the one place a model is asked, and the only one that holds
 // the connections (a provider's key, an endpoint's address and key). A feature asks over a runtime port named 'glaze:ai'
 // (background/background.js checks who opened it: Glaze's own pages, or Glaze in a frame of a site it runs on, never a quiz's page).
 //   page → { id, op: 'run', feature, task, input }  { id, op: 'cancel' }  { id, op: 'status', feature }

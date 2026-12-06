@@ -1,4 +1,4 @@
-// syllabus.read (docs/ai-harness.md): a model reads a syllabus for the import dialog (planner/page/syllabus.js), which has read
+﻿// syllabus.read (docs/ai-harness.md): a model reads a syllabus for the import dialog (planner/page/syllabus.js), which has read
 // it on this device first (planner/syllabus.js extract()). The model never works anything out: it copies each value as the
 // syllabus writes it ("Thursday, Oct 1", "Friday of week 3", "20%") with the words it came from (quote). check() keeps only
 // values whose quote is in the text; Glaze then reads each value with planner/syllabus.js's own readers and puts it beside

@@ -1,4 +1,4 @@
-// Canvas-only helpers for content.js, loaded before it on Canvas hosts (background/background.js) or on demand.
+﻿// Canvas-only helpers for content.js, loaded before it on Canvas hosts (background/background.js) or on demand.
 // Receives the core's live state (I); reinjection keeps the first copy and returns it.
 var GZ_SITE_CANVAS = globalThis.GZ_SITE_CANVAS || ((I) => {
   const { C, html, isPreview, need, t, locale, capi, canvasCourseKey, canvasCourseId, celebrate, markDue, drawProgress, cardBadge, KIND, cardsInView, inView, tagExtras, setVar, setAttr } = I;

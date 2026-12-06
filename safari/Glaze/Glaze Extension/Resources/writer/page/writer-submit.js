@@ -1,4 +1,4 @@
-// Glaze Writer's submit, the page's side (loaded on demand by writer/page/writer.js for a paper's frame). While a paper owns
+﻿// Glaze Writer's submit, the page's side (loaded on demand by writer/page/writer.js for a paper's frame). While a paper owns
 // an assignment attempt, Ultra's own Submit opens Writer's submit sheet instead (in the capture phase, before Ultra's
 // React hears it; a disabled one too, since Ultra disables it while its own box is empty), and its Save and Close first
 // saves the paper. Save and Close attaches nothing: a draft file would sit in Ultra's attempt and a later Submit would add

@@ -1,4 +1,4 @@
-// Reading a file for the import dialogs (W14 class schedule, W15 syllabus, W16 transcript), loaded on demand by them,
+﻿// Reading a file for the import dialogs (W14 class schedule, W15 syllabus, W16 transcript), loaded on demand by them,
 // on the device: text, web pages, Word and PowerPoint here (core/doctext.js); PDFs and pictures (PNG, JPEG, WebP, HEIC
 // where the browser opens it) in Glaze's reader, an extension page in a hidden frame (reader.html), since pdf.js and
 // the OCR engine need workers and WebAssembly that the LMS page's CSP won't give a content script. The file goes to

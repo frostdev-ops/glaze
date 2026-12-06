@@ -1,4 +1,4 @@
-// Ask Rime's places (docs/ai-harness.md "Rime's own tools"): a map of the student's school site that Glaze knows the way to,
+﻿// Ask Rime's places (docs/ai-harness.md "Rime's own tools"): a map of the student's school site that Glaze knows the way to,
 // and the panel's actions on it. The paths are the ones Glaze already opens: the command palette's site pages
 // (navigation/page/palette.js), the widgets' places and course homes (mods/page/modwidgets.js PLACE, COURSE), a Canvas
 // course's own navigation and an Ultra course's (their pages' links; test/fixtures/canvas-course-grades.html,

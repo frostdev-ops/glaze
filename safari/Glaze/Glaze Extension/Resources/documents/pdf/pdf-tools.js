@@ -1,4 +1,4 @@
-// The PDF viewer's tools (pdf-kind.js, loaded with the viewer of a kept PDF): Highlight, Pen, Text, Image, Shapes and
+﻿// The PDF viewer's tools (pdf-kind.js, loaded with the viewer of a kept PDF): Highlight, Pen, Text, Image, Shapes and
 // Signature over pdf.js's own annotation editor (vendor/pdfjs: AnnotationEditorUIManager, reached through the viewer's
 // EventBus), with colour, size, Undo and Redo, as a group in Glaze's toolbar. What they add are the PDF's own annotations
 // (Highlight, Ink, FreeText, Stamp), saved by the viewer's autosave as an incremental update and exported as they are,

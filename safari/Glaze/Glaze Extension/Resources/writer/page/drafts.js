@@ -1,4 +1,4 @@
-// Draft backup (enhance.drafts), loaded on demand: content.js loads this (after writer/drafts.js) once an editor it backs
+﻿// Draft backup (enhance.drafts), loaded on demand: content.js loads this (after writer/drafts.js) once an editor it backs
 // up is on the page or written in, hands it what was written meanwhile, then every keydown, input and paste (write) and
 // its passes (watch). Ultra's editors (Quill), and Canvas's plain-text Inbox compose.
 // What you write is copied to storage.local a second after you stop, keyed by the site, who you are and the editor (on

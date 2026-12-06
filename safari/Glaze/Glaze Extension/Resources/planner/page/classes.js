@@ -1,4 +1,4 @@
-// Class schedule (W14), on Canvas and Blackboard Ultra, loaded on demand: the command palette ("Class schedule"), the
+﻿// Class schedule (W14), on Canvas and Blackboard Ultra, loaded on demand: the command palette ("Class schedule"), the
 // agenda tile and the reminders hub open it (open()). A schedule is read on this device from an .ics file or a calendar
 // link on this site (Ultra's own "Share calendar" link pasted by the student, say), a PDF, a picture or screenshot (also
 // pasted), a registrar's page saved as HTML, a Word file or pasted text (planner/classes.js reads it; planner/ics.js and

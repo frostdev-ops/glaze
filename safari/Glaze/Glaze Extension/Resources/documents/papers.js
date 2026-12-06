@@ -1,4 +1,4 @@
-// Glaze Writer's Documents home (papers.html): every document on this device as a grid of first-page thumbnails or a
+﻿// Glaze Writer's Documents home (papers.html): every document on this device as a grid of first-page thumbnails or a
 // list, with a New band (Blank and the three formats, and a kind's own tile: sheet-kind.js's Spreadsheet), search, a course
 // filter, sort, rename, copy, export, delete to Trash with Undo (the Trash its own view: Restore, Delete forever), and files
 // dropped or imported as new documents (.docx, and what a switched-on kind takes).

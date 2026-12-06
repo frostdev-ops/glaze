@@ -1,4 +1,4 @@
-// The GPA's past terms, trends and goal, loaded on demand: planner/page/grades.js draws it in the Dashboard's GPA (Ultra: on its
+﻿// The GPA's past terms, trends and goal, loaded on demand: planner/page/grades.js draws it in the Dashboard's GPA (Ultra: on its
 // Grades page), under "Past terms, trends and goal", while that is open (and asks for it from the command palette).
 // - Past terms: typed in, or read on this device from a transcript's text, a PDF, a picture or screenshot (also
 //   pasted), a web page or a Word file (planner/page/import.js), and always shown for review before they are kept.

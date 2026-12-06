@@ -1,4 +1,4 @@
-// Only deadline events borrow their due date. An announcement about an assignment is still an announcement.
+﻿// Only deadline events borrow their due date. An announcement about an assignment is still an announcement.
 var GZ_STREAM = globalThis.GZ_STREAM || (() => {
   const P = typeof GZ_PAGE !== 'undefined' ? GZ_PAGE : require('../core/page.js');
   const json = (text) => { try { return JSON.parse(text); } catch { return null; } };

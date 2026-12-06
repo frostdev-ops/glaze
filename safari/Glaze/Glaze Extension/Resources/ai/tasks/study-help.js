@@ -1,4 +1,4 @@
-// study.help (docs/ai-harness.md, Study help): Glaze helps a student with a question about their coursework and never gives
+﻿// study.help (docs/ai-harness.md, Study help): Glaze helps a student with a question about their coursework and never gives
 // the answer or does the work: a hint toward their next step, guiding questions, the concept underneath with a different
 // example, or a check of their own step. Math, science, code, essays and reading, in Glaze's six locales. Defined and
 // tested; Ask Glaze runs it (ai/ask.js).

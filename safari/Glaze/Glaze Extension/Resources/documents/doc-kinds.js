@@ -1,4 +1,4 @@
-// The kinds of document the Documents home (papers.html) holds: each kind's fixed facts here, its page code (edit, thumb,
+﻿// The kinds of document the Documents home (papers.html) holds: each kind's fixed facts here, its page code (edit, thumb,
 // file → { name, mime, bytes }, exportFile, text, importFile, measure, copy → the fields of its own a copy keeps, create → a
 // new one from the New band) attached by the page script that draws it (papers.js the paper's, sheet-kind.js the
 // spreadsheet's, pdf-kind.js the PDF's, slides-kind.js the slides'; each one's importFile and create only while its

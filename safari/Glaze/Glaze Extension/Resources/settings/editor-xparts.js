@@ -1,4 +1,4 @@
-// The editor's no-code builders for two Look parts: the Look's own nav layout (x.nav, navigation/navlayout.js)
+﻿// The editor's no-code builders for two Look parts: the Look's own nav layout (x.nav, navigation/navlayout.js)
 // and its page tweaks (x.rules, named parts from looks/parts.js). Both edit s.parts ({ x, m } or null) and save it the way
 // the rest of a Look is saved (save(['parts'])), so a theme code carries them (glaze2:) and the worker cleans them again.
 // Every edit goes through the part's own cleaner before it is kept, so what is stored is already what a code decodes to.

@@ -1,4 +1,4 @@
-// Ask Rime's wakes and monitors (docs/ai-harness.md "Rime's own tools"): Rime comes back later, inside Glaze, never as a
+﻿// Ask Rime's wakes and monitors (docs/ai-harness.md "Rime's own tools"): Rime comes back later, inside Glaze, never as a
 // notification. A wake is a time and what to say then. A monitor watches the student's own data as Glaze already keeps it
 // (the to-do list and Insights, read with Agents' tools) and fires when it changes: grade (Insights' grade for the course
 // gains a graded piece of work or moves), announcement (a new one in Canvas's planner), due (an item's due date moves), submitted (an item shows as

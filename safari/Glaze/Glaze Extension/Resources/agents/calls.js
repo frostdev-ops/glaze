@@ -1,4 +1,4 @@
-// The one call path for agent apps' tools/call (agents/wire.js's call; a later WebMCP adapter is another caller): Glaze
+﻿// The one call path for agent apps' tools/call (agents/wire.js's call; a later WebMCP adapter is another caller): Glaze
 // on, the tool listed, the app paired and the tool's group granted (asked in the approval window, agents/approve.js, with a
 // decline remembered so it is never asked again), the arguments checked, the account resolved, the caches refreshed through
 // an open tab, then the tool run (a change only once the student allows it and access is re-checked), its

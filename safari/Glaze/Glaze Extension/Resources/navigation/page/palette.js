@@ -1,4 +1,4 @@
-// The command palette (enhance.palette), loaded on demand: content.js loads this on the first Ctrl+K (⌘K on a Mac) and
+﻿// The command palette (enhance.palette), loaded on demand: content.js loads this on the first Ctrl+K (⌘K on a Mac) and
 // opens it (open). One search over the site's pages, your courses, this course's tabs and items, what is due and Glaze's
 // own switches. Courses and items are asked of Ultra's own APIs once per page, when it first opens. On Canvas it searches
 // Canvas's pages, your courses, this course's tabs, what is due and Glaze's switches; with search on, your courses' content

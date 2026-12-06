@@ -1,4 +1,4 @@
-// Moodle's adapter for navigation/page/navbar.js (the site adapter contract). Native navigation stays intact for turning off.
+﻿// Moodle's adapter for navigation/page/navbar.js (the site adapter contract). Native navigation stays intact for turning off.
 // Only same-origin Moodle links and AJAX services are used; session keys and panel contents are never cached to disk.
 function GZ_NAVBAR_MOODLE(X) {
   const D = GZ_NAVBAR_MOODLE.data, t = X.t;

@@ -1,4 +1,4 @@
-// Glaze — animated backgrounds (bg.kind "scene", "shader" and "layers"). content.js imports this module only once
+﻿// Glaze — animated backgrounds (bg.kind "scene", "shader" and "layers"). content.js imports this module only once
 // someone picks one, and only in the top frame, so three.js costs nothing otherwise.
 // Cheap on purpose: drawn at a fraction of the screen's resolution and stretched by the browser
 // (the softness is the look), at most 30 frames a second, and all movement is worked out in the

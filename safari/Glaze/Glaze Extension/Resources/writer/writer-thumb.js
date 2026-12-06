@@ -1,4 +1,4 @@
-// Glaze Writer's document thumbnails: page 1 of a paper, drawn small from its stored ProseMirror JSON and format, for the
+﻿// Glaze Writer's document thumbnails: page 1 of a paper, drawn small from its stored ProseMirror JSON and format, for the
 // Documents home's cards and the New band's format tiles. firstPage() cuts the JSON to what page 1 can show (pure);
 // render() builds the page as the editor does (the format's geometry, running header and paragraph CSS, the body through
 // the paper schema's DOMSerializer, the editor's own class names so writer-paper.css styles it) and scales it down. No

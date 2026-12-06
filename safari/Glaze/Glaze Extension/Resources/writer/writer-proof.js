@@ -1,4 +1,4 @@
-// Glaze Writer's proofing without a page: Harper's lints as issues (writer/writer-issues.js's shape), the sure fixes autocorrect
+﻿// Glaze Writer's proofing without a page: Harper's lints as issues (writer/writer-issues.js's shape), the sure fixes autocorrect
 // makes as you type and the plugin that makes them (each fix its own undo step), the text Harper reads (each textblock,
 // code left out) and the words a box's context adds to its dictionary. writer-proof.js draws it in the frame;
 // vendor/harper/shared.js runs Harper, once for the whole browser.

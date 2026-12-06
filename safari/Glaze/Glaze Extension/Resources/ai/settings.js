@@ -1,4 +1,4 @@
-// The AI harness's settings (docs/ai-harness.md): storage.local `ai` = { on, outline, mode, model, models, tune, features }. Off by
+﻿// The AI harness's settings (docs/ai-harness.md): storage.local `ai` = { on, outline, mode, model, models, tune, features }. Off by
 // default, on this device only: a connection (a provider's key, an endpoint's address and key, a model on this computer) is
 // this device's, so the switches that send text to it are too. They are never synced, never in a Back up file or a shared
 // Look. on: AI may run at all; mode: 'simple' | 'advanced' (Settings shows custom endpoints and tuning in Advanced only,

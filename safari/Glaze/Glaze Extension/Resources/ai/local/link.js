@@ -1,4 +1,4 @@
-// The worker's way to the engine host of Glaze's own model (ai/local/host.js; docs/ai-harness.md "Glaze's own model").
+﻿// The worker's way to the engine host of Glaze's own model (ai/local/host.js; docs/ai-harness.md "Glaze's own model").
 // Chrome: an offscreen document (ai/local/host.html, reason WORKERS) runs the host in a dedicated Worker and connects a
 // port named PORT to this worker (background/background.js hands it to accept()); the document stays while the weights
 // are loaded and closes after LIMIT.idle with nothing in flight. A document left from an earlier worker is asked to

@@ -1,4 +1,4 @@
-// Features that belong to some pages only, loaded when one of them is open, so a new one costs the first content script
+﻿// Features that belong to some pages only, loaded when one of them is open, so a new one costs the first content script
 // nothing: content.js's passes call sync() (its one hook). Each entry is test(location, site) → whether this is such a
 // page, the file (also in background/background.js LOADABLE) and the global it defines; while the page is one, that module gets
 // sync() on every pass, and off() once when it stops being one. Loaded on demand on every page Glaze is on; a second

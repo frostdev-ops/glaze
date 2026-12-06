@@ -1,4 +1,4 @@
-// Glaze Writer's editor tools, declared for a later MCP integration (plan: "editor tools exposed as hooks"): what a model
+﻿// Glaze Writer's editor tools, declared for a later MCP integration (plan: "editor tools exposed as hooks"): what a model
 // could read of the document being written and the two things it could propose, in the AI harness's tool shape
 // (ai/tools.js define: name, kind, description, parameters, run, summarize). Nothing offers them to a model yet and
 // there is no transport: tools(bridge) builds them over a bridge the page would provide, register(registry, bridge) adds

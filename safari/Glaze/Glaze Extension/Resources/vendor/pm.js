@@ -1,4 +1,4 @@
-// ProseMirror (MIT, lib/pm.LICENSE): prosemirror-model@1.25.11, prosemirror-state@1.4.4, prosemirror-view@1.42.3, prosemirror-transform@1.12.1, prosemirror-commands@1.7.2, prosemirror-keymap@1.2.3, prosemirror-history@1.5.1, prosemirror-inputrules@1.5.1, prosemirror-schema-list@1.5.1, prosemirror-tables@1.8.5, prosemirror-dropcursor@1.8.4, prosemirror-gapcursor@1.4.1. Built by scripts/vendor-prosemirror.sh.
+﻿// ProseMirror (MIT, lib/pm.LICENSE): prosemirror-model@1.25.11, prosemirror-state@1.4.4, prosemirror-view@1.42.3, prosemirror-transform@1.12.1, prosemirror-commands@1.7.2, prosemirror-keymap@1.2.3, prosemirror-history@1.5.1, prosemirror-inputrules@1.5.1, prosemirror-schema-list@1.5.1, prosemirror-tables@1.8.5, prosemirror-dropcursor@1.8.4, prosemirror-gapcursor@1.4.1. Built by scripts/vendor-prosemirror.sh.
 var GZ_PM = globalThis.GZ_PM || (() => {
 var __gzpm = (() => {
   var __defProp = Object.defineProperty;

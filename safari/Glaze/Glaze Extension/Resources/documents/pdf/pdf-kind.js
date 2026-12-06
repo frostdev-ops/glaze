@@ -1,4 +1,4 @@
-// The PDF kind on the Documents page (papers.html, after papers.js; documents/doc-kinds.js): with Settings → Writer → PDFs on
+﻿// The PDF kind on the Documents page (papers.html, after papers.js; documents/doc-kinds.js): with Settings → Writer → PDFs on
 // (writer.pdf), a .pdf imports as a document whose record holds the file (STORE below), shows its first page on the home's
 // card, exports as itself, and opens in pdf.js's own viewer (vendor/pdfjs: pdf.mjs and pdf_viewer.mjs, imported only when a
 // PDF is first read; pdf.js parses in its module worker, pdf.worker.mjs): the visible pages drawn, zoom, the text layer and

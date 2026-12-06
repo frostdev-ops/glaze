@@ -1,4 +1,4 @@
-// Glaze Writer's targets: what a discussion prompt asks of a post, read on the device from its text. Words (a minimum, a
+﻿// Glaze Writer's targets: what a discussion prompt asks of a post, read on the device from its text. Words (a minimum, a
 // maximum, a range, "a 300-word post"), sources ("cite two scholarly sources") and replies ("reply to two classmates"),
 // each null unless the prompt says it plainly: a field it can't be sure of stays null, never a guess. A word or source
 // count said of replies ("each reply at least 100 words") is kept apart, in `reply`. English first; a language is a RULES

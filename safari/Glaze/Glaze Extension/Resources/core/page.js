@@ -1,4 +1,4 @@
-// Reading meaning out of Ultra's text, for the extras. Pure, so node can test it.
+﻿// Reading meaning out of Ultra's text, for the extras. Pure, so node can test it.
 // Classic script for the content script; module.exports for node.
 const GZ_PAGE = (() => {
   const I = typeof GZ_I18N !== 'undefined' ? GZ_I18N : require('./i18n.js');

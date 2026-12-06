@@ -1,4 +1,4 @@
-// Search in the command palette on Canvas and Ultra (enhance.search), loaded on demand when the palette opens. The palette
+﻿// Search in the command palette on Canvas and Ultra (enhance.search), loaded on demand when the palette opens. The palette
 // calls attach(cmd, show). From 2 characters, after a 150 ms pause, your courses are asked for pages, assignments,
 // discussions, announcements, modules and files whose titles match (navigation/seek.js). Ultra uses its public content tree,
 // announcements and discussion lists, matching titles and their public body text on the device: this course and this term's first. What

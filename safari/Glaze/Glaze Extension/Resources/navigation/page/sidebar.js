@@ -1,4 +1,4 @@
-// The sidebar (enhance.sidebar): the page's own sidebar content (This page), then the widgets the student docks under it
+﻿// The sidebar (enhance.sidebar): the page's own sidebar content (This page), then the widgets the student docks under it
 // (My widgets), in one column at the window's right edge, loaded on demand. The site's part calls sync(on) from its passes
 // (content-canvas.js, content-ultra.js syncSidebar), in the top frame; core/page/widgets.js draws the docked widgets into host().widgets,
 // with the same tiles as its boards and floats. The state is navigation/sidebar.js: one record per account on this device,

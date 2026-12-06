@@ -1,4 +1,4 @@
-// Glaze Writer's compose bar (writer.html, after writer.js), as the mockup draws it: the target ring in the `target` slot
+﻿// Glaze Writer's compose bar (writer.html, after writer.js), as the mockup draws it: the target ring in the `target` slot
 // (progress toward the prompt's minimum, "182 / 250"; green once there, amber past a maximum; plain "N words" without a
 // target), the sources pill in `sources` when the prompt asks for sources ("❝ 1 / 2"), and the replies asked for only in
 // the ring's tooltip. Targets come in the page's context (writer/writer-context-discussion.js → requirements). It also takes

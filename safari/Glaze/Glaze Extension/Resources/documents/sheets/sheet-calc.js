@@ -1,4 +1,4 @@
-// Glaze Sheets' calc engine. engine(wb) keeps a dependency graph of the workbook's formulas, a reverse index of what
+﻿// Glaze Sheets' calc engine. engine(wb) keeps a dependency graph of the workbook's formulas, a reverse index of what
 // each one reads (bucketed per column, wide ranges apart), and recalculates what an edit dirties in dependency order on
 // an explicit stack, so no chain is too deep. Volatile functions recalculate on every edit, never on a timer. A
 // circular reference reads 0 and is listed in status.circular. Values are Excel's: numbers, text, booleans, the seven

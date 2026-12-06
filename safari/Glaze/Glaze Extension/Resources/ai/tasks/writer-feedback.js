@@ -1,4 +1,4 @@
-// writer.feedback (docs/ai-harness.md, Writer): Feedback in Glaze Writer (writer-ai.js feedbackView) — how the student's
+﻿// writer.feedback (docs/ai-harness.md, Writer): Feedback in Glaze Writer (writer-ai.js feedbackView) — how the student's
 // draft stands against the assignment's description, instructions, attached files and rubric, as comments only. Per rubric
 // criterion (courses/rubric.js's parsed shape, by id) or, without a rubric, per requirement the instructions, description or an
 // attached document state (its words copied from them): met, partly or missing, a short comment, and up to two passages of the draft that show it, each

@@ -1,4 +1,4 @@
-// Glaze Writer's proofing in the editor frame (writer.html), on GZ_WRITER_FRAME: Harper through the one shared worker
+﻿// Glaze Writer's proofing in the editor frame (writer.html), on GZ_WRITER_FRAME: Harper through the one shared worker
 // (vendor/harper/shared.js), started on the box's first focus; each changed paragraph linted as you type (~2 ms), the whole
 // document on a pause; the issues in GZ_WRITER_ISSUES, drawn by its plugin; the hover card (mockup B "Suggestion"), the
 // autocorrect pop with its Undo, and the issue count in the bar's issues slot. Alt+Enter opens the card at the caret.

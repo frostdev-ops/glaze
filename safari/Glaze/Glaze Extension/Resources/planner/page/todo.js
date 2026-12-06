@@ -1,4 +1,4 @@
-// Better To Do: Glaze's own To Do list, on by default (enhance.todo). With the sidebar (navigation/page/sidebar.js), its widget
+﻿// Better To Do: Glaze's own To Do list, on by default (enhance.todo). With the sidebar (navigation/page/sidebar.js), its widget
 // mounts it (mount, unmount): in the dock it follows the page's course, or shows all courses, as the student picks. Without
 // the sidebar, on Canvas it lives in a Dashboard widget and takes the place of the sidebar list on a course's home page; on Blackboard Ultra, of Ultra's own To Do on the Courses page, and on a
 // course's outline it's a block of its own in the right column (that course only). The site's part loads this (need) and

@@ -1,4 +1,4 @@
-// Read an assignment picture once before Writer assessment. Pixels go only to this bounded, untrusted-data reader;
+﻿// Read an assignment picture once before Writer assessment. Pixels go only to this bounded, untrusted-data reader;
 // its observations remain evidence for a later reviewer with the full assignment context, never grading instructions.
 var GZ_AI_TASK_WRITER_IMAGE = globalThis.GZ_AI_TASK_WRITER_IMAGE || (() => {
   const S = typeof GZ_AI_SCHEMA !== 'undefined' ? GZ_AI_SCHEMA : require('../schema.js');

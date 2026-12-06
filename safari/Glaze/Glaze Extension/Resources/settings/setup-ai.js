@@ -1,4 +1,4 @@
-// The setup wizard's AI step (settings/welcome.html #ai), mounted by settings/setup.js (GZ_SETUP_PARTS): AI stays off unless
+﻿// The setup wizard's AI step (settings/welcome.html #ai), mounted by settings/setup.js (GZ_SETUP_PARTS): AI stays off unless
 // the student picks Rime (Glaze's own model, its download started from the pick), the browser's model (where its status
 // says it can be had) or a named provider with their own key, as Settings → AI's Simple mode does (settings/editor-ai.js,
 // whose helpers this reuses), then which features may ask. storage.local `ai` is written as Settings writes it (read

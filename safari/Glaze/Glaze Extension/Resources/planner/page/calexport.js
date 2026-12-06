@@ -1,4 +1,4 @@
-// Export calendar (.ics) (Canvas and Blackboard Ultra): a file the student saves and imports into Google Calendar, Outlook
+﻿// Export calendar (.ics) (Canvas and Blackboard Ultra): a file the student saves and imports into Google Calendar, Outlook
 // or Apple Calendar themselves. Opened from Better To Do's header or the command palette (Ctrl+K); the options page keeps
 // the same choices. Made entirely here, on the device: the site is read for the range with the student's own session, as
 // Better To Do reads it (Canvas's planner; Ultra's To Do, calendar and gradebooks, courses/ultra.js page.due), and the file

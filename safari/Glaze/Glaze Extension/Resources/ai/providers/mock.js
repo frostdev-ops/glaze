@@ -1,4 +1,4 @@
-// After Rimeward's fakeProvider (tests/agent-core.test.ts, MIT). The AI harness's `mock` provider, for tests and the eval
+﻿// After Rimeward's fakeProvider (tests/agent-core.test.ts, MIT). The AI harness's `mock` provider, for tests and the eval
 // (docs/ai-harness.md): it answers from a script, so a task, the loop or the broker runs with no model and the same answers
 // every time. The worker never loads it.
 // cfg: { replies: [reply] | (request, n) → reply, caps?, status?, seen? }. Each run takes the next reply (n counts from 0);

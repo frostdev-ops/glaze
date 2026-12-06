@@ -1,4 +1,4 @@
-// The boards' course cards: Glaze DOM over already-loaded metadata, gradebooks (or the ones kept from the last visit) and the
+﻿// The boards' course cards: Glaze DOM over already-loaded metadata, gradebooks (or the ones kept from the last visit) and the
 // stored planner. Ultra grades are revalidated through its shared store.
 // Ultra's on its Courses page and Dashboard; Canvas's on its Dashboard, where a card is drawn as Canvas's own
 // (.ic-DashboardCard), so everything Glaze does to Canvas's cards (grades, new items, tasks, bookmarks, styles, the course

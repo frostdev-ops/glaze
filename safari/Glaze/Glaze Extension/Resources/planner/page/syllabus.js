@@ -1,4 +1,4 @@
-// Syllabus import (W15), loaded on demand: content.js (syncSyl) on a course's home and Syllabus page while
+﻿// Syllabus import (W15), loaded on demand: content.js (syncSyl) on a course's home and Syllabus page while
 // enhance.syllabus is on, and the command palette's "Import a syllabus" on any page of a course. A syllabus (Canvas's own
 // Syllabus page as it's shown, a PDF, a picture or screenshot (also pasted), a Word, PowerPoint, web page or text file,
 // or pasted text) is read on this device by planner/syllabus.js (planner/page/import.js for files), shown for review with every

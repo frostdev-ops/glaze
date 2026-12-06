@@ -1,4 +1,4 @@
-// Blackboard owns the content slot and controls. Pearson owns its original document, editor and grading events.
+﻿// Blackboard owns the content slot and controls. Pearson owns its original document, editor and grading events.
 var GZ_PEARSON_EMBED = globalThis.GZ_PEARSON_EMBED || (() => {
   const X = globalThis.GZ_CTX, L = globalThis.GZ_PEARSON_EMBED_LIB;
   if (!X || !L || X.site !== 'ultra') return null;

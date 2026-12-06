@@ -1,4 +1,4 @@
-// Canvas course cards: what a card's own style and its bookmarks look like in storage, and what a style paints.
+﻿// Canvas course cards: what a card's own style and its bookmarks look like in storage, and what a style paints.
 // Pure. Used by courses/page/cards.js on the dashboard, by the editor (options.js) and by theme codes (sharing/share.js).
 // Classic script, loaded on demand on the dashboard (a second load keeps the first); module.exports for node.
 //

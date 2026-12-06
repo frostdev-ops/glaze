@@ -1,4 +1,4 @@
-// writer.complete (docs/ai-harness.md, Writer): the gray text after the caret in Glaze Writer (writer-ai.js). It only
+﻿// writer.complete (docs/ai-harness.md, Writer): the gray text after the caret in Glaze Writer (writer-ai.js). It only
 // finishes the word and the sentence the student is typing; Glaze never drafts. The model reads the whole document so far
 // (owner, 2026-10-29) to keep to its names, terms, argument and style, as a rolling window: all of it that the model's
 // input window holds, the earliest paragraphs left out first (a model on this computer, the newest BRIEF.document bytes).

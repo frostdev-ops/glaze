@@ -1,4 +1,4 @@
-// Glaze — custom shader backgrounds (x.bg.shader): the checker and the wrapper.
+﻿// Glaze — custom shader backgrounds (x.bg.shader): the checker and the wrapper.
 // The author writes helpers plus ONE entry point, in GLSL ES 1.00:
 //     vec4 scene(vec2 uv)    // uv 0..1, y up, as the built-in scenes' vUv; rgb is colour, a is coverage over the ground
 // wrap() puts the shared uniforms, helpers and `#line 1` in front and the dither and main() behind, so compiler errors carry

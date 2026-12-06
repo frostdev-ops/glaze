@@ -1,4 +1,4 @@
-// Glaze Sheets' further statistical functions, registered with the calc engine (sheet-calc.js define): KURT SKEW
+﻿// Glaze Sheets' further statistical functions, registered with the calc engine (sheet-calc.js define): KURT SKEW
 // SKEW.P PERCENTRANK.INC PERCENTRANK.EXC MODE.MULT LINEST LOGEST TREND GROWTH STEYX PHI GAUSS FISHER FISHERINV
 // CONFIDENCE.NORM CONFIDENCE.T PROB Z.TEST T.TEST GAMMA GAMMALN GAMMALN.PRECISE, the distributions BINOM.DIST BINOM.INV
 // BINOM.DIST.RANGE NEGBINOM.DIST HYPGEOM.DIST POISSON.DIST EXPON.DIST WEIBULL.DIST LOGNORM.DIST LOGNORM.INV GAMMA.DIST

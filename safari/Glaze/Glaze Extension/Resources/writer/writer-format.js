@@ -1,4 +1,4 @@
-// Glaze Writer's paper formats at work on a paper: a new paper's opening (MLA's heading block, APA's and Chicago's title
+﻿// Glaze Writer's paper formats at work on a paper: a new paper's opening (MLA's heading block, APA's and Chicago's title
 // page) and list page filled from what Ultra says, a switch between formats that carries the opening's lines over, and the
 // format checks: local, deterministic, each an issue (source 'format') the Checks tab lists with a fix, plus the
 // checklist under them. Format checks run only for MLA, APA and Chicago and presets built on them: Blank (opening 'none')

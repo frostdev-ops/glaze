@@ -1,4 +1,4 @@
-// A sheet's charts as an .xlsx keeps them (documents/sheets/sheet-xlsx.js: sheet.keep.drawing, the parts in wb.keep.parts): the
+﻿// A sheet's charts as an .xlsx keeps them (documents/sheets/sheet-xlsx.js: sheet.keep.drawing, the parts in wb.keep.parts): the
 // drawing's anchors (two-cell, one-cell, absolute) and each chart part read into a plain description, never written back.
 // charts(wb, sheet) → [{ id, path, anchor, chart }] with each anchor and every c:f reference moved through wb.keep.log
 // (the rows and columns inserted or deleted, the sheets renamed since the file was read), as the writer moves the parts.

@@ -1,4 +1,4 @@
-// Glaze — "Use Glaze on example.edu?": the question background/background.js puts on a page that looks like an LMS, on a site the
+﻿// Glaze — "Use Glaze on example.edu?": the question background/background.js puts on a page that looks like an LMS, on a site the
 // student hasn't approved (Canvas or Moodle on a school's own address, found by content/detect.js; Blackboard Ultra off
 // blackboard.com). Nothing of Glaze runs on the site before Yes. Yes puts Glaze there for good (Settings' Sites takes it off
 // again); Not now leaves the site alone for a week (the worker keeps when). Top frame only, never while Glaze is off.

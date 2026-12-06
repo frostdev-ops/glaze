@@ -1,4 +1,4 @@
-// A diagnostic report's last pass before anyone sees it (diagnostics/report.js, docs/diagnostics.md): every string in it
+﻿// A diagnostic report's last pass before anyone sees it (diagnostics/report.js, docs/diagnostics.md): every string in it
 // loses emails (→ [email], the contact field aside), URL queries and fragments, long tokens (→ [token]) and every secret
 // the store holds (→ [secret]); a field named like a secret holds [secret] whatever it was; the student's own text the store
 // holds (course names, papers, notes, tasks, memories) → [text], outside the summary they wrote. Settings values pass only

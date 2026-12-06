@@ -1,4 +1,4 @@
-// MyLab appearance and worksheet layout. The optional local math adapter retains Pearson's answer model and events.
+﻿// MyLab appearance and worksheet layout. The optional local math adapter retains Pearson's answer model and events.
 (() => {
   if (globalThis.__gzPearson || document.contentType !== 'text/html') return;
   const shell = location.origin === 'https://mylab.pearson.com' && /^\/Student\/(PlayerHomework|OverviewHomework)\.aspx$/i.exec(location.pathname);

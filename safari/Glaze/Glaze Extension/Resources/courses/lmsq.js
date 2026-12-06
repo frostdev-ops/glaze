@@ -1,4 +1,4 @@
-// One queue per LMS site for the requests Glaze sends it in bulk (each course's gradebook and content on Ultra's Courses,
+﻿// One queue per LMS site for the requests Glaze sends it in bulk (each course's gradebook and content on Ultra's Courses,
 // Grades and course pages, Canvas's module lists on Modules), so a page of courses never becomes a burst the school's
 // throttle punishes: three at a time, what's on screen first (prio 0 before 1, in order of asking). A 429 or a 5xx pauses
 // the site's queue for its Retry-After, else for 2 s, doubling with each one until something else answers (ten minutes

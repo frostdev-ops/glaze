@@ -1,4 +1,4 @@
-// Notes (Canvas and Blackboard Ultra, enhance.notes, off by default; the same switch as the Dashboard notes tile), loaded on demand: a notes
+﻿// Notes (Canvas and Blackboard Ultra, enhance.notes, off by default; the same switch as the Dashboard notes tile), loaded on demand: a notes
 // app over the page, like Insights. Opened from the command palette (Notes, New note, Course notes), the Dashboard notes
 // tile, a course card's create menu, a Course notes button on a course's home (planner/page/notes-home.js, which the worker
 // registers only while Notes is on, calls home; on Ultra, content-ultra.js's pass calls sync on a course outline) and a

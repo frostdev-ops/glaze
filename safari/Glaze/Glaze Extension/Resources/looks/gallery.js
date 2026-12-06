@@ -1,4 +1,4 @@
-// Glaze — the Looks and mods gallery on frostdev.io (the manifest runs this on its pages only). A student's click on a
+﻿// Glaze — the Looks and mods gallery on frostdev.io (the manifest runs this on its pages only). A student's click on a
 // Look's "Use this Look in Glaze" hands its code to the background, which opens the editor to preview it; the
 // editor applies nothing until the student says so there. A mod's "Use in Glaze" hands over only its id and bundle hash:
 // the background fetches that exact signed bundle and the editor asks before installing it. Nothing else is sent, and

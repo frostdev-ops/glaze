@@ -1,4 +1,4 @@
-// Sync to Google Drive, beyond Documents: Glaze's own data kept in the Glaze folder's Data folder, one file a record, and a
+﻿// Sync to Google Drive, beyond Documents: Glaze's own data kept in the Glaze folder's Data folder, one file a record, and a
 // daily snapshot (the Back up… zip) in its Backups folder, one a day, the newest 5 kept. Run by documents/drive-sync.js (its more hooks:
 // the same runs, page token, account, locks and backoff) in the worker. A record is one stored key of what Back up… covers
 // (background/backup.js): every Settings key (storage.sync), and on this device (storage.local) Better To Do's tasks and the

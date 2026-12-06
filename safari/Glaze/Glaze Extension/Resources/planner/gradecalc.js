@@ -1,4 +1,4 @@
-// Grades on Canvas worked out from the student's own API data, plus what-if scores and GPA; and Blackboard Ultra's overall
+﻿// Grades on Canvas worked out from the student's own API data, plus what-if scores and GPA; and Blackboard Ultra's overall
 // grade read into the same calculator (model, near the end). Only gradebooks and the GPA need it, so it is loaded on
 // demand. Pure, so node can test it.
 //

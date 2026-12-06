@@ -1,4 +1,4 @@
-// A mod's code tools for agent apps (agents/registry.js's code): an agent app's call, answered by the mod's own Worker in an
+﻿// A mod's code tools for agent apps (agents/registry.js's code): an agent app's call, answered by the mod's own Worker in an
 // open tab of the account's school, in Chrome only, where code mods run. The call goes to Glaze's content script in a tab's
 // top frame (mods/page/mods.js, 'glaze:modtool'): 'call' hands it to the mod's Worker as a 'tool.call' event when that page is
 // the account's and runs the mod, and says at once whether it did, so the next tab is tried when it didn't; 'wait' answers

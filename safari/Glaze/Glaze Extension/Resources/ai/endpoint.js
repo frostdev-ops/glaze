@@ -1,4 +1,4 @@
-// Ported from Rimeward src/lib/agent/accounts.ts (parseEndpointUrl, normalizeEndpoint, mask, credentialGeneration) (MIT).
+﻿// Ported from Rimeward src/lib/agent/accounts.ts (parseEndpointUrl, normalizeEndpoint, mask, credentialGeneration) (MIT).
 // The AI harness's connections (docs/ai-harness.md): an endpoint's base address, checked so a key goes only over https or to
 // this computer, and the connection's id and generation. Glaze's manifest can be granted plain http only on localhost and
 // 127.0.0.1, so those are this computer here (Rimeward takes any loopback spelling). Classic script; module.exports for node.

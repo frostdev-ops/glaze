@@ -1,4 +1,4 @@
-// Glaze's PDF documents on pdf.js: open a file and say what it allows; save what its editor changed, as an incremental
+﻿// Glaze's PDF documents on pdf.js: open a file and say what it allows; save what its editor changed, as an incremental
 // update (annotations and fields stay editable, nothing is flattened); bake page changes (reorder, delete, duplicate,
 // rotate, blank pages, another PDF's pages) into new bytes in one pass; read a page's picture and text.
 // The caller passes pdf.js's module (vendor/pdfjs/pdf.mjs, its worker set) to use(); this file imports nothing, so node runs it.

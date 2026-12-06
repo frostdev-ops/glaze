@@ -1,4 +1,4 @@
-// What a mod shows: the component tree a data mod's Worker sends with glaze.ui.render(slot, tree), or the one Glaze makes
+﻿// What a mod shows: the component tree a data mod's Worker sends with glaze.ui.render(slot, tree), or the one Glaze makes
 // from a declarative widget's blocks (mods/page/modwidgets.js, on every browser), drawn by Glaze in a
 // closed shadow root of the slot. The tree arrives cleaned (mods/modapi.js, in the worker's broker); it is drawn with
 // createElement, textContent, fixed attribute names and style.setProperty only, never from markup, and themed by the

@@ -1,4 +1,4 @@
-// Glaze Writer's rich paste (writer.html, after writer-paper.js): HTML from Word, Google Docs and web pages normalised to
+﻿// Glaze Writer's rich paste (writer.html, after writer-paper.js): HTML from Word, Google Docs and web pages normalised to
 // what a paper holds before the paper schema reads it (writer/writer-editor.js transformPastedHTML calls before()). Word's
 // clipboard document is read with its <style> block's Mso classes, mso- properties (highlight, exact line heights,
 // pagination) and its list paragraphs (mso-list, their marker spans) as real lists; Docs' guid wrapper, its 1.38 / 1.2

@@ -1,4 +1,4 @@
-// Excel number formats: a code (or a built-in id, 0-49, kept as the id) turns a cell's value into the text the grid
+﻿// Excel number formats: a code (or a built-in id, 0-49, kept as the id) turns a cell's value into the text the grid
 // shows and TEXT() returns. Up to four sections (positive; negative; zero; text), [>100] conditions in place of the
 // signs, [Red] and [ColorN] colours, digit placeholders 0 # ? with thousands and scaling commas, %, E+ and engineering
 // notation, fractions, quoted and backslashed literals, _ padding and * fill, @, General, and date/time codes with

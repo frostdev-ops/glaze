@@ -1,4 +1,4 @@
-// One companion per document. A wandering pet outlives its habitat window, until disabled or the page unloads.
+﻿// One companion per document. A wandering pet outlives its habitat window, until disabled or the page unloads.
 var GZ_PET_WORLD = globalThis.GZ_PET_WORLD || (() => {
   let current;
   const mount = (stage, options) => {

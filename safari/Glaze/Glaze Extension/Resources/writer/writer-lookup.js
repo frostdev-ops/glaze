@@ -1,4 +1,4 @@
-// Glaze Writer's citation lookups, only on the student's click in the Cite popover (writer-cite.js): a DOI through doi.org's
+﻿// Glaze Writer's citation lookups, only on the student's click in the Cite popover (writer-cite.js): a DOI through doi.org's
 // content negotiation (CSL-JSON), an ISBN through Open Library's books API, a web page's own citation_*, Dublin Core, og:
 // and JSON-LD (schema.org) metadata and its <title>. doi.org and openlibrary.org answer every origin (CORS); a page's host
 // is asked for from the click (chrome.permissions.request, the editor frame's own), exactly that https host.

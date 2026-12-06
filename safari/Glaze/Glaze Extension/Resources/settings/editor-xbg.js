@@ -1,4 +1,4 @@
-// The editor's background builders: a Look's own shader (x.bg.shader), a stack of up to four
+﻿// The editor's background builders: a Look's own shader (x.bg.shader), a stack of up to four
 // layers (x.bg.layers) and a video, animated picture or Lottie animation (x.bg.media), shown when Background is Custom shader,
 // Layers or Video or animation. Shared controls and the save path are in
 // settings/editor-x.js. The shader is checked as it is typed (looks/glsl.js, the same checker a theme code goes through): problems

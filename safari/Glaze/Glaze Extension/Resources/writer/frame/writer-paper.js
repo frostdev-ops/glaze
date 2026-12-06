@@ -1,4 +1,4 @@
-// Glaze Writer's paper mode: an assignment attempt's paper as a word processor, the whole chrome around the editor that
+﻿// Glaze Writer's paper mode: an assignment attempt's paper as a word processor, the whole chrome around the editor that
 // writer.js makes (glaze-plans/writer/mockups C): the title bar and save state, the toolbar (format, block style, marks,
 // alignment, lists, Cite, Footnote, Page break, undo and redo, zoom, Focus, Submit…), real pages of the paper's size with
 // the running header and footnotes (writer/writer-paginate.js), the side panel (Checks, Sources, Feedback, Outline) and the status bar.

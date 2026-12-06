@@ -1,4 +1,4 @@
-// The approval window (the worker's side): an agent app's pairing, a data group it wants, or one action waits for the
+﻿// The approval window (the worker's side): an agent app's pairing, a data group it wants, or one action waits for the
 // student in a Glaze window, never in the app. agents/calls.js asks; background/background.js routes glaze:mcp-ask to decide and
 // windows.onRemoved to closed, and calls sweep at worker start.
 //

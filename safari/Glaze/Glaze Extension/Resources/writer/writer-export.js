@@ -1,4 +1,4 @@
-// Glaze Writer's paper or post as plain text and as Markdown (⋯ → Export .txt and Export .md, writer-print.js). Text: a
+﻿// Glaze Writer's paper or post as plain text and as Markdown (⋯ → Export .txt and Export .md, writer-print.js). Text: a
 // block a blank line from the next, lists bulleted and numbered as the paper numbers them (1., a., i., its own styles), block quotes
 // indented, table cells a tab apart, note marks as [1] with the notes after the text, a link's address after its words,
 // pictures as [Image: alt]. Markdown (CommonMark with GitHub's tables, strikethrough and footnotes): headings, emphasis,

@@ -1,4 +1,4 @@
-// Canvas's dashboard cards, loaded on demand (content.js syncCards, and its course menu's "Card style and
+﻿// Canvas's dashboard cards, loaded on demand (content.js syncCards, and its course menu's "Card style and
 // bookmarks"): the card settings (sync `card`), each card's own style and bookmarks (`cards`, `links`), the pet,
 // the create button and the editor. On Ultra, its boards' Course cards dialog (courses/page/coursecards.js) saves a card's
 // style and picture through here too (setKind, setLink, setPicture), as the editor does. What is kept and what it paints is courses/cards.js; how it looks is canvas.css.

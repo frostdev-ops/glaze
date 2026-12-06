@@ -1,4 +1,4 @@
-// iCalendar (RFC 5545): read .ics files and feeds (schedule import) and write them (calendar export).
+﻿// iCalendar (RFC 5545): read .ics files and feeds (schedule import) and write them (calendar export).
 // Pure, so node can test it. Classic script for extension pages and on demand (a second injection keeps the first);
 // module.exports for node.
 //

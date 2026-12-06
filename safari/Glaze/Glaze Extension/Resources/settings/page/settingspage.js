@@ -1,4 +1,4 @@
-// Glaze's own pages as pages of the site (owner decisions 2026-10-19, 2026-10-29): Settings (options.html) or Documents
+﻿// Glaze's own pages as pages of the site (owner decisions 2026-10-19, 2026-10-29): Settings (options.html) or Documents
 // (papers.html) fills the page's room beside Glaze's navigation, the way any page of the LMS opens, and the bar marks it as
 // where you are. Its frame sits in a closed shadow root, so the page's scripts can't read its address or reach into it. The
 // page could still cover it and borrow a click, so Settings itself sends what holds keys and grants (Sharing, Mods, Backup)

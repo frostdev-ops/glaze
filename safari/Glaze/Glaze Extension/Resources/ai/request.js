@@ -1,4 +1,4 @@
-// The AI harness's one request and one result (docs/ai-harness.md), whatever the provider. A request:
+﻿// The AI harness's one request and one result (docs/ai-harness.md), whatever the provider. A request:
 //   { messages: [{ role: 'system' | 'user' | 'assistant' | 'tool', content: [{ type: 'text', text, cache?: true } | { type: 'image', mime,
 //     data (base64) }], toolCalls?: [{ id, name, args }] (assistant), toolCallId? (tool) }],
 //     schema? (ai/schema.js, an object at the root), tools?: [{ name, description, parameters }], temperature?,

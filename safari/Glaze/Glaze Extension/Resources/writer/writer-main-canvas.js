@@ -1,4 +1,4 @@
-// Glaze Writer's hand in a Canvas page's own world: the only place Canvas's Rich Content Editor (TinyMCE, `tinymce.get`)
+﻿// Glaze Writer's hand in a Canvas page's own world: the only place Canvas's Rich Content Editor (TinyMCE, `tinymce.get`)
 // can be reached. background/background.js puts it into a Canvas page that asked for a writer pass, with
 // scripting.executeScript world MAIN (Chrome 95, Firefox 128, Safari 15.4), as it puts writer/writer-main.js into Ultra's.
 // writer/page/writer.js asks it over document events, each detail a JSON string:

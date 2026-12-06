@@ -1,4 +1,4 @@
-// Glaze Writer's submit step, the parts that decide: the paper's file name, where Ultra's upload control and footer
+﻿// Glaze Writer's submit step, the parts that decide: the paper's file name, where Ultra's upload control and footer
 // buttons are on an assignment attempt (glaze-plans/writer/probe/skeleton-assignment-attempt.html, probed 2026-10-27), when
 // the file shows as attached, the note and text as Quill ops, the order the steps run in, and where a file the student
 // brings goes (a .docx asks, and a .pdf, .pptx or .ppsx while its kind opens in the frame; anything else is submitted as

@@ -1,4 +1,4 @@
-// Glaze Writer's paper formats as data (MLA 9, APA 7 student, Chicago 17 notes-bibliography, Blank, and a student's own presets),
+﻿// Glaze Writer's paper formats as data (MLA 9, APA 7 student, Chicago 17 notes-bibliography, Blank, and a student's own presets),
 // and everything both sides of a paper are made from: the frame's page CSS, the line heights pagination counts in, and the
 // .docx styles.xml, sectPr, settings.xml and fontTable.xml. One set of numbers, so what the editor shows and what Word opens
 // can't drift. Lengths are inches and points here; px (96 per inch) and twips (1440 per inch) are made from them.

@@ -1,4 +1,4 @@
-// Announcements in Glaze's pop-up and hover preview (courses/page/announce.js): the parts that don't touch the page, so node
+﻿// Announcements in Glaze's pop-up and hover preview (courses/page/announce.js): the parts that don't touch the page, so node
 // can test them: which way an entry point opens them, which clicks stay the browser's, each site's request and answer, and
 // which links on the sites' own lists are announcements (find).
 // The pop-up, its motion and the body's safe path are core/popup.js's.

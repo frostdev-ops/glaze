@@ -1,4 +1,4 @@
-// Insights (Canvas, W17): the student's term in numbers, worked out on the device from what Canvas already tells them
+﻿// Insights (Canvas, W17): the student's term in numbers, worked out on the device from what Canvas already tells them
 // about their own work (planner/page/insights.js reads it, read-only, with their session). Glaze's own design: how much was handed in on time, each course's grade over the term, how
 // the work spreads over the weeks, and how often the student's own Better To Do plans were kept. Nothing here tracks
 // anything new: no timers, no "minutes spent", no comparison with anyone else.

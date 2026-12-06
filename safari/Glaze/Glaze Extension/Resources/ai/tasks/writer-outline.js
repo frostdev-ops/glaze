@@ -1,4 +1,4 @@
-// Reverse-outline labels for existing sections. Only one section reaches the model at a time; anchors and authored
+﻿// Reverse-outline labels for existing sections. Only one section reaches the model at a time; anchors and authored
 // headings come from the snapshot, never the reply. Labels stay in navigation, never in the draft.
 var GZ_AI_TASK_WRITER_OUTLINE = globalThis.GZ_AI_TASK_WRITER_OUTLINE || (() => {
   const S = typeof GZ_AI_SCHEMA !== 'undefined' ? GZ_AI_SCHEMA : require('../schema.js');

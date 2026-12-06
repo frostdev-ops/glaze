@@ -1,4 +1,4 @@
-// The AI harness's providers, by id (docs/ai-harness.md). A provider is one file (ai/providers/<id>.js) that adds itself
+﻿// The AI harness's providers, by id (docs/ai-harness.md). A provider is one file (ai/providers/<id>.js) that adds itself
 // here with:
 //   id: 'openai', /^[a-z][a-z0-9-]{0,31}$/
 //   config(raw) → its settings cleaned ({ base, model, key } for openai), or null. The broker keeps them in the worker only.

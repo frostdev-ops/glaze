@@ -1,4 +1,4 @@
-// Glaze — media backgrounds (bg.kind "media"): a looping video, an animated picture or a Lottie animation behind the page.
+﻿// Glaze — media backgrounds (bg.kind "media"): a looping video, an animated picture or a Lottie animation behind the page.
 // content.js imports this module only once a Look with one is worn, and only in the top frame, so none of it costs anything
 // otherwise; Lottie's player (vendor/lottie/, the official light build: no expressions, so no eval) is imported only for a
 // Lottie animation. Always muted, never with controls, drawn behind the page like the scenes. Motion off draws the first

@@ -1,4 +1,4 @@
-// Glaze Sheets' further math and matrix functions: ACOSH ASINH ATANH COT CSC SEC ACOT COTH CSCH SECH ACOTH
+﻿// Glaze Sheets' further math and matrix functions: ACOSH ASINH ATANH COT CSC SEC ACOT COTH CSCH SECH ACOTH
 // CEILING.PRECISE FLOOR.PRECISE ISO.CEILING SQRTPI COMBINA PERMUTATIONA MULTINOMIAL SUMX2MY2 SUMX2PY2 SUMXMY2 MMULT
 // MDETERM MINVERSE MUNIT, registered with the calc engine (sheet-calc.js define). Excel's rules: COT CSC SEC refuse
 // |x| >= 2^27 (#NUM!); ACOSH and ASINH square their number, so past about 1.34E+154 they overflow (#NUM!); ACOT runs

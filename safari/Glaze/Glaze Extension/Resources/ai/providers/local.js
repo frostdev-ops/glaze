@@ -1,4 +1,4 @@
-// The AI harness's `local` provider (docs/ai-harness.md "Glaze's own model"): Glaze's own model on this computer, Rime
+﻿// The AI harness's `local` provider (docs/ai-harness.md "Glaze's own model"): Glaze's own model on this computer, Rime
 // (Frostdev's fine-tune of LFM3-1.7B), run by Glaze's WebGPU engine in its host (ai/local/host.js, reached through
 // ai/local/link.js). Nothing goes over the network but the weights' download from Hugging Face, from Settings' Download
 // click, the signed model list (ai/local/updates.js: on opening Settings' card while no Rime model is offered, and while

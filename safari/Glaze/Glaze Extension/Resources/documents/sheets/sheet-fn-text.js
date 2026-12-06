@@ -1,4 +1,4 @@
-// Glaze Sheets' text functions: CONCAT CONCATENATE LEFT RIGHT MID LEN TRIM UPPER LOWER TEXT VALUE, registered with the
+﻿// Glaze Sheets' text functions: CONCAT CONCATENATE LEFT RIGHT MID LEN TRIM UPPER LOWER TEXT VALUE, registered with the
 // calc engine (sheet-calc.js define). A number as text has 15 significant digits; TEXT formats through sheet-numfmt.js.
 // LEN, LEFT, RIGHT and MID count characters, one outside the BMP (an emoji) once, as Excel 16.114.1 does.
 // Classic script; module.exports for node.

@@ -1,4 +1,4 @@
-// Settings → About → Report a problem (docs/diagnostics.md): what went wrong, an email for a reply, and the page's layout
+﻿// Settings → About → Report a problem (docs/diagnostics.md): what went wrong, an email for a reply, and the page's layout
 // when the report is about a school page. Review… asks the worker for the report (background.js 'glaze:diag-report',
 // diagnostics/report.js): context first, as the section shows (which page: the one this Settings frame is in, else the
 // school tab the student came from), then build. The dialog shows all of it; only Send posts it, from this page, to

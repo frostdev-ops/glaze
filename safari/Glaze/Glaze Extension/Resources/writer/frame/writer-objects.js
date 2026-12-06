@@ -1,4 +1,4 @@
-// Glaze Writer's objects in the editor frame (writer.html, after writer-paper.js; writer/writer-objects.js does the work):
+﻿// Glaze Writer's objects in the editor frame (writer.html, after writer-paper.js; writer/writer-objects.js does the work):
 // in paper mode the toolbar's Insert menu (Picture… ⌘⇧I, a table grid up to 10 × 10, Link… ⌘K, Horizontal line, Special
 // characters…) and list style menu (presets, each level's numbering or bullet, restart and continue); a picture drawn
 // with its caption, selected with an outline and corner handles that keep its shape, and its popover (in line or a

@@ -1,4 +1,4 @@
-// Glaze — content script, document_start.
+﻿// Glaze — content script, document_start.
 // Jobs: (1) put the stylesheets on the page while the theme is on (<link>s we own, so the popup can
 // toggle them without a reload), (2) push settings onto <html> — colors and look values as inline
 // --gz-* vars, everything else as data-gz-* attributes — so the CSS never branches here,

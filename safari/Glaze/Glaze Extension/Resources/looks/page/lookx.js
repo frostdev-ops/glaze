@@ -1,4 +1,4 @@
-// Look extras on the LMS page (W12): the pointer, Look rotation's clock, and stickers. content.js loads this (need)
+﻿// Look extras on the LMS page (W12): the pointer, Look rotation's clock, and stickers. content.js loads this (need)
 // once one is in use on the page (the worn Look's x.pointer or the student's own choice of pointer, settings.extras, or
 // stickers kept for this page) and calls sync() from applySettings and when the Look's parts change; the
 // command palette loads it for its switches (cmds). The pure parts are looks/lookx.js. What it keeps stays on this

@@ -1,4 +1,4 @@
-// The only import/delete surface is Glaze's editor. No file, key or package is fetched from a link.
+﻿// The only import/delete surface is Glaze's editor. No file, key or package is fetched from a link.
 var GZ_PET_LIBRARY = (() => {
   const error = (message) => Object.assign(new Error(message), { pet: true });
   const mount = (root, t) => {

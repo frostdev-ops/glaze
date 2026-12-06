@@ -1,4 +1,4 @@
-// Glaze's pop-up: one modal dialog over the page, for announcements (courses/page/announce.js) and rubrics. Loaded on demand,
+﻿// Glaze's pop-up: one modal dialog over the page, for announcements (courses/page/announce.js) and rubrics. Loaded on demand,
 // through GZ_CTX; the parts node tests are core/popup.js. A second injection keeps the first.
 //
 //   await GZ_POPUP.ready;                       // its library and the sanitizer are in
