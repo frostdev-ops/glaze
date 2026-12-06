@@ -19,7 +19,7 @@ const on = source.match(/^  const on = .*;$/m)[0];
 const loader = source.slice(source.indexOf('  const loading = new Map();'), source.indexOf("  // Moodle's extras"));
 const settle = () => new Promise(setImmediate);
 const rig = ({ kind = 'scene', parts = null, glsl = false, needFails = false, enabled = true, solo = true, importFails = 0, startFails = 0, updateFails = 0, hostFails = null, hostHangs = 0, hostSilent = false, glslHangs = 0, glslFails = 0, importHangs = 0 } = {}) => {
-  const log = { starts: [], updates: [], needs: [], answers: [], held: [], stops: 0, removed: 0, imports: 0, placements: 0, files: [], urls: [], listeners: new Map() };
+  const log = { starts: [], updates: [], needs: [], answers: [], held: [], stops: 0, removed: 0, imports: 0, placements: 0, files: [], urls: [], listeners: new Map(), states: {} };
   const timers = new Map(); let nextTimer = 0;
   let failScene = null;
   const canvas = (tag) => ({ tag, remove() { log.removed++; }, setAttribute() {}, parentNode: null });
@@ -53,6 +53,7 @@ const rig = ({ kind = 'scene', parts = null, glsl = false, needFails = false, en
     need: (file, ready) => { if (file === 'looks/scene-host.js') { ctx.GZ_SCENE_HOST = { place() {}, clear() {}, share() {} }; return Promise.resolve(); } log.needs.push(file); return needFails ? Promise.reject(new Error('no')) : Promise.resolve().then(() => { if (!ready()) ctx.GZ_GLSL = {}; }); },
     applySettings: () => ctx.api.syncScene(), // the settings paint finishes by syncing the scene
     GZ_CTX: { parts: () => ctx.parts },
+    GZ_DIAG: { state: (k, f) => { log.states[k] = f; } },
     parts, GZ_GLSL: glsl ? {} : undefined,
     JSON, Promise, setTimeout: (fn, ms) => { timers.set(++nextTimer, { fn, ms }); return nextTimer; }, clearTimeout: (id) => timers.delete(id),
   });
@@ -773,4 +774,24 @@ test('a module load that finishes after the kind changed does not start the wron
   r.ctx.worn.bg.kind = 'scene';
   await settle();
   assert.equal(r.log.starts.length, 0);
+});
+
+// docs/diagnostics.md: what a problem report says of the background, read only when one is built.
+test('the scene snapshot: what is drawn, imports under way, retries counted apart, and a Look held broken', async () => {
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  const r = rig({ importHangs: 1 });
+  const read = () => plain(r.log.states.scene());
+  assert.deepEqual(read(), { kind: 'scene', name: 'mist', file: '', on: false, through: false, imports: 0, pending: [], failed: false, bad: false });
+  r.api.syncScene(); await settle();
+  assert.deepEqual([read().imports, read().pending], [1, ['looks/scene.js']], 'the import still loading');
+  r.log.held[0].ok(); await settle();
+  assert.deepEqual(read(), { kind: 'scene', name: 'mist', file: 'looks/scene.js', on: true, through: false, imports: 1, pending: [], failed: false, bad: false });
+
+  const f = rig({ importFails: 1 });
+  f.api.syncScene(); await settle();
+  assert.deepEqual([plain(f.log.states.scene()).loads, plain(f.log.states.scene()).draws, plain(f.log.states.scene()).failed], [1, 0, true]);
+  const d = rig({ startFails: 100 });
+  d.api.syncScene(); await settle();
+  for (let i = 0; i < 2; i++) await d.retry();
+  assert.deepEqual(['draws', 'bad'].map((k) => plain(d.log.states.scene())[k]), [3, true], 'three drawing tries, then the Look is held broken');
 });

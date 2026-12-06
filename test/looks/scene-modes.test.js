@@ -726,3 +726,20 @@ test('the guard holds the same still moment across settings refreshes and page c
   assert.equal(u.value, held, 'a held still must not jump forward on a settings refresh');
   assert.equal(e.frames.size, 0);
 });
+
+// docs/diagnostics.md's scene snapshot: what the guard has done, for a problem report.
+test('info: the drawing loop, the guard\'s level, scale and last measured frame, and its last step', async () => {
+  const fine = engine({ latency: 5 }), a = watch(fine);
+  a.scene.update(base); await fine.pump();
+  await frames(fine, 12);
+  const i = plain(a.scene.info);
+  assert.deepEqual({ ...i, ms: undefined }, { running: true, still: false, scale: 0.6, level: 0, step: null, lost: false, parts: 1, ms: undefined });
+  assert.ok(i.ms >= 5 && i.ms < 12, `measured ${i.ms}`);
+  const slow = engine({ latency: 20 }), b = watch(slow);
+  b.scene.update(base); await slow.pump();
+  await frames(slow, 30);
+  const j = plain(b.scene.info);
+  assert.deepEqual([j.running, j.still, j.scale, j.level, j.step.level, j.step.why], [false, true, 0.2, 2, 2, 'over']);
+  b.scene.stop();
+  assert.equal(plain(b.scene.info).stopped, true);
+});
