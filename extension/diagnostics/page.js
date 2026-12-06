@@ -119,7 +119,8 @@ var GZ_DIAG_PAGE = (() => {
       files.set(path, f);
     }
     const all = [...files.values()].sort((a, b) => b.ms - a.ms);
-    out.glaze = { n: all.reduce((s, f) => s + f.n, 0), ms: r1(all.reduce((s, f) => s + f.ms, 0)),
+    // Chromium lists none of an extension's loads: then nothing is claimed.
+    if (all.length) out.glaze = { n: all.reduce((s, f) => s + f.n, 0), ms: r1(all.reduce((s, f) => s + f.ms, 0)),
       files: all.slice(0, 60).map((f) => ({ path: f.path, n: f.n, q: f.q.size, ms: r1(f.ms), max: r1(f.max), as: f.as, ...(f.bytes > 0 && { bytes: f.bytes }) })) };
     if (all.length > 60) out.glaze.more = all.length - 60;
     for (const [type, w] of Object.entries(watch())) {
@@ -128,10 +129,17 @@ var GZ_DIAG_PAGE = (() => {
       const s = stats(list.map((e) => e.duration));
       if (type === 'long-animation-frame') {
         s.blocking = r1(list.reduce((a, e) => a + (e.blockingDuration || 0), 0));
-        const by = {};
-        for (const e of list) for (const sc of e.scripts || []) { const p = pathOf(sc.sourceURL, base); if (p) by[p] = (by[p] || 0) + (sc.duration || 0); }
+        // Script time by whose it is: Glaze's (by file), the page's, or none named (Chromium names no extension's).
+        const by = {}, scripts = { glaze: 0, page: 0, unattributed: 0 };
+        let named = 0;
+        for (const e of list) for (const sc of e.scripts || []) {
+          const p = pathOf(sc.sourceURL, base), ms = sc.duration || 0;
+          named++;
+          if (p) { by[p] = (by[p] || 0) + ms; scripts.glaze += ms; } else scripts[sc.sourceURL ? 'page' : 'unattributed'] += ms;
+        }
+        if (named) s.scripts = { glaze: r1(scripts.glaze), page: r1(scripts.page), unattributed: r1(scripts.unattributed) };
         const top = Object.entries(by).sort((a, b) => b[1] - a[1]);
-        s.glaze = { ms: r1(top.reduce((a, [, ms]) => a + ms, 0)), files: Object.fromEntries(top.slice(0, 10).map(([p, ms]) => [p, r1(ms)])) };
+        if (top.length) s.glaze = Object.fromEntries(top.slice(0, 10).map(([p, ms]) => [p, r1(ms)]));
       }
       if (type === 'event') s.interactions = new Set(list.map((e) => e.interactionId).filter(Boolean)).size;
       out[KINDS[type]] = s;

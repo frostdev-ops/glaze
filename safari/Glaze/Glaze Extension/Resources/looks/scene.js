@@ -7,6 +7,7 @@
 // What is drawn: a built-in scene, a student's own shader (looks/glsl.js checks and wraps it),
 // or up to four layers blended bottom first. All of them run under the budget guard below.
 // A retry must reload a failed dependency too: the browser remembers failed module URLs.
+const threeAt = performance.now();
 const {
   WebGLRenderer, Scene, OrthographicCamera, PerspectiveCamera, Mesh, Points, PlaneGeometry,
   BufferGeometry, Float32BufferAttribute, ShaderMaterial, RawShaderMaterial, Color, ColorManagement,
@@ -14,6 +15,8 @@ const {
   // Through the extension's address (Firefox's linter takes a dynamic import only so, or of a literal); served on its own
   // (checks/looks/scene-check.mjs, over HTTP) there is no chrome.runtime, and three.js is the file beside it.
 } = await (globalThis.chrome?.runtime?.getURL ? import(chrome.runtime.getURL(`vendor/three.js${new URL(import.meta.url).search}`)) : import('../vendor/three.js'));
+// ms this module's own three.js took to load (each import of this module under a new query loads three.js anew).
+const threeMs = Math.round(performance.now() - threeAt);
 
 // Colors pass through as written, the way CSS mixes them, so a scene matches the gradient under it.
 ColorManagement.enabled = false;
@@ -1729,7 +1732,7 @@ export const start = (canvas, live = () => true, onFail = () => {}, onStep = () 
     get clock() { return { ...clock }; },
     // What a problem report says of it (content.js's 'scene' state, docs/diagnostics.md).
     get info() {
-      return { running: !!raf, still, scale, level: g ? g.level : null, ms: g ? g.ms : null, step: stepped, lost: !!lostAt, parts: parts.length, ...(stopped && { stopped }), ...(failed && { failed }) };
+      return { running: !!raf, three: threeMs, still, scale, level: g ? g.level : null, ms: g ? g.ms : null, step: stepped, lost: !!lostAt, parts: parts.length, ...(stopped && { stopped }), ...(failed && { failed }) };
     },
   };
 };

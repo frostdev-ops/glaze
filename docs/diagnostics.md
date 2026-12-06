@@ -14,14 +14,14 @@ task, course name or grade.
 | Section | What | Why |
 | --- | --- | --- |
 | `glaze` | version, browser, engine, system, channel (`chrome-store`, `edge-store`, `firefox-amo`, `safari-appstore`, `safari-dmg`, `unpacked`, `other`), language, time zone | which build, where |
-| `environment` | screen, viewport, device pixel ratio, color scheme, contrast, reduced motion, memory and cores where the browser says, storage use and quota, online | layout and resource problems |
+| `environment` | screen, viewport, device pixel ratio, color scheme, contrast, reduced motion, memory and cores where the browser says, storage use and quota, online, `gpu` (WebGL version, renderer and vendor as the browser names them) | layout, resource and speed problems |
 | `permissions` | `permissions.getAll()`: permissions, origins, Firefox data collection | a feature that needs a grant |
 | `sites` | the school sites approved for Canvas, Moodle and Blackboard Ultra | whether Glaze runs there |
 | `settings` | `storage.sync`, values only when safe: declared switches, numbers, colors and recognized enum values; free-form fields as `"[text, N chars]"`; maps keyed by ids or origins as a count | which switches are on |
 | `features` | AI (on, mode, feature switches, the models chosen, each connection by kind and whether it has a key, the last ten calls' outcomes), Rime (update check, models on disk), Google (connected, how, Drive sync and Calendar status and last problem), sharing (sessions, relay host), mods (id, version, on, kind, permissions), agent access (on, link state, app count), Writer and planner counts | what was in play |
 | `storage` | per area, the key count and bytes per key group (the key up to its first `:`), bytes in use; IndexedDB database names | quota and corruption |
-| `background` | the worker's kind and uptime, registered content scripts (id, matches), alarms | the worker's state |
-| `page` | only when the report is about a school page: LMS, origin, route (`/courses/:id/assignments/:id`), `frame` (`embedded`: Settings opened as a page of that site; `tab`: the school tab Settings came from), frame count, viewport, scheme, Glaze's marks there (`data-gz-*` attributes, `gz-` parts, Glaze's own frames), and, only when the student ticks **Include the layout of …** (off by default), `outline`: the page's elements as nested `[tag, id, classes, role, children]`. Known structural selectors retain their shape with digit runs replaced by `#` | what the page looked like to Glaze |
+| `background` | the worker's kind and uptime, `boot` (ms this wake took to start), `wakes` (this browser session's, `storage.session` `diag:wakes`), registered content scripts (id, matches), alarms | the worker's state |
+| `page` | only when the report is about a school page: LMS, origin, route (`/courses/:id/assignments/:id`), `frame` (`embedded`: Settings opened as a page of that site; `tab`: the school tab Settings came from), frame count, viewport, scheme, Glaze's marks there (`data-gz-*` attributes, `gz-` parts, Glaze's own frames), and, only when the student ticks **Include the layout of …** (off by default), `outline`: the page's elements as nested `[tag, id, classes, role, children]`. Known structural selectors retain their shape with digit runs replaced by `#`; `perf` (below), and each Glaze frame's in `frameStates` | what the page looked like to Glaze, and how fast it was |
 | `logs` | Glaze's own errors, warnings and notes from the local log (below), newest last, with Glaze's file addresses as package paths | what failed |
 | `trimmed` | what was cut to fit 1 MiB: `logs` (the number of oldest entries), `outline` (`depth N` or `dropped`) | |
 
@@ -30,6 +30,17 @@ bookmark) reports on the school tab it was opened from, else the school tab last
 site, so the student sees which. A framed Glaze page never calls `tabs.*` (Safari reloads the site's page): the worker does
 every tab call (`background.js` `glaze:diag-report`, `diagnostics/report.js`) and reads the page through
 `diagnostics/page.js`, run in its frames only then.
+
+`page.perf` is read only while a report is built (`diagnostics/page.js`), in the top frame and each frame Glaze runs in:
+`nav` (`ttfb`, `dcl`, `load` in ms, `type`), `age` (ms since the page loaded), `dom` (elements), `glaze` (Glaze's own
+files from the resource timeline by package path: loads `n`, distinct queries `q`, `ms`, `max`, `as`, `bytes` where given),
+`longtask`, `loaf` (long animation frames, with `blocking` and, where scripts are named, `scripts` time split
+`glaze`/`page`/`unattributed` and `glaze` by file) and `event` (slow events, `interactions`), each `{ n, max, p95, total }`,
+and `frames`: a second of animation frames (`n`, `p50`, `p95`, `max`, `ms`) or `{ hidden: true }`. A key is absent where
+the browser doesn't have it: WebKit has no `longtask` or `loaf`, and Chromium lists no extension's loads in a page's
+timeline and names no extension's scripts in `loaf`, so there `glaze` is absent and three.js's loads are the `scene`
+snapshot's `imports` (each import loads three.js anew) in each document, with `three` its load time. The worker waits
+1.1 s for the frame sample before it reads the page.
 
 Before the logs are read, every open school tab (all its frames) and every Glaze page is asked to write what it holds
 (`{ type: 'glaze:diag-flush' }`, 1.5 s at most each).
@@ -85,6 +96,7 @@ When a student reports a message, find the `notice:` entry in the log, then the 
 | `drive` | `background.state` | `documents/drive-sync.js` | this worker's runs, one running, a push waiting, the last run (kind, time, length, `ok`, its reason), documents passed over by reason |
 | `ai` | `background.state` | `ai/broker.js` | open ports, runs under way by feature, runs started in the last minute, each feature's last status answer (allowed, ready, why, provider) |
 | `sharing` | `background.state` | `sharing/sessions.js` | surfaces open, a file transfer, the last refresh's sessions by status and error, each relay socket (sessions, open, opens, drops, its retry wait) |
+| `scene` | `page.state`, `page.frameStates` | `content/content.js` (with `looks/scene.js` `info`) | the background's kind and scene name, drawn (`on`), shown through from the page around a course frame (`through`), scene imports started (`imports`) and still loading (`pending`), load and drawing retries (`loads`, `draws`), waiting to retry (`failed`), held broken (`bad`), and from the scene: its loop running, `three` (ms its three.js import took), still, scale, the budget guard's `level`, last measured frame `ms` and last `step` (`level`, `scale`, `still`, `ms`, `why`), a lost context, parts drawn |
 | `rime` | `background.state` | `ai/providers/local.js`, `ai/local/link.js` | the engine host's link (kind, up, opening, calls under way by operation, the last drop and its reason, the last error's operation, category and reason), the reason the engine is held broken, downloads under way, models listed, measured speeds |
 
 The worker loads features on first use. Their snapshots appear after the corresponding module or live service registers with the collector. A page that still has the earlier log-only collector can load the feature and report its warnings.
