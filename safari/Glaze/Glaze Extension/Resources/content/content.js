@@ -1283,10 +1283,11 @@
     if (scene && sceneFile !== file) stopScene();
     const wait = bgKind() === 'shader' && !globalThis.GZ_GLSL;
     if (scene && !wait) { try { placeScene(); scene.update(sceneOpts()); GZ_SCENE_HOST.share(scene); if (!tabFrame) syncThrough(); } catch (error) { retryScene(key, error, false); } return; }
-    if (!modBg && !sceneLoad[file]) { const p = sceneLoad[file] = import(chrome.runtime.getURL(`${file}?r=${docId}-${++sceneLoadId}`)).catch((error) => { if (sceneLoad[file] === p) delete sceneLoad[file]; throw error; }); }
+    // A slow import is waited for again (a copy evaluates three.js again); one out after three waits goes to a new URL.
+    if (!modBg && !sceneLoad[file]) { const p = sceneLoad[file] = import(chrome.runtime.getURL(`${file}?r=${docId}-${++sceneLoadId}`)).catch((error) => { if (sceneLoad[file] === p) delete sceneLoad[file]; throw error; }); p.waits = 0; }
     const load = !modBg && sceneLoad[file];
     const pending = scenePending = { key, cancel: [] };
-    Promise.all([load && sceneWait(load, () => { if (sceneLoad[file] === load) delete sceneLoad[file]; }, () => { if (sceneLoad[file] !== load) { sceneLoad[file] = load; sceneAgain(); } }), sceneNeed('looks/scene-host.js', () => globalThis.GZ_SCENE_HOST), !modBg && wait && sceneNeed('looks/glsl.js', () => globalThis.GZ_GLSL)]).then(([mod]) => {
+    Promise.all([load && sceneWait(load, () => { if (sceneLoad[file] !== load) return; load.late = true; if (++load.waits >= 3) delete sceneLoad[file]; }, () => { if (sceneLoad[file] !== load) { sceneLoad[file] = load; sceneAgain(); } else if (load.late) { load.late = false; if (!scenePending) sceneAgain(); } }), sceneNeed('looks/scene-host.js', () => globalThis.GZ_SCENE_HOST), !modBg && wait && sceneNeed('looks/glsl.js', () => globalThis.GZ_GLSL)]).then(([mod]) => {
       if (scenePending !== pending) return;
       if (!on(settings) || !chrome.runtime?.id || !links.length || document.hidden || hid() || key !== sceneSig()) { scenePending = null; return; }
       if (modBg) { scenePending = null; return placeScene(); }

@@ -70,9 +70,9 @@ test('abandoned startup waits are cancelled, and their late answers cancel the s
   await r.retry();
   assert.deepEqual(r.waits(), [1000], 'one timeout abandons every wait in that startup');
   r.log.answers[0](); await settle();
-  assert.deepEqual([r.log.starts.length, r.waits()], [1, []], 'the late answer calls off the retry');
+  assert.deepEqual([r.log.starts.length, r.waits()], [0, [10000]], 'the late answer calls off the retry; the startup waits for the import still loading');
   r.log.held[0].ok(); await settle();
-  assert.deepEqual([r.log.starts.length, r.log.stops, r.waits()], [1, 0, []]);
+  assert.deepEqual([r.log.starts.length, r.log.stops, r.log.imports, r.waits()], [1, 0, 1, []]);
 });
 
 test('stopping a pending scene clears its waits; late answers do not revive a disabled page', async () => {
@@ -335,13 +335,15 @@ test('a slow animation module import is waited for again, never loaded twice (ea
   assert.deepEqual([q.log.imports, q.log.starts.length, q.waits()], [1, 1, []], 'in before the retry, it starts the background at once');
 });
 
-test('an animation module import that never settles does not hold the background: it is asked for again at a new URL', async () => {
+test('an animation module import that never settles does not hold the background: after a third wait it is asked for again at a new URL', async () => {
   const r = rig({ importHangs: 1 });
   r.api.syncScene(); await settle();
   assert.equal(r.log.starts.length, 0);
   await r.retry(); // the wait runs out
   r.api.syncScene(); await settle();
-  assert.equal(r.log.imports, 1, 'syncs meanwhile import nothing more: the retry does');
+  assert.equal(r.log.imports, 1, 'syncs meanwhile import nothing more');
+  for (let i = 0; i < 4; i++) await r.retry(); // two more retries, each waiting for it again, run out
+  assert.deepEqual([r.log.imports, r.waits()], [1, [30000]]);
   await r.retry();
   assert.deepEqual([r.log.imports, new Set(r.log.urls).size, r.log.updates.length], [2, 2, 1]);
   assert.deepEqual([r.timers.size, r.api.state().sceneFailed], [0, false]);
@@ -350,7 +352,7 @@ test('an animation module import that never settles does not hold the background
 test('an import that settles after the startup let go of it: in, it starts the background once; failed, it drops nothing', async () => {
   const r = rig({ importHangs: 3 });
   r.api.syncScene(); await settle();
-  for (let i = 0; i < 5; i++) await r.retry(); // three waits run out, two retries between them
+  for (let i = 0; i < 13; i++) await r.retry(); // each import waited for three times, then asked for again
   assert.deepEqual([r.log.imports, r.log.starts.length, r.api.state().sceneFailed], [3, 0, true]);
   r.log.held[0].ok(); await settle();
   assert.deepEqual([r.log.starts.length, r.api.state().sceneFailed], [1, false], 'the module in after all starts it');
@@ -360,7 +362,7 @@ test('an import that settles after the startup let go of it: in, it starts the b
   assert.deepEqual([r.log.imports, r.log.starts.length], [3, 2], 'a late failure does not drop the module that came in');
   const q = rig({ importHangs: 1 });
   q.api.syncScene(); await settle();
-  await q.retry(); await q.retry();
+  for (let i = 0; i < 6; i++) await q.retry();
   q.log.held[0].no(); await settle();
   q.api.stopScene(); q.api.syncScene(); await settle();
   assert.deepEqual([q.log.imports, q.log.starts.length], [2, 2], 'nor the one the retry loaded');
