@@ -380,6 +380,10 @@ const DIAG_CAPTURE = 4627 + 832;
 // its recent answers' keys so a refusal Glaze shows is logged as its English template (GZ_I18N.notice). 544 bytes on every site.
 // Measured against 42d371797.
 const DIAG_NOTICES = 544;
+// The background in a report (a named raise under the owner's 2026-10-19 approval, 2026-12-06): content.js registers the 'scene'
+// snapshot beside the scene code it reads (kind, imports under way, retries, the guard's info); nothing runs until a report is
+// built. 292 bytes on every site. Measured against 5bd0eaefa.
+const SCENE_DIAG = 292;
 // Each site's first script is the manifest's: Ultra's, Canvas's, and MoodleCloud's, which is what background/background.js registers
 // for other Moodle hosts: Canvas's without its part.
 const entry = (has) => m.content_scripts.find(has).js;
@@ -388,7 +392,7 @@ const FIRST_SCRIPT = { ultra: entry((c) => c.js.includes('content/content-ultra.
 for (const [site, files] of Object.entries(FIRST_SCRIPT)) {
   test(`the first content script on ${site} stays within its budget`, () => {
     const total = files.reduce((n, f) => n + size(f), 0);
-    const baseline = FIRST_SCRIPT_BASELINE[site] + THANKSGIVING + LOOK_PARTS.reduce((n, p) => n + p[site], 0) + CODE_MODS[site] + NAV_LAYOUT_REFRESH + MEDIA_BG[site] + NAVBAR[site] + CANVAS_TABS[site] + HIDE_MODULES[site] + LOAD_AUDIT[site] + DASH_AUDIT[site] + AUDIT_REVIEW[site] + SIDEBAR[site] + SIDEBAR_ACCOUNT[site] + SIDEBAR_UI[site] + SIDEBAR_ULTRA[site] + SIDEBAR_FRAMES[site] + SIDEBAR_SETTINGS[site] + FRESH_DEFAULTS + CONTRAST_ROLES[site] + ULTRA_OFF[site] + EN_US_YEARS + LOOK_OFFER + LMS_CONSENT[site] + LMS_REQUESTS[site] + DOC_PAGES + NAV_KEYS + NAV_FRAME_HIDE[site] + EN_PLURALS + SCENE_RECOVERY + CTAB_ONE_BG + FROSTDEV_LOOK, budget = Math.round(baseline * 1.02) + (site === 'ultra' ? ULTRA_EARLY_ME : 0) + UI_SWAP + VT_GUARD[site] + TOOLBAR_ICON + LOCAL_DEV + STREAM_FIX[site] + NAV_GATE[site] + LOAD_RECOVERY + TABS_AUTO[site] + POINTER_SWITCH + POPUP_CORE + RUBRIC_SETTINGS + SYLLABUS_DOCS + WRITER + WRITER_CANVAS + WRITER_SETTINGS + CTAB_PALETTE[site] + LOOK_CATALOG + COURSE_LOOKS_SYNC + BB_PREVIEWS + CANVAS_OPEN + AREA_PATHS[site] + ULTRA_PASSES[site] + CTAB_STANDBY + NAV_FIRST_PAINT[site] + INSTANT_COPIES[site] + ULTRA_STALENESS[site] + NO_SHIFT[site] + FEEDBACK + GATE_BATCH[site] + COLD_LOAD[site] + LANDING_WAIT[site] + RIME_ARRIVE[site] + DRAFT_BEHIND[site] + STREAM_COURSE[site] + PAGES_FIXES[site] + FIRST_WAVE[site] + ROUTE_SCAN[site] + FIRST_PAINT_HINT[site] + FRAME_TABS[site] + DIAG_CAPTURE + DIAG_NOTICES;
+    const baseline = FIRST_SCRIPT_BASELINE[site] + THANKSGIVING + LOOK_PARTS.reduce((n, p) => n + p[site], 0) + CODE_MODS[site] + NAV_LAYOUT_REFRESH + MEDIA_BG[site] + NAVBAR[site] + CANVAS_TABS[site] + HIDE_MODULES[site] + LOAD_AUDIT[site] + DASH_AUDIT[site] + AUDIT_REVIEW[site] + SIDEBAR[site] + SIDEBAR_ACCOUNT[site] + SIDEBAR_UI[site] + SIDEBAR_ULTRA[site] + SIDEBAR_FRAMES[site] + SIDEBAR_SETTINGS[site] + FRESH_DEFAULTS + CONTRAST_ROLES[site] + ULTRA_OFF[site] + EN_US_YEARS + LOOK_OFFER + LMS_CONSENT[site] + LMS_REQUESTS[site] + DOC_PAGES + NAV_KEYS + NAV_FRAME_HIDE[site] + EN_PLURALS + SCENE_RECOVERY + CTAB_ONE_BG + FROSTDEV_LOOK, budget = Math.round(baseline * 1.02) + (site === 'ultra' ? ULTRA_EARLY_ME : 0) + UI_SWAP + VT_GUARD[site] + TOOLBAR_ICON + LOCAL_DEV + STREAM_FIX[site] + NAV_GATE[site] + LOAD_RECOVERY + TABS_AUTO[site] + POINTER_SWITCH + POPUP_CORE + RUBRIC_SETTINGS + SYLLABUS_DOCS + WRITER + WRITER_CANVAS + WRITER_SETTINGS + CTAB_PALETTE[site] + LOOK_CATALOG + COURSE_LOOKS_SYNC + BB_PREVIEWS + CANVAS_OPEN + AREA_PATHS[site] + ULTRA_PASSES[site] + CTAB_STANDBY + NAV_FIRST_PAINT[site] + INSTANT_COPIES[site] + ULTRA_STALENESS[site] + NO_SHIFT[site] + FEEDBACK + GATE_BATCH[site] + COLD_LOAD[site] + LANDING_WAIT[site] + RIME_ARRIVE[site] + DRAFT_BEHIND[site] + STREAM_COURSE[site] + PAGES_FIXES[site] + FIRST_WAVE[site] + ROUTE_SCAN[site] + FIRST_PAINT_HINT[site] + FRAME_TABS[site] + DIAG_CAPTURE + DIAG_NOTICES + SCENE_DIAG;
     assert.ok(total <= budget, `${site}: ${total} bytes in ${files.length} files: over the budget of ${budget} (${baseline} + 2%). Load new code on demand instead, or put what only one site does in its part.`);
   });
 }
@@ -524,6 +528,7 @@ const STYLE_READS = [
   ['ai/page/current-view.js', 'getComputedStyle(el)', 1], // One instruction root per Ask turn: at most 64 ancestors and 256 nodes; cached styles exclude hidden text.
   ['core/page/widgets.js', 'getComputedStyle(x.el)', 1], // only the requested tile, once per palette command, before deciding whether it can take focus
   ['diagnostics/page.js', "querySelectorAll('*')", 1], // Only when the student reviews a problem report in Settings: injected then, once per frame, never part of a page's life.
+  ['diagnostics/page.js', "getElementsByTagName('*')", 1], // The same report's element count: a live collection's length, read once per frame then.
   ['navigation/nav.js', "querySelectorAll('*')", 1], // Only the parsed copy of Glaze's own bar, once at first paint, inside a template, not the page.
   ['writer/writer-ultra.js', "querySelectorAll('*')", 1], // Only the recognized Quill body at takeover or after a foreign edit; mounted boxes are skipped on observer passes.
   ['courses/page/rubric.js', 'getComputedStyle(a.box)', 1], // One recognized rubric section's padding and font per layout pass; no descendant sweep.

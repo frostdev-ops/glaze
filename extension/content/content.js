@@ -1330,6 +1330,7 @@
       if (!tabFrame) syncThrough();
     }).catch((error) => { if (scenePending === pending) retryScene(key, error, !pending.draw); });
   };
+  globalThis.GZ_DIAG?.state('scene', () => ({ kind: bgKind(), name: worn.bg.scene, on: !!scene, through: thru, imports: sceneLoadId, pending: Object.keys(scenePending?.needs || {}), loads: sceneRetry?.loads, draws: sceneRetry?.draws, failed: sceneFailed, bad: !!sceneBad, ...scene?.info }));
   document.addEventListener('glaze:parts', () => settings.enabled && links.length ? applySettings() : syncScene());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sceneShown = Date.now(); if (!document.hidden && sceneFailed) sceneAgain(); else syncScene(); });
 

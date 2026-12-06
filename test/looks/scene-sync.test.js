@@ -781,11 +781,11 @@ test('the scene snapshot: what is drawn, imports under way, retries counted apar
   const plain = (v) => JSON.parse(JSON.stringify(v));
   const r = rig({ importHangs: 1 });
   const read = () => plain(r.log.states.scene());
-  assert.deepEqual(read(), { kind: 'scene', name: 'mist', file: '', on: false, through: false, imports: 0, pending: [], failed: false, bad: false });
+  assert.deepEqual(read(), { kind: 'scene', name: 'mist', on: false, through: false, imports: 0, pending: [], failed: false, bad: false });
   r.api.syncScene(); await settle();
   assert.deepEqual([read().imports, read().pending], [1, ['looks/scene.js']], 'the import still loading');
   r.log.held[0].ok(); await settle();
-  assert.deepEqual(read(), { kind: 'scene', name: 'mist', file: 'looks/scene.js', on: true, through: false, imports: 1, pending: [], failed: false, bad: false });
+  assert.deepEqual(read(), { kind: 'scene', name: 'mist', on: true, through: false, imports: 1, pending: [], failed: false, bad: false });
 
   const f = rig({ importFails: 1 });
   f.api.syncScene(); await settle();

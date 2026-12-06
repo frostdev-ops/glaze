@@ -6,7 +6,7 @@
 // the page's outline. Classic script for the worker, loaded on demand; module.exports for node.
 var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   const R = typeof GZ_DIAG_REDACT !== 'undefined' ? GZ_DIAG_REDACT : require('./redact.js');
-  const LIMIT = 1 << 20, SUMMARY = 4000, CONTACT = 120, FLUSH_WAIT = 1500;
+  const LIMIT = 1 << 20, SUMMARY = 4000, CONTACT = 120, FLUSH_WAIT = 1500, SAMPLE_WAIT = 1100;
   const COLLECT = ['technicalAndInteraction'];
   const isObj = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
   const str = (v) => (typeof v === 'string' ? v : '');
@@ -72,7 +72,22 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     };
   };
 
-  // ---- environment: what Settings measured of the screen, and the device's memory, cores and storage.
+  // The GPU the browser names (WebGL's unmasked renderer where it gives it; Firefox's own RENDERER is already that), from a
+  // 1x1 context given back at once.
+  const gpu = (ua) => {
+    try {
+      const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(1, 1) : globalThis.document?.createElement('canvas');
+      let webgl = 2, gl = canvas?.getContext('webgl2');
+      if (!gl) { webgl = 1; gl = canvas?.getContext('webgl'); }
+      if (!gl) return undefined;
+      const info = /Firefox\//.test(ua) ? null : gl.getExtension('WEBGL_debug_renderer_info');
+      const out = { webgl, renderer: str(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)).slice(0, 200), vendor: str(gl.getParameter(info ? info.UNMASKED_VENDOR_WEBGL : gl.VENDOR)).slice(0, 100) };
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return out;
+    } catch { return undefined; }
+  };
+
+  // ---- environment: what Settings measured of the screen, and the device's memory, cores, GPU and storage.
   const environment = async (env, nav) => {
     const page = isObj(env) ? env : {};
     const n = (v, max) => (Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v * 100) / 100 : undefined);
@@ -85,6 +100,7 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       reducedMotion: typeof page.reducedMotion === 'boolean' ? page.reducedMotion : undefined,
       memory: num(nav?.deviceMemory), cores: num(nav?.hardwareConcurrency), online: typeof nav?.onLine === 'boolean' ? nav.onLine : undefined,
       storage: est ? { usage: num(est.usage), quota: num(est.quota) } : undefined,
+      gpu: gpu(str(nav?.userAgent)),
     };
   };
 
@@ -362,8 +378,10 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
   const background = async (c, env) => {
     const scripts = await safe(() => c.scripting.getRegisteredContentScripts(), []) || [];
     const alarms = await safe(() => c.alarms.getAll(), []) || [];
+    const wakes = num((await safe(() => c.storage.session?.get('diag:wakes'), {}))?.['diag:wakes']);
     return {
       kind: env.kind || 'worker', uptime: Number.isFinite(env.started) ? Math.max(0, (env.now?.() ?? Date.now()) - env.started) : undefined,
+      boot: num(env.boot), wakes,
       contentScripts: scripts.map((s) => ({ id: scriptId(s.id), matches: (s.matches || []).map(matchPattern).filter(Boolean) })),
       ...stateOf(globalThis.GZ_DIAG),
       alarms: alarms.map((a) => ({ name: str(a.name).startsWith('gz-rime:wake:') ? 'gz-rime:wake' : choice('gz-models:check gz-models:daily gz-models:start gz-rime:tick')(a.name), at: a.scheduledTime, ...(a.periodInMinutes && { every: a.periodInMinutes }) })),
@@ -390,6 +408,9 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
     const target = { tabId: tab.id, allFrames: true };
     const ran = await safe(async () => {
       try { await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); } catch { target.allFrames = false; await c.scripting.executeScript({ target, files: ['diagnostics/page.js'] }); }
+      // A second of animation frames in each frame on screen, read with the rest.
+      const sampling = await safe(() => c.scripting.executeScript({ target, func: (origin) => location.origin === origin ? globalThis.GZ_DIAG_PAGE?.sample?.() ?? null : null, args: [site.origin] }), []);
+      if ((Array.isArray(sampling) ? sampling : []).some((r) => r?.result === 'sampling')) await new Promise((r) => setTimeout(r, SAMPLE_WAIT));
       return c.scripting.executeScript({ target, func: (o, origin) => location.origin === origin ? globalThis.GZ_DIAG_PAGE?.read(o) ?? null : null, args: [outline === true, site.origin] });
     }, null);
     const results = (Array.isArray(ran) ? ran : []).filter((r) => isObj(r?.result));
@@ -404,7 +425,10 @@ var GZ_DIAG_REPORT = globalThis.GZ_DIAG_REPORT || (() => {
       };
       out.glaze = { root: top.glaze?.root || [], marks: merge('marks'), parts: merge('parts'), frames: merge('frames') };
       if (top.state) out.state = top.state;
-      const framed = results.filter((r) => r.result !== top && isObj(r.result.state) && Object.keys(r.result.state).length).slice(0, 20).map((r) => ({ frame: r.frameId, state: r.result.state }));
+      if (isObj(top.perf)) out.perf = top.perf;
+      const has = (v) => isObj(v) && Object.keys(v).length > 0;
+      const framed = results.filter((r) => r.result !== top && (has(r.result.state) || has(r.result.perf))).slice(0, 20)
+        .map((r) => ({ frame: r.frameId, ...(has(r.result.state) && { state: r.result.state }), ...(has(r.result.perf) && { perf: r.result.perf }) }));
       if (framed.length) out.frameStates = framed;
       if (outline && top.outline) { out.outline = top.outline; out.outlineNodes = top.outlineNodes; if (top.outlineCut) out.outlineCut = true; }
     } else out.unread = true;
