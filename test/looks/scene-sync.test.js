@@ -320,6 +320,21 @@ test('a scene host the worker ran without answering is used by the next attempt,
   assert.deepEqual([r.log.needs.length, r.log.updates.length], [1, 1]);
 });
 
+test('a slow animation module import is waited for again, never loaded twice (each copy evaluates three.js again)', async () => {
+  const r = rig({ importHangs: 1 });
+  r.api.syncScene(); await settle();
+  await r.retry(); // the wait runs out
+  await r.retry(); // the quick retry
+  assert.deepEqual([r.log.imports, r.log.starts.length], [1, 0], 'the retry waits for the import still loading');
+  r.log.held[0].ok(); await settle();
+  assert.deepEqual([r.log.imports, r.log.starts.length, r.api.state().sceneFailed], [1, 1, false]);
+  const q = rig({ importHangs: 1 });
+  q.api.syncScene(); await settle();
+  await q.retry(); // the wait runs out
+  q.log.held[0].ok(); await settle();
+  assert.deepEqual([q.log.imports, q.log.starts.length, q.waits()], [1, 1, []], 'in before the retry, it starts the background at once');
+});
+
 test('an animation module import that never settles does not hold the background: it is asked for again at a new URL', async () => {
   const r = rig({ importHangs: 1 });
   r.api.syncScene(); await settle();
