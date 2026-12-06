@@ -164,7 +164,7 @@ test('perf: long tasks, long animation frames (Glaze\'s scripts apart) and slow 
   const { P, observers, plain } = pageIn({ buffered });
   const p = plain(P.read(false).perf);
   assert.deepEqual(p.longtask, { n: 3, max: 120, p95: 120, total: 231 });
-  assert.deepEqual(p.loaf, { n: 2, max: 200, p95: 200, total: 290, blocking: 190, glaze: { ms: 150, files: { 'vendor/three.js': 120, 'content/content.js': 30 } } });
+  assert.deepEqual(p.loaf, { n: 2, max: 200, p95: 200, total: 290, blocking: 190, scripts: { glaze: 150, page: 50, unattributed: 0 }, glaze: { 'vendor/three.js': 120, 'content/content.js': 30 } });
   assert.deepEqual(p.event, { n: 2, max: 112, p95: 112, total: 216, interactions: 1 });
   assert.ok(observers.every((ob) => ob.off), 'every observer is disconnected once read');
 
@@ -190,4 +190,13 @@ test('perf: a second of animation frames sampled only while the page is visible'
   assert.deepEqual(hidden.plain(hidden.P.read(false).perf.frames), { hidden: true });
   assert.equal(hidden.frames.length, 0);
   assert.equal(pageIn().P.read(false).perf.frames, undefined, 'no sample, no frames');
+});
+
+test('perf: where the browser lists none of Glaze\'s files or scripts, the report says so rather than a zero', () => {
+  const buffered = { 'long-animation-frame': [{ duration: 300, blockingDuration: 250, scripts: [{ sourceURL: '', duration: 200 }, { sourceURL: 'https://x.instructure.com/app.js', duration: 40 }] }] };
+  const { P, plain } = pageIn({ buffered, entries: { resource: [{ name: 'https://x.instructure.com/app.js', duration: 9 }] } });
+  const p = plain(P.read(false).perf);
+  assert.equal(p.glaze, undefined, 'no files listed: none claimed');
+  assert.deepEqual(p.loaf.scripts, { glaze: 0, page: 40, unattributed: 200 });
+  assert.equal(p.loaf.glaze, undefined);
 });

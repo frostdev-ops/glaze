@@ -68,6 +68,7 @@
     "diagnostics/capture-check.js": {"needs":["runner"],"limit":180,"args":["{out}"]},
     "diagnostics/coursetabs-report-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
     "diagnostics/notices-check.js": {"needs":["runner"],"limit":180,"args":["{out}"]},
+    "diagnostics/perf-report-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
     "diagnostics/report-check.js": {"needs":["runner"],"limit":180,"args":["{out}"]},
     "documents/documents-ai-check.js": {"needs":["runner"],"limit":300,"args":["{out}"]},
     "documents/documents-check.js": {"needs":["runner"],"limit":900,"args":["{out}"],"env":{"DOCUMENTS_SHOTS":"{out}"}},

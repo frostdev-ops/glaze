@@ -733,7 +733,8 @@ test('info: the drawing loop, the guard\'s level, scale and last measured frame,
   a.scene.update(base); await fine.pump();
   await frames(fine, 12);
   const i = plain(a.scene.info);
-  assert.deepEqual({ ...i, ms: undefined }, { running: true, still: false, scale: 0.6, level: 0, step: null, lost: false, parts: 1, ms: undefined });
+  assert.deepEqual({ ...i, ms: undefined, three: undefined }, { running: true, still: false, scale: 0.6, level: 0, step: null, lost: false, parts: 1, ms: undefined, three: undefined });
+  assert.ok(Number.isInteger(i.three) && i.three >= 0, `three.js took ${i.three} ms to import`);
   assert.ok(i.ms >= 5 && i.ms < 12, `measured ${i.ms}`);
   const slow = engine({ latency: 20 }), b = watch(slow);
   b.scene.update(base); await slow.pump();
