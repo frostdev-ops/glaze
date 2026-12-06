@@ -6,6 +6,18 @@ All notable changes to Glaze are documented here. The format follows
 
 ## [Unreleased]
 
+## [4.0.14] — 2026-12-06
+
+### Added
+
+- Problem reports include performance data: the graphics chip where the browser names it, how long the page took to load and how large it is, slow frames and slow responses to clicks where the browser records them, a one-second smoothness sample of the school page when it's on screen, what the animated background is doing, and how long Glaze's background takes to start and how often it restarts. Nothing is measured until you build a report.
+
+### Fixed
+
+- Safari: Glaze's background read its own files in the wrong text encoding, so the navigation bar's defaults, citations and every AI feature failed there, and accented text came out garbled.
+- Safari: Report a problem couldn't send a report ("An extension Origin is required.").
+- An animated background that loads slowly no longer loads its 3D engine again on every retry, and a course tab that shows the page's background no longer loads its own.
+
 ## [4.0.13] — 2026-12-03
 
 ### Added

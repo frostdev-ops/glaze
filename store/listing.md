@@ -1,4 +1,4 @@
-# Chrome Web Store listing — Glaze 4.0.13
+# Chrome Web Store listing — Glaze 4.0.14
 
 ## Name
 
@@ -80,6 +80,12 @@ Open source (MIT): https://github.com/frostdev-ops/glaze
 Canvas is a trademark of Instructure, Inc. Blackboard is a trademark of Anthology Inc. Moodle is a registered trademark of Moodle Pty Ltd. Glaze is an independent project and is not affiliated with or endorsed by any of these companies or any school.
 
 ## Release notes
+
+NEW IN 4.0.14
+
+• Safari: AI features, citations and sending a problem report work again, and accented text shows correctly.
+• Animated backgrounds load once on slow computers, and course tabs no longer load their own.
+• Problem reports include performance data, measured only when you build a report.
 
 NEW IN 4.0.13
 

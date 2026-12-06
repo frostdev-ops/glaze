@@ -1,4 +1,4 @@
-# Chrome Web Store listing — Glaze 4.0.13 (French)
+# Chrome Web Store listing — Glaze 4.0.14 (French)
 
 ## Short summary (132 character maximum)
 
@@ -72,6 +72,12 @@ Open source (MIT) : https://github.com/frostdev-ops/glaze
 Canvas est une marque d’Instructure, Inc. Blackboard est une marque d’Anthology Inc. Moodle est une marque déposée de Moodle Pty Ltd. Glaze est un projet indépendant ; il n’est affilié à aucune de ces sociétés ni à aucun établissement, et n’est approuvé par aucun d’eux.
 
 ## Release notes
+
+NOUVEAUTÉS DE LA VERSION 4.0.14
+
+• Safari : les fonctions d’IA, les citations et l’envoi d’un signalement fonctionnent à nouveau, et le texte accentué s’affiche correctement.
+• Les fonds animés ne se chargent qu’une fois sur les ordinateurs lents, et les onglets de cours ne chargent plus le leur.
+• Les signalements de problème incluent des données de performance, mesurées seulement quand vous créez un signalement.
 
 NOUVEAUTÉS DE LA VERSION 4.0.13
 
